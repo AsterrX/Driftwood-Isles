@@ -35,7 +35,7 @@ public static class Tester
         Paths.Data = Path.Combine(dir, "data");
         Directory.CreateDirectory(Paths.Saves);
         foreach (var f in Directory.GetFiles(Paths.Saves)) File.Delete(f);
-        Game.Settings.Fancy = true;
+        Game.Settings = new SettingsData { KeyBag = Input.SectionKey };   // never depend on (or touch) the player's own settings
 
         Game.W.MapCanvas.Scaled(2).SavePng(Path.Combine(dir, "00_fullmap.png"));
         Try("title", () => { Game.Screen = new TitleScreen(); Frames(20); Shot("01_title"); });
@@ -93,7 +93,22 @@ public static class Tester
         Try("pause", () => { S.Menu = new PauseMenu(S); Frames(5); Shot("17_pause"); S.Menu = null; });
         Try("settings", () => { S.Menu = new SettingsMenu(S); SettingsPanel.SetTab(0); Frames(5); Shot("18_settings"); SettingsPanel.SetTab(2); Frames(5); Shot("18b_controls"); SettingsPanel.SetTab(0); S.Menu = null; });
         Try("boats", () => { foreach (var b in Items.Boats) if (!S.P.Boats.Contains(b.Id)) S.P.Boats.Add(b.Id); var bm = new BagMenu(S); S.Menu = bm; bm.SetTab(4); Frames(5); Shot("50_boats"); S.Menu = null; });
-        Try("guide", () => { var g = new GuideMenu(S); S.Menu = g; Frames(5); Shot("19_guide"); g.SetTab(2); Frames(5); Shot("20_guide_rods"); S.Menu = null; });
+        Try("guide", () => { var g = new GuideMenu(S); S.Menu = g; Frames(5); Shot("19_guide"); for (int i = 0; i < Guide.Tabs.Length; i++)
+            {
+                g.SetTab(i); Ui.ResetScroll("guide"); Frames(5); Shot($"70_guide_{i}_{Guide.Tabs[i]}");
+                Ui.ScrollTo("guide", 186); Frames(2); Shot($"70_guide_{i}_{Guide.Tabs[i]}_2");
+            }
+            S.Menu = null; });
+        Try("bagtabs", () => { var bm = new BagMenu(S); S.Menu = bm; foreach (int i in new[] { 1, 3 }) { bm.SetTab(i); Frames(5); Shot("51_bag_tab" + i); } S.Menu = null; });
+        Try("hidden", () =>
+        {
+            foreach (var h in S.W.Props.Where(q => q.Kind == "gnome" || q.Key == "driftwood").ToList())
+            {
+                S.Pl.X = h.X + 60; S.Pl.Y = h.Y + 40; S.P.Clock = 12; S.CamX = h.X - Game.VW / 2; S.CamY = h.Y - Game.VH / 2;
+                for (int i = 0; i < 2; i++) { S.CamX = h.X - Game.VW / 2; S.CamY = h.Y - Game.VH / 2; Frames(1); }
+                Shot("80_hidden_" + h.Key);
+            }
+        });
         Try("requests", () => { S.Menu = new RequestsMenu(S); Frames(5); Shot("21_requests"); S.Menu = null; });
         Try("mirror", () => { S.Menu = new LookMenu(S); Frames(5); Shot("22_mirror"); S.Menu = null; });
         Try("exotic", () => { S.OnCatch(new CatchResult { Item = new FishItem { Fid = "aurora_manta", W = 1234, Value = 32000 }, Zone = "ocean" }); S.ResultT = 1.3f; Frames(2); Shot("40_exotic_result"); S.Result = null; });
@@ -181,7 +196,7 @@ public static class Tester
                 }
             }
             for (int i = 0; i < 400; i++) { S.P.Bounties[0] = S.NewBounty(); }
-            foreach (var q in Quests.All) { if (S.QuestAvailable(q)) S.AcceptQuest(q.Id, true); }
+            for (int pass = 0; pass < 2; pass++) foreach (var q in Quests.All) { if (S.QuestAvailable(q)) S.AcceptQuest(q.Id, true); }
             foreach (var q in Quests.All.ToList()) if (S.P.Quests.ContainsKey(q.Id)) S.CompleteQuest(q.Id);
             foreach (var r in Items.BestiaryRewards) { S.P.Claimed.Remove(r.Id); }
             S.Save();
@@ -372,9 +387,21 @@ public static class Tester
         S.Pl.Swimming = false;
         S.Pl.X = altar.X; S.Pl.Y = altar.Y + 14; S.Pl.Face = Dir.Up;
         S.P.AddItem("relic", 1);
-        S.AcceptQuest("rod_whisperer", true);
         Frames(3);
         Check(S.Target == altar, "the altar is targetable");
+        S.P.QuestsDone.Add("gear_up");
+        Key(KeyboardKey.E);
+        Check(S.Menu is DialogueMenu && !S.AltarAwake, "the altar is asleep early on, even with a stone");
+        S.Menu = null;
+        Check(!S.QuestAvailable(Quests.ById["rod_whisperer"]), "Rod Whisperer isn't offered early");
+        Check(Quests.All.Where(q => q.Shards == 0 && !q.Requires.Any(x => x is "frozen_glow" or "ember_heart" or "the_lighthouse" or "stargazing")).All(q => !q.Items.Concat(q.StartItems).Any(i => i.StartsWith("item:relic"))), "no early quest hands out Enchantment Stones");
+        S.P.QuestsDone.AddRange(new[] { "marsh_light", "reef_song" });
+        Check(!S.AltarAwake, "two shards are not enough");
+        S.AcceptQuest("frozen_glow", true); S.CompleteQuest("frozen_glow");
+        Check(S.AltarAwake && altar.LightList.Count == 1, "the third shard wakes the altar");
+        Check(S.QuestAvailable(Quests.ById["rod_whisperer"]), "Rod Whisperer is offered now");
+        S.AcceptQuest("rod_whisperer", true);
+        Frames(3);
         Key(KeyboardKey.E);
         Check(S.Menu is EnchantMenu, "E at the altar opens enchanting");
         S.RollEnchant();
@@ -444,6 +471,8 @@ public static class Tester
         Check(S.Menu is QuestMenu, "the Quests slot opens quests");
         S.Menu = null;
 
+        NewFeatures(S);
+
         // performance
         Game.Settings.Fancy = true;
         S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16; S.P.Clock = 22;
@@ -456,6 +485,122 @@ public static class Tester
         Game.Settings.Fancy = true;
         Console.WriteLine($"  frame time: fancy {fancyMs:0.0} ms, simple {simpleMs:0.0} ms (vsync off when hidden)");
         Console.WriteLine(fails == 0 ? "PLAYTEST OK" : $"PLAYTEST {fails} FAILURES");
+    }
+
+    static void Drag(Vector2 a, Vector2 b)
+    {
+        Input.SimMouse = a; Frames(1);
+        Input.SimMouseDown = true; Frames(2);
+        for (int i = 1; i <= 5; i++) { Input.SimMouse = Vector2.Lerp(a, b, i / 5f); Frames(1); }
+        if (a != b) Shot("52_hotbar_drag");
+        Input.SimMouseDown = false; Frames(1);
+        Input.SimMouse = new Vector2(240, 100); Frames(2);
+    }
+
+    static void NewFeatures(Session S)
+    {
+        Vector2 Mid(int i) { var r = Hud.SlotRect(i); return new Vector2(r.CX(), r.CY()); }
+        S.Menu = null; S.Result = null; S.P.InBoat = false; S.Boat.Occupied = false; S.Toasts.Clear();
+        // ---- dragging the hotbar
+        S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16;
+        S.P.Hotbar = new() { "rod:willow", "rod:bamboo", "", "item:luck_tea", "", "", "menu:bag", "menu:bestiary", "menu:map", "menu:quests" };
+        S.P.Items["luck_tea"] = 2; S.P.HotbarSel = 0; S.P.Rod = "willow";
+        Drag(Mid(0), Mid(4));
+        Check(S.P.Hotbar[4] == "rod:willow" && S.P.Hotbar[0] == "" && S.P.HotbarSel == 4 && S.P.Rod == "willow", "dragging moves an item to an empty slot and keeps it selected");
+        Drag(Mid(1), Mid(6));
+        Check(S.P.Hotbar[1] == "menu:bag" && S.P.Hotbar[6] == "rod:bamboo" && S.Menu == null, "dragging onto a full slot swaps them, without opening the menu");
+        Drag(Mid(3), new Vector2(240, 100));
+        Check(S.P.Hotbar[3] == "item:luck_tea" && !S.Fish.Busy, "dropping it outside the hotbar puts it back");
+        Drag(Mid(3), Mid(3));
+        Check(S.P.HotbarSel == 3, "a plain click still selects");
+        Drag(Mid(1), Mid(1));
+        Check(S.Menu is BagMenu, "a plain click still opens menus");
+        // ---- unequipping with the bag's button
+        var bag = (BagMenu)S.Menu; bag.SetTab(1); Frames(2);
+        Click(new Vector2(14 + 8 + 436 - 8 - 136 + 30, 10 + 48 + 14));
+        Check(!S.P.Hotbar.Contains("rod:willow") && S.P.Rods.Contains("willow") && S.P.Rod == "bamboo", "the Unequip button takes a rod out of the hotbar (you still own it)");
+        Click(new Vector2(14 + 8 + 436 - 8 - 136 + 30, 10 + 48 + 14 + 30));
+        Check(S.P.Hotbar.Contains("rod:bamboo"), "the last rod can't be unequipped");
+        bag.SetTab(3); Frames(2);
+        S.RemoveFromHotbar("item:luck_tea");
+        Check(!S.P.Hotbar.Contains("item:luck_tea") && S.P.Item("luck_tea") == 2, "unequipped items stay in the bag");
+        S.Menu = null; Input.SimMouse = null; Frames(2);
+
+        // ---- calling the boat, from everywhere a player can stand
+        S.AddToHotbar("rod:willow", true, true);
+        var dock = S.W.Docks[0];
+        int spots = 0, good = 0, beside = 0;
+        for (int ty = 2; ty < World.H - 2; ty += 2)
+            for (int tx = 2; tx < World.W - 2; tx += 2)
+            {
+                if (!S.W.Walkable(tx, ty) || S.W.Collides(S.Pl.Feet(tx * 16 + 8, ty * 16 + 10))) continue;
+                S.Pl.X = tx * 16 + 8; S.Pl.Y = ty * 16 + 10;
+                S.Boat.X = 200; S.Boat.Y = 3000;
+                spots++;
+                string reg = S.Region;
+                S.CallBoatHere();
+                var b = new Vector2(S.Boat.X, S.Boat.Y);
+                string near = S.W.NearestRegion(b.X, b.Y);
+                bool ok = !S.W.BoatBlocked(S.Boat.Hull(b.X, b.Y)) && near == reg;
+                if (ok) good++; else if (spots - good < 6) Console.WriteLine($"   bad call at {tx},{ty} ({reg}) -> {b} near {near}");
+                if (Vector2.Distance(b, new Vector2(S.Pl.X, S.Pl.Y)) < 40) beside++;
+            }
+        S.Toasts.Clear(); S.Parts.Clear();
+        Check(spots > 200 && good == spots, $"the boat can be called from every spot on every island ({good}/{spots}, {beside} right beside you)");
+        S.Pl.X = dock.Moor.X; S.Pl.Y = dock.Moor.Y - 26; S.Pl.Face = Dir.Down; S.Boat.X = 200; S.Boat.Y = 3000;
+        var bm = new BagMenu(S); S.Open(bm); bm.SetTab(4); Frames(3);
+        Click(new Vector2(14 + 8 + 436 - 108 + 50, 10 + 48 + 7));
+        Check(S.Menu == null && Vector2.Distance(new Vector2(S.Boat.X, S.Boat.Y), new Vector2(S.Pl.X, S.Pl.Y)) < 40, "the 'Call boat here' button brings a lost boat");
+        Input.SimMouse = null;
+        S.Pl.Turn(S.Boat.X - S.Pl.X, S.Boat.Y - S.Pl.Y); Frames(3);
+        Key(KeyboardKey.E);
+        Check(S.InBoat, "and you can climb right in");
+        Check(!S.CallBoatHere(), "calling does nothing while you're in the boat");
+        S.P.InBoat = false; S.Boat.Occupied = false;
+
+        // ---- secrets
+        S.P.Visited.Remove("gnome"); S.P.Visited.Remove("duck");
+        string Around(string id)
+        {
+            var isl = World.Islands.First(i => i.Id == id);
+            var img = Raylib.LoadImageFromTexture(S.W.MapFor(S.P));
+            var c = Raylib.GetImageColor(img, (int)(isl.Cx * 2), (int)(isl.Cy * 2));
+            Raylib.UnloadImage(img);
+            return $"{c.R},{c.G},{c.B}";
+        }
+        string sea = "26,58,104";
+        Check(Around("duck") == sea && Around("gnome") == sea, $"undiscovered secret islets aren't on the map ({Around("duck")} / {Around("gnome")})");
+        S.P.Visited.Add("duck");
+        Check(Around("duck") != sea && Around("gnome") == sea, "a secret islet appears on the map once it's been visited");
+        S.Menu = new MapMenu(S); Frames(3); Shot("53_map_secrets"); S.Menu = null;
+        var mound = S.W.Props.First(q => q.Key == "driftwood");
+        S.Pl.X = mound.X; S.Pl.Y = mound.Y - 8; S.Pl.Face = Dir.Down; Frames(3);
+        Check(S.Target == mound, "standing on the loose soil lets you dig");
+        Key(KeyboardKey.E); Frames(2);
+        Check(!S.P.Rods.Contains("driftwood"), "one dig isn't enough");
+        for (int i = 0; i < 3; i++) { Key(KeyboardKey.E); Frames(2); }
+        Check(S.P.Rods.Contains("driftwood"), "digging on uncovers the Driftwood Rod");
+        var duck = S.W.Props.First(q => q.Kind == "duck");
+        bool atDuck = false;
+        for (int dy = -20; dy <= 20 && !atDuck; dy += 4)
+            for (int dx = -24; dx <= 24 && !atDuck; dx += 4)
+            {
+                S.Pl.X = duck.X + dx; S.Pl.Y = duck.Y + dy;
+                if (S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y))) continue;
+                S.Pl.Turn(-dx, -dy); Frames(1); atDuck = S.Target == duck;
+            }
+        S.P.Clock = 12; for (int i = 0; i < 10; i++) Key(KeyboardKey.E);
+        Check(atDuck && !S.P.Rods.Contains("duck"), "the duck keeps its secret by day");
+        S.P.Clock = 23; for (int i = 0; i < 7; i++) Key(KeyboardKey.E);
+        Check(S.P.Rods.Contains("duck"), "the duck answers at night");
+        S.Result = null; S.Menu = null; S.Toasts.Clear();
+    }
+
+    static void Click(Vector2 at)
+    {
+        Input.SimMouse = at; Frames(1);
+        Input.SimMouseDown = true; Frames(1);
+        Input.SimMouseDown = false; Frames(2);
     }
 
     static bool Reachable(Session S, Npc n) => Reachable(S, new Vector2(n.X, n.Y - 2), n.Solid);

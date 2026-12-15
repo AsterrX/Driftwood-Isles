@@ -61,6 +61,7 @@ public static class Art
         T["crate"] = Crate().ToTexture();
         T["chest"] = Chest(false).ToTexture();
         T["chest_open"] = Chest(true).ToTexture();
+        T["mound"] = Mound().ToTexture();
         T["gnome"] = GnomeStatue().ToTexture();
         T["duck_statue"] = DuckStatue().ToTexture();
         T["mirror"] = Mirror().ToTexture();
@@ -601,6 +602,17 @@ public static class Art
         }
         s.Line(1, 6, 1, 12, g); s.Line(14, 6, 14, 12, g);
         return s.Pad(1).Outlined(Pal.Outline);
+    }
+
+    /// <summary>Barely-there loose soil with a twig in it (same size as the chest that's buried there).</summary>
+    static Canvas Mound()
+    {
+        var s = new Canvas(18, 16);
+        var d = Pal.Hex("7a9a58"); var e = Pal.Hex("8a7a50");
+        s.Rect(5, 12, 8, 2, d); s.Rect(4, 13, 10, 1, d);
+        s.Set(6, 12, e); s.Set(9, 13, e); s.Set(11, 12, e);
+        s.Set(8, 11, Pal.Hex("6a5038")); s.Set(8, 12, Pal.Hex("6a5038"));
+        return s;
     }
 
     static Canvas GnomeStatue()

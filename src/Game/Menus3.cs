@@ -169,7 +169,7 @@ public class MapMenu : Menu
         Ui.Title(r, "MAP OF THE ISLES");
         if (Ui.CloseButton(r) || Esc() || Input.MapKey) { Close(); return; }
         var view = new Rectangle(r.X + 8, r.Y + 30, r.Width - 16, r.Height - 50);
-        var tex = S.W.MapTex;
+        var tex = S.W.MapFor(S.P);
         float mw = tex.Width, mh = tex.Height;
         if (!init)
         {
@@ -197,7 +197,7 @@ public class MapMenu : Menu
         // fog over undiscovered islands
         foreach (var isl in World.Islands)
         {
-            if (S.P.Visited.Contains(isl.Id) || isl.Id == "willow" || isl.Id is "gnome" or "duck") continue;
+            if (S.P.Visited.Contains(isl.Id) || isl.Id == "willow" || World.Secret(isl.Id)) continue;
             var c = M(isl.Cx * 16, isl.Cy * 16);
             Raylib.DrawEllipse((int)c.X, (int)c.Y, isl.Rx * 2 + 4, isl.Ry * 2 + 4, new Color(26, 40, 70, 235));
             Text.DrawOutlined("???", c.X, c.Y - 4, Pal.Paper, Pal.Outline, 1, Align.Center);
@@ -207,7 +207,6 @@ public class MapMenu : Menu
         Text.DrawOutlined("Abyss Trench", tr.X, tr.Y - 4, Pal.Hex("a090e0"), Pal.Outline, 1, Align.Center);
         foreach (var isl in World.Islands)
         {
-            if (isl.Id is "gnome" or "duck" && !S.P.Visited.Contains(isl.Id)) continue;
             if (!S.P.Visited.Contains(isl.Id) && isl.Id != "willow") continue;
             var c = isl.Id == "coral" ? M(isl.Cx * 16, (isl.Cy + isl.Ry + 5.5f) * 16) : M(isl.Cx * 16, (isl.Cy - isl.Ry - 1.5f) * 16);
             Text.DrawOutlined(isl.Name, c.X, c.Y - 8, Pal.White, Pal.Outline, 1, Align.Center);
@@ -220,6 +219,8 @@ public class MapMenu : Menu
         }
         foreach (var h in S.Hotspots)
         {
+            string near = S.W.NearestRegion(h.X, h.Y);
+            if (World.Secret(near) && !S.P.Visited.Contains(near)) continue;   // don't give secret islets away
             var c = M(h.X, h.Y);
             Raylib.DrawCircle((int)c.X, (int)c.Y, 2, Pal.Gold);
         }
@@ -336,7 +337,7 @@ public class QuestMenu : Menu
         int chests = S.P.Flags.Count(f => f.StartsWith("chest_"));
         float by = r.Bottom() - 26;
         Ui.Icon(Art.Icons["shard"], r.X + 10, by); Text.Draw($"Lens shards {Math.Min(4, shards)}/4", r.X + 24, by + 2, Pal.Ink);
-        Ui.Icon(Art.Icons["gnome"], r.X + 130, by); Text.Draw($"Gnomes {gnomes}/6", r.X + 144, by + 2, Pal.Ink);
+        Ui.Icon(Art.Icons[gnomes > 0 ? "gnome" : "question"], r.X + 130, by); Text.Draw(gnomes > 0 ? $"Gnomes {gnomes}/6" : "??? 0/6", r.X + 144, by + 2, Pal.Ink);
         Ui.Icon(Art.Icons["chest"], r.X + 230, by); Text.Draw($"Treasure chests {chests}/7", r.X + 244, by + 2, Pal.Ink);
         Text.Draw($"Main story: {S.P.QuestsDone.Count(q => Quests.ById[q].Main)}/{Quests.All.Count(q => q.Main)}", r.Right() - 10, by + 2, Pal.InkLight, 1, Align.Right);
     }

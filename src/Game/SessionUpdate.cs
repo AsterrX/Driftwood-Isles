@@ -36,7 +36,7 @@ public sealed partial class Session
         }
         foreach (var p in W.Props) if (p.NightOnly) p.Hidden = !IsNight;
 
-        bool holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.OverUi(Input.Mouse)));
+        bool holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.Dragging && !Hud.OverUi(Input.Mouse)));
         Fish.Update(dt, holding);
         Target = free && !Fish.Busy ? FindTarget() : null;
         UpdateCamera(dt);
@@ -315,6 +315,62 @@ public sealed partial class Session
         Toast($"Your {Items.BoatById[P.Boat].Name} sails over to the dock.", Pal.Paper, "boat");
     }
 
+    /// <summary>
+    /// Calls the boat from anywhere (the Boats tab in the bag). It comes to the closest shore you can walk or
+    /// swim to from where you stand; if that's a long way off, it waits at the nearest dock instead.
+    /// </summary>
+    public bool CallBoatHere()
+    {
+        if (InBoat) { Snd.Play("error"); Toast("You're already in your boat!", Pal.Paper, "boat"); return false; }
+        int sx = (int)(Pl.X / 16), sy = (int)((Pl.Y - 2) / 16);
+        var steps = new Dictionary<(int, int), int> { [(sx, sy)] = 0 };
+        var q = new Queue<(int x, int y)>();
+        q.Enqueue((sx, sy));
+        while (q.Count > 0)
+        {
+            var (x, y) = q.Dequeue();
+            int n = steps[(x, y)];
+            var foot = n == 0 ? new Vector2(Pl.X, Pl.Y) : new Vector2(x * 16 + 8, y * 16 + 10);
+            if (BoatSpotNear(foot) is (Vector2 spot, bool vertical))
+            {
+                Boat.Id = P.Boat;
+                Boat.X = spot.X; Boat.Y = spot.Y; Boat.Vertical = vertical;
+                Boat.Vx = Boat.Vy = 0; Boat.FlipX = Boat.FlipY = false;
+                Snd.Play("whoosh");
+                Burst(Boat.X, Boat.Y, new Color(240, 250, 255, 255), 14, 30);
+                Toast(n <= 2 ? $"Your {Items.BoatById[P.Boat].Name} is right beside you!" : $"Your {Items.BoatById[P.Boat].Name} is waiting at the closest shore.", Pal.Paper, "boat");
+                return true;
+            }
+            if (n >= 14) continue;
+            foreach (var (dx, dy) in new[] { (0, 1), (1, 0), (-1, 0), (0, -1) })
+            {
+                var k = (x + dx, y + dy);
+                if (steps.ContainsKey(k) || W.Collides(Pl.Feet(k.Item1 * 16 + 8, k.Item2 * 16 + 10), true)) continue;
+                steps[k] = n + 1;
+                q.Enqueue(k);
+            }
+        }
+        var dock = W.Docks.FirstOrDefault(d => d.Region == Region) ?? W.Docks.MinBy(d => Vector2.Distance(d.Moor, new Vector2(Pl.X, Pl.Y)));
+        CallBoat(dock.Region);
+        return true;
+    }
+
+    /// <summary>Open water next to someone standing at p, close enough to board from there.</summary>
+    (Vector2, bool)? BoatSpotNear(Vector2 p)
+    {
+        for (float d = 16; d <= 30; d += 2)
+            foreach (var dir in new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(-1, 0), new Vector2(0, -1) })
+            {
+                var c = p + new Vector2(0, -4) + dir * d;
+                foreach (bool vertical in new[] { dir.X != 0, dir.X == 0 })
+                {
+                    var hull = Boat.Vertical == vertical ? Boat.Hull(c.X, c.Y) : vertical ? new Rectangle(c.X - 6, c.Y - 12, 12, 24) : new Rectangle(c.X - 13, c.Y - 6, 26, 12);
+                    if (!W.BoatBlocked(hull)) return (c, vertical);
+                }
+            }
+        return null;
+    }
+
     // ------------------------------------------------------------------ interaction
     Entity FindTarget()
     {
@@ -333,7 +389,7 @@ public sealed partial class Session
             if (p.Interact == null || p.Hidden) continue;
             if (Math.Abs(p.InteractPos.X - front.X) > 40 || Math.Abs(p.InteractPos.Y - front.Y) > 40) continue;
             float d = Vector2.DistanceSquared(p.InteractPos, front);
-            if (d < bd) { bd = d; best = p; }
+            if (d < bd && d < p.Reach * p.Reach) { bd = d; best = p; }
         }
         if (Vector2.DistanceSquared(new Vector2(Boat.X, Boat.Y), front) < 26 * 26) { best = Boat; }
         return best;
@@ -359,7 +415,7 @@ public sealed partial class Session
                 Snd.Play("gnome");
                 Burst(p.X, p.Y - 6, Pal.Red, 12);
                 Toast($"You found a garden gnome! ({count}/6)", Pal.Gold, "gnome");
-                if (count == 6) Toast("All 6 gnomes found! Someone far to the north-east wants to see you...", Pal.Gold, "gnome");
+                if (count == 6) Toast("All 6 gnomes found! Their king will want to hear about this, wherever he is...", Pal.Gold, "gnome");
                 break;
             case "cat":
                 Snd.PlayVar("meow", 0.1f);
@@ -395,14 +451,15 @@ public sealed partial class Session
                 Snd.PlayVar("quack", 0.15f);
                 P.AddStat("quacks");
                 FloatAt("Quack!", p.X, p.Y - 30, Pal.Gold);
-                if (P.Stat("quacks") >= 12 && !P.Flag("duck_boat"))
+                if (P.Stat("quacks") >= 30 && !P.Flag("duck_boat"))
                 {
                     P.SetFlag("duck_boat");
                     GiveReward("boat:duckboat");
                     Snd.Play("chest");
                     Toast("The duck... gives you a BOAT?! You got the secret Duck Boat!", Pal.Gold, "boat");
                 }
-                if (P.Stat("quacks") >= 3 && !P.Flag("duck_rod"))
+                if (IsNight && !P.Flag("duck_rod")) P.AddStat("night_quacks");
+                if (P.Stat("night_quacks") >= 7 && !P.Flag("duck_rod"))
                 {
                     P.SetFlag("duck_rod");
                     GiveReward("rod:duck");
@@ -414,13 +471,7 @@ public sealed partial class Session
                 CallBoat(p.Key);
                 break;
             case "altar":
-                if (P.Item("relic") > 0) Open(new EnchantMenu(this));
-                else Open(new DialogueMenu(this, null, new[]
-                {
-                    "An ancient Enchanting Altar. Its crystal hums softly.",
-                    "Bring an Enchant Relic here to give your equipped rod a random enchantment.",
-                    "Relics hide in treasure chests, come from quests, and a strange merchant sells them by moonlight.",
-                }, "Enchanting Altar"));
+                TouchAltar();
                 break;
             case "questobj":
                 InteractQuestObject(p);
@@ -433,10 +484,18 @@ public sealed partial class Session
         }
     }
 
+    int digs;
     void OpenChest(Prop p)
     {
         string flag = "chest_" + p.Key;
         if (P.Flag(flag)) { Toast("It's empty.", Pal.Paper); return; }
+        if (p.Key == "driftwood" && ++digs < 4)
+        {
+            Snd.PlayVar("step_sand", 0.15f);
+            Burst(p.X, p.Y - 3, Pal.Hex("8a6a4a"), 8, 40);
+            FloatAt(digs == 1 ? "The soil is loose here..." : digs == 2 ? "Dig, dig..." : "Clunk!", p.X, p.Y - 20, Pal.Paper);
+            return;
+        }
         P.SetFlag(flag);
         p.Tex = Art.T["chest_open"];
         Snd.Play("chest");
@@ -449,7 +508,7 @@ public sealed partial class Session
             "coral_chest" => GiveReward("item:luck_tea:2") + " and 800c",
             "ember_chest" => GiveReward("bait:magmagrub:5") + " and 1500c",
             "starfall_chest" => GiveReward("item:star_charm:1") + " and 3000c",
-            "sandbar" => GiveReward("item:relic:2") + " and 1000c (a swimmer's secret!)",
+            "sandbar" => GiveReward("bait:golden:5") + " and 1000c (a swimmer's secret!)",
             _ => "Coins!",
         };
         int coins = p.Key switch { "sandbar" => 1000, "marsh_chest" => 300, "coral_chest" => 800, "ember_chest" => 1500, "starfall_chest" => 3000, _ => 0 };
@@ -616,7 +675,7 @@ public static class Signs
 
     public static string[] Text(string k) => k switch
     {
-        "welcome" => new[] { "Welcome to Willowmere! Pip's Tackle is to the east, Marla's fish market is just south of it, and the dock is down the path.", "Hotbar: 1 Rod, 2 Held fish, 3 Bag, 4 Bestiary, 5 Map, 6 Quests. ESC for the Guide." },
+        "welcome" => new[] { "Welcome to Willowmere! Pip's Tackle is to the east, Marla's fish market is just south of it, and the dock is down the path.", "New to the isles? Press ESC and open the Guide. It's full of pictures!" },
         "pond" => new[] { "Lily Pond: freshwater fish live here. Some only bite at night!" },
         "dock" => new[] { "Willow Dock. Boats leave from here. Use a dock post to call your boat to any dock." },
         "marsh" => new[] { "Mossy Marsh. Fish in the murky pools. Beware: some marsh fish are VERY heavy." },

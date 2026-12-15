@@ -100,7 +100,8 @@ public sealed partial class Session
                 $"Welcome to Driftwood Isles, {P.Name}! I'm Old Tobias. Your cozy cottage is right here in Willowmere.",
                 "Hold SPACE near the water to cast. When you see '!', press SPACE to hook, then hold it to reel.",
                 "Sell fish to Marla, buy gear from Pip, and come find me on the dock. Your rowboat is tied up there too!",
-                "Press ESC any time for the Guide. Now go catch me 3 fish!",
+                "Not sure how something works? Open the GUIDE! Press ESC and pick Guide. It has pictures of everything on the isles.",
+                "Now go catch me 3 fish!",
             });
         }
     }
@@ -109,7 +110,12 @@ public sealed partial class Session
     {
         foreach (var p in W.Props)
         {
-            if (p.Kind == "chest") p.Tex = Art.T[P.Flag("chest_" + p.Key) ? "chest_open" : "chest"];
+            if (p.Kind == "chest") p.Tex = Art.T[P.Flag("chest_" + p.Key) ? "chest_open" : p.Key == "driftwood" ? "mound" : "chest"];
+            if (p.Kind == "altar")
+            {
+                p.LightList.Clear();
+                if (AltarAwake) p.LightList.Add(new LightSpec { Dx = 13, Dy = 4, R = 40, C = new Color(170, 140, 255, 255) });
+            }
             if (p.Kind == "gnome") p.Hidden = P.Flag(p.Key);
             if (p.Kind == "lighthouse")
             {
@@ -221,7 +227,7 @@ public sealed partial class Session
 
     // ------------------------------------------------------------------ quests
     public bool QuestAvailable(QuestDef q) =>
-        !P.Quests.ContainsKey(q.Id) && !P.QuestsDone.Contains(q.Id) && q.Requires.All(P.QuestsDone.Contains);
+        !P.Quests.ContainsKey(q.Id) && !P.QuestsDone.Contains(q.Id) && q.Requires.All(P.QuestsDone.Contains) && ShardsFound >= q.Shards;
 
     public void AcceptQuest(string id, bool silent = false)
     {
@@ -308,7 +314,13 @@ public sealed partial class Session
             foreach (var f in P.Bag.Where(f => f.Fid == o.Target).OrderBy(f => f.Fav).ThenBy(f => f.Value).Take(o.Count).ToList()) P.Bag.Remove(f);
         ValidateHotbar();
         P.Quests.Remove(id);
+        bool altarWasAwake = AltarAwake;
         P.QuestsDone.Add(id);
+        if (AltarAwake && !altarWasAwake)
+        {
+            ApplyWorldFlags();
+            Toast("Somewhere in Willowmere, an old altar begins to hum...", Pal.Hex("c8b0ff"), "relic");
+        }
         if (q.Coins > 0) { P.Coins += q.Coins; lines.Add($"+{q.Coins} coins"); }
         if (q.Xp > 0) lines.Add($"+{q.Xp} XP");
         foreach (var it in q.Items) lines.Add(GiveReward(it));
@@ -432,7 +444,7 @@ public sealed partial class Session
             }
         QuestEvent("catch", f.Id, 1, c.Zone, IsNight, c.Item.W, c.Item.Mut, f.Rarity);
         DerbyCatch(c.Item.W);
-        if (f.Id == "treasure_chest" && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchant Relic inside!"; }
+        if (f.Id == "treasure_chest" && AltarAwake && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchantment Stone inside!"; }
         P.AddStat("caught");
         if (Rod.Ability == "Gnome Gift" && Util.Chance(0.15))
         {
@@ -471,8 +483,8 @@ public sealed partial class Session
         {
             case 0: GiveReward("bait:mystery:3"); return "Inside: a pouch of strange bait! (+3 Mystery Bait)";
             case 1: P.Coins += 150; return "Inside: a note and 150 coins. 'For whoever finds this. Buy yourself a nice rod!'";
-            case 2: return "'If you find six little red hats, their king will reward you. He lives where the sun rises, far north.'";
-            case 3: return "'Day 41 at sea. I swear the giant duck on that tiny islet winked at me. I said hello three times.'";
+            case 2: return "'Six little red hats, all hiding from their king. Look behind things. They always hide behind things.'";
+            case 3: return "'Day 41 at sea. I swear I heard quacking, far from any shore. It only answers after dark, and only if you keep talking.'";
             case 4: return "'The fish in the trench only listen to the strongest rods. Bring 3000 kilos of courage.'";
             case 5: GiveReward("item:luck_tea:1"); return "Inside: a tea bag! (+1 Lucky Tea) 'Brewed for luck.'";
             case 6: return "'Behind the pines of Frostpine, something golden is buried. Worms love gold.'";

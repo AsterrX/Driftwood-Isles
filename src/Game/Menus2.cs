@@ -78,7 +78,7 @@ public class ShopMenu : Menu
         this.shop = shop; this.title = title;
         var rods = Items.Rods.Where(r => r.Shop == shop).Select(r => new Entry { Kind = "rod", Id = r.Id, Name = r.Name, Desc = r.Desc, Price = r.Price, Color = Pal.Hex(r.Color) }).ToList();
         var baits = Items.Baits.Where(b => b.Shop == shop).Select(b => new Entry { Kind = "bait", Id = b.Id, Name = b.Name, Desc = b.Desc, Price = b.Price, Color = Pal.Hex(b.Color) }).ToList();
-        var items = Items.Consumables.Where(c => Items.InShop(c.Shop, shop)).Select(c => new Entry { Kind = "item", Id = c.Id, Name = c.Name, Desc = c.Desc, Price = c.Price, Icon = c.Icon }).ToList();
+        var items = Items.Consumables.Where(c => Items.InShop(c.Shop, shop) && (c.Kind != "relic" || s.AltarAwake)).Select(c => new Entry { Kind = "item", Id = c.Id, Name = c.Name, Desc = c.Desc, Price = c.Price, Icon = c.Icon }).ToList();
         var boats = Items.Boats.Where(b => b.Shop == shop).Select(b => new Entry { Kind = "boat", Id = b.Id, Name = b.Name, Desc = b.Desc, Price = b.Price, Icon = "boat" }).ToList();
         if (rods.Count > 0) tabs.Add(("Rods", rods));
         if (baits.Count > 0) tabs.Add(("Bait", baits));
@@ -349,7 +349,9 @@ public class BagMenu : Menu
             y += 18;
         }
         bool inBar = S.P.Hotbar.Contains("fish:" + it.Uid);
-        if (Ui.Button(new Rectangle(d.X, y, d.Width, 14), inBar ? "Hold it now" : "Add to hotbar (hold it!)", true, false, Pal.Accent))
+        float half = (d.Width - 4) / 2;
+        if (inBar && Ui.Button(new Rectangle(d.X + half + 4, y, half, 14), "Unequip", true, false, null, "Take it out of your hotbar. It stays in your bag.")) { S.RemoveFromHotbar("fish:" + it.Uid); return; }
+        if (Ui.Button(new Rectangle(d.X, y, inBar ? half : d.Width, 14), inBar ? "Hold it now" : "Add to hotbar (hold it!)", true, false, Pal.Accent))
         {
             S.AddToHotbar("fish:" + it.Uid, true, inBar);
             Close(); return;
@@ -373,16 +375,23 @@ public class BagMenu : Menu
             Raylib.DrawLineEx(new Vector2(rr.X + 6, rr.Bottom() - 5), new Vector2(rr.X + 18, rr.Y + 5), 2, Pal.Hex(rd.Color));
             Text.Draw(rd.Name, rr.X + 26, rr.Y + 4, Pal.Ink);
             Text.Draw(rd.MaxKg >= 99999 ? "unlimited kg" : $"max {rd.MaxKg:0} kg", rr.X + 150, rr.Y + 4, Pal.InkLight);
-            Text.Draw(Text.Fit(rd.Ability != null ? rd.Ability + ": " + rd.AbilityDesc : rd.Desc, (int)rr.Width - 110), rr.X + 26, rr.Y + 15, Pal.InkLight);
+            Text.Draw(Text.Fit(rd.Ability != null ? rd.Ability + ": " + rd.AbilityDesc : rd.Desc, (int)rr.Width - 176), rr.X + 26, rr.Y + 15, Pal.InkLight);
             if (Ui.Button(new Rectangle(rr.Right() - 70, rr.Y + 7, 62, 13), eq ? "Equipped" : "Equip", !eq, eq))
             {
                 if (S.Fish.Busy) S.Fish.Cancel();
                 S.AddToHotbar("rod:" + id, true, S.P.Hotbar.Contains("rod:" + id));
             }
+            if (S.P.Hotbar.Contains("rod:" + id))
+            {
+                bool can = S.CanRemoveFromHotbar("rod:" + id);
+                var ub = new Rectangle(rr.Right() - 136, rr.Y + 7, 62, 13);
+                if (Ui.Button(ub, "Unequip", can, false, null, "Take it out of your hotbar. You still own it.")) S.RemoveFromHotbar("rod:" + id);
+                else if (!can && Input.Hover(ub)) Ui.Tooltip("Your hotbar always needs at least one rod.");
+            }
             if (S.P.Enchants.TryGetValue(id, out var enc))
             {
                 var ed = Items.EnchantById[enc];
-                Text.Draw(ed.Name, rr.Right() - 76, rr.Y + 4, Pal.Shade(Pal.Hex(ed.Color), 0.7f), 1, Align.Right);
+                Text.Draw(ed.Name, rr.Right() - 142, rr.Y + 4, Pal.Shade(Pal.Hex(ed.Color), 0.7f), 1, Align.Right);
             }
             y += 30;
         }
@@ -414,22 +423,21 @@ public class BagMenu : Menu
 
     void ItemsTab(Rectangle body)
     {
-        // menus that were removed from the hotbar can be put back from here
+        // the four menus can be taken out of the hotbar and put back from here
         var menus = new[] { ("menu:bag", "bag", "Bag"), ("menu:bestiary", "book", "Bestiary"), ("menu:map", "map", "Map"), ("menu:quests", "quest", "Quests") };
-        var missing = menus.Where(m => !S.P.Hotbar.Contains(m.Item1)).ToList();
-        float y = body.Y;
-        if (missing.Count > 0)
+        float y = body.Y, mx = body.X;
+        Text.Draw("MENUS IN HOTBAR:", mx, y + 3, Pal.InkLight);
+        mx += 106;
+        foreach (var (id, icon, name) in menus)
         {
-            float mx = body.X;
-            Text.Draw("PUT BACK IN HOTBAR:", mx, y + 3, Pal.InkLight);
-            mx += 110;
-            foreach (var (id, icon, name) in missing)
+            bool inBar = S.P.Hotbar.Contains(id);
+            if (Ui.Button(new Rectangle(mx, y, 72, 13), name, true, inBar, null, inBar ? "In your hotbar. Click to unequip." : "Click to put it back in your hotbar."))
             {
-                if (Ui.Button(new Rectangle(mx, y, 70, 13), name)) S.AddToHotbar(id, false);
-                mx += 74;
+                if (inBar) S.RemoveFromHotbar(id); else S.AddToHotbar(id, false);
             }
-            y += 18;
+            mx += 78;
         }
+        y += 18;
         var owned = Items.Consumables.Where(c => S.P.Item(c.Id) > 0).ToList();
         if (owned.Count == 0) Text.Draw("No items yet. Charms and potions show up here.", body.CX(), body.Y + 40, Pal.InkLight, 1, Align.Center);
         foreach (var it in owned)
@@ -438,11 +446,15 @@ public class BagMenu : Menu
             Ui.Panel(rr, Style.Inset, false);
             if (Art.Icons.TryGetValue(it.Icon ?? "", out var ic)) Ui.Icon(ic, rr.X + 4, rr.Y + 6);
             Text.Draw($"{it.Name}  x{S.P.Item(it.Id)}", rr.X + 20, rr.Y + 3, Pal.Ink);
-            Text.Draw(Text.Fit(it.Desc, (int)rr.Width - 110), rr.X + 20, rr.Y + 13, Pal.InkLight);
+            Text.Draw(Text.Fit(it.Desc, (int)rr.Width - 162), rr.X + 20, rr.Y + 13, Pal.InkLight);
             if (it.Kind != "key")
             {
                 if (Ui.Button(new Rectangle(rr.Right() - 70, rr.Y + 6, 62, 12), "Use")) S.UseItem(it.Id);
-                if (Ui.Button(new Rectangle(rr.Right() - 136, rr.Y + 6, 62, 12), "Hotbar", !S.P.Hotbar.Contains("item:" + it.Id))) S.AddToHotbar("item:" + it.Id, false);
+                bool inBar = S.P.Hotbar.Contains("item:" + it.Id);
+                if (Ui.Button(new Rectangle(rr.Right() - 136, rr.Y + 6, 62, 12), inBar ? "Unequip" : "Hotbar", true, false, null, inBar ? "Take it out of your hotbar. It stays in your bag." : "Put it in your hotbar."))
+                {
+                    if (inBar) S.RemoveFromHotbar("item:" + it.Id); else S.AddToHotbar("item:" + it.Id, false);
+                }
             }
             y += 27;
         }
@@ -450,8 +462,14 @@ public class BagMenu : Menu
 
     void BoatsTab(Rectangle body)
     {
-        var area = new Rectangle(body.X, body.Y + 12, body.Width, body.Height - 12);
-        Text.Draw("Tip: use the post on any dock to call your boat there.", body.X, body.Y, Pal.InkLight);
+        var area = new Rectangle(body.X, body.Y + 20, body.Width, body.Height - 20);
+        Text.Draw(S.InBoat ? "You're in your boat right now." : "Lost your boat? Call it and it comes to you.", body.X, body.Y + 4, Pal.InkLight);
+        if (Ui.Button(new Rectangle(body.Right() - 108, body.Y, 100, 14), "Call boat here", !S.InBoat, false, Pal.Accent, "Your boat sails to the closest shore. Works anywhere!"))
+        {
+            S.CallBoatHere();
+            Close();
+            return;
+        }
         float ch = S.P.Boats.Count * 33;
         float off = Ui.BeginScroll("bag_boats", area, ch);
         float y = area.Y - off;

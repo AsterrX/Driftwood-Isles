@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- no console window behind the game on Windows -->
+    <OutputType Condition="$(RuntimeIdentifier.StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT')">WinExe</OutputType>
+    <ApplicationIcon>tools/icon.ico</ApplicationIcon>
+    <Version>1.1.0</Version>
+    <Product>Driftwood Isles</Product>
+    <AssemblyTitle>Driftwood Isles</AssemblyTitle>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
@@ -17,6 +24,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets/**/*" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Remove="old-python-version/**" />
+    <Compile Remove="old-python-version/**;build/**" />
   </ItemGroup>
 </Project>

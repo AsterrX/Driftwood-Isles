@@ -3,7 +3,7 @@ using Raylib_cs;
 
 namespace Driftwood;
 
-/// <summary>The Enchanting Altar: spend a relic to roll a random enchantment on the equipped rod.</summary>
+/// <summary>The Enchanting Altar: spend an Enchantment Stone to roll a random enchantment on the equipped rod.</summary>
 public class EnchantMenu : Menu
 {
     float rollT = -1, tickT;
@@ -68,10 +68,10 @@ public class EnchantMenu : Menu
         else { Text.Draw("Not enchanted yet", cx, y, Pal.InkLight, 1, Align.Center); }
         int relics = S.P.Item("relic");
         Ui.Icon(Art.Icons["relic"], left.X + 8, left.Bottom() - 38);
-        Text.Draw($"Enchant Relics: {relics}", left.X + 22, left.Bottom() - 36, relics > 0 ? Pal.Ink : Pal.Red);
-        string btn = cur == null ? "Enchant (uses 1 relic)" : "Re-roll (uses 1 relic)";
+        Text.Draw($"Enchantment Stones: {relics}", left.X + 22, left.Bottom() - 36, relics > 0 ? Pal.Ink : Pal.Red);
+        string btn = cur == null ? "Enchant (uses 1 stone)" : "Re-roll (uses 1 stone)";
         if (Ui.Button(new Rectangle(left.X + 8, left.Bottom() - 22, left.Width - 16, 15), btn, relics > 0 && !rolling, false, Pal.Accent,
-            relics == 0 ? "You need an Enchant Relic. Find them in treasure chests, quests, or buy one from the Moon Merchant or Orla." : "The new enchantment replaces the old one."))
+            relics == 0 ? "You need an Enchantment Stone. Find them in sunken treasure chests and late quests, or buy one from the Moon Merchant or Orla." : "The new enchantment replaces the old one."))
         {
             result = S.RollEnchant();
             rollT = 0; tickT = 0;
