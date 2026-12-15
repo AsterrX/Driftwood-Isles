@@ -49,7 +49,7 @@ public sealed class World
     public readonly List<(int x, int y)> HotspotSpots = new();
     public readonly List<Vector2> LavaLights = new();
     public Vector2 LighthouseTop;
-    public Texture2D Ground, DepthTex, TypeTex, FieldTex, MapTex;
+    public Texture2D Ground, DepthTex, TypeTex, FieldTex;
     public Canvas MapCanvas;
 
     public static readonly string[] RegionIds = { "", "willow", "marsh", "coral", "frost", "ember", "starfall", "gnome", "duck" };
@@ -69,7 +69,7 @@ public sealed class World
         new() { Id = "ember", Name = "Ember Rock", Cx = 241, Cy = 135, Rx = 15, Ry = 12 },
         new() { Id = "starfall", Name = "Starfall Atoll", Cx = 41, Cy = 40, Rx = 14, Ry = 10 },
         new() { Id = "gnome", Name = "Gnome Isle", Cx = 266, Cy = 19, Rx = 3.6f, Ry = 2.6f },
-        new() { Id = "duck", Name = "Duck Islet", Cx = 140, Cy = 89, Rx = 2.8f, Ry = 2.2f },
+        new() { Id = "duck", Name = "Duck Islet", Cx = 257, Cy = 195, Rx = 2.8f, Ry = 2.2f },
     };
     public static readonly (float cx, float cy, float rx, float ry) Trench = (253, 66, 16, 15);
 
@@ -165,7 +165,7 @@ public sealed class World
     static readonly (string id, float ox, float oy, int dx, int dy, float r)[] Moves =
     {
         ("willow", 70, 78, 27, 31, 17), ("marsh", 30, 118, 8, 49, 15), ("coral", 112, 124, 45, 52, 14), ("frost", 124, 30, 51, 10, 18),
-        ("ember", 170, 96, 71, 39, 15), ("starfall", 32, 30, 9, 10, 14), ("gnome", 187, 16, 79, 3, 4), ("duck", 100, 64, 40, 25, 3),
+        ("ember", 170, 96, 71, 39, 15), ("starfall", 32, 30, 9, 10, 14), ("gnome", 187, 16, 79, 3, 4), ("duck", 100, 64, 157, 131, 3),
     };
 
     public static (int dx, int dy) MoveFor(float tx, float ty)
@@ -553,13 +553,50 @@ public sealed class World
         return AddSmall(tex, p.X, p.Y, sw, sh, kind, interact, prompt, key, shadow);
     }
 
+    Prop AddTree(string kind, int x, int y)
+    {
+        var tex = Art.T["tree_" + kind];
+        var p = new Prop
+        {
+            Tex = tex, X = x * TS + 8, Y = y * TS + 14, DrawX = x * TS + 8 - tex.Width / 2, DrawY = y * TS + 15 - tex.Height, Sort = y * TS + 14,
+            Solid = new Rectangle(x * TS + 4, y * TS + 9, 8, 6), Kind = "tree", ShadowW = 9,
+        };
+        Props.Add(p);
+        return p;
+    }
+
+    /// <summary>A spot near (tx,ty) that is covered by the crown of a tree planted just in front of it.</summary>
+    Vector2 BehindTree(string tree, int tx, int ty)
+    {
+        bool Free(int x, int y) => IsLand(x, y) && !Reserved.Contains(I(x, y)) && !occupied.Contains(I(x, y));
+        for (int r = 0; r < 10; r++)
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int x = tx + dx, y = ty + dy;
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                    bool ok = true;
+                    for (int oy = -1; oy <= 1 && ok; oy++) for (int ox = -1; ox <= 1; ox++) if (!Free(x + ox, y + oy)) { ok = false; break; }
+                    if (!ok) continue;
+                    for (int oy = -1; oy <= 1; oy++) for (int ox = -1; ox <= 1; ox++) Reserved.Add(I(x + ox, y + oy));
+                    AddTree(tree, x, y + 1);
+                    occupied.Add(I(x, y + 1));
+                    return new Vector2(x * TS + 8, y * TS + 12);
+                }
+        return Px(tx, ty);
+    }
+
+    /// <summary>Gnomes hide behind things: only the tip of a red hat pokes out.</summary>
+    void HideGnome(float fx, float fy, string key) =>
+        AddSmall("gnome", fx, fy, 0, 0, "gnome", "gnome", "Pick up gnome", key).Reach = 17;
+
     void Place()
     {
         var warm = new Color(255, 200, 120, 255);
         // ---------------- Willowmere ----------------
         int baseY = 80 * TS;
         AddBuilding("cottage", 57 * TS, baseY - 58, (7, 27, 46, 29), Windows(warm));
-        AddBuilding("shop", 76 * TS, baseY - 58, (7, 27, 46, 29), Windows(warm));
+        var shop = AddBuilding("shop", 76 * TS, baseY - 58, (7, 27, 46, 29), Windows(warm));
         AddSmall("crate", 76 * TS + 62, baseY - 2, 12, 8, shadow: 6);
         AddSmall("barrel", 76 * TS - 4, baseY - 2, 12, 6, shadow: 6);
         AddNpc("pip", 76 * TS + 48, 81 * TS + 6, Dir.Down);
@@ -598,23 +635,23 @@ public sealed class World
         var wd = Docks[0];
         AddNpc("tobias", wd.NpcPos.X, wd.NpcPos.Y, Dir.Down);
         AddSmall("barrel", wd.BarrelPos.X, wd.BarrelPos.Y, 12, 6, shadow: 6);
-        // Hidden Driftwood chest in the north woods
-        AddSmall("chest", 77 * TS + 8, 69 * TS + 12, 14, 6, "chest", "chest", "Open chest", "driftwood", 8);
-        // gnome 1 (behind the pond)
-        AddSmall("gnome", 57 * TS + 8, 72 * TS + 10, 6, 4, "gnome", "gnome", "Pick up gnome", "g_willow", 4);
+        // the Driftwood Rod is buried: a patch of loose soil under a tree crown
+        var bury = BehindTree("oak", 82, 74);
+        AddSmall("mound", bury.X, bury.Y, 0, 0, "chest", "chest", "Dig", "driftwood").Reach = 12;
+        HideGnome(shop.X + 9, shop.Solid.Value.Y - 13, "g_willow");
 
         // ---------------- Mossy Marsh ----------------
         AddBuilding("shack", 20 * TS, 111 * TS - 10, (7, 27, 46, 29), Windows(warm));
         NpcNear("fen", 25, 114);
-        SmallNear("gnome", 40, 121, 6, 4, "gnome", "gnome", "Pick up gnome", "g_marsh", 4);
+        var mg = BehindTree("willow", 41, 120); HideGnome(mg.X + 9, mg.Y, "g_marsh");
         SmallNear("chest", 18, 120, 14, 6, "chest", "chest", "Open chest", "marsh_chest", 8);
         Sign(Px(FreeSpot(33, 116).x, FreeSpot(33, 116).y).X, Px(FreeSpot(33, 116).x, FreeSpot(33, 116).y).Y, "marsh");
         var l1 = FreeSpot(28, 116); Lantern(Px(l1.x, l1.y).X, Px(l1.x, l1.y).Y);
 
         // ---------------- Coral Cay ----------------
-        AddBuilding("tiki", 104 * TS, 121 * TS - 46, (4, 34, 48, 14), new List<LightSpec> { new() { Dx = 28, Dy = 30, R = 44, C = warm } });
+        var tiki = AddBuilding("tiki", 104 * TS, 121 * TS - 46, (4, 34, 48, 14), new List<LightSpec> { new() { Dx = 28, Dy = 30, R = 44, C = warm } });
         NpcNear("nalu", 111, 125);
-        SmallNear("gnome", 123, 127, 6, 4, "gnome", "gnome", "Pick up gnome", "g_coral", 4);
+        HideGnome(tiki.X + 10, tiki.Solid.Value.Y - 18, "g_coral");
         SmallNear("chest", 100, 127, 14, 6, "chest", "chest", "Open chest", "coral_chest", 8);
         var l2 = FreeSpot(115, 121); Lantern(Px(l2.x, l2.y).X, Px(l2.x, l2.y).Y);
         var s2 = FreeSpot(109, 120); Sign(Px(s2.x, s2.y).X, Px(s2.x, s2.y).Y, "coral");
@@ -622,15 +659,15 @@ public sealed class World
         // ---------------- Frostpine ----------------
         AddBuilding("hut", 112 * TS, 26 * TS - 20, (7, 27, 46, 29), Windows(warm));
         NpcNear("yuki", 118, 31);
-        SmallNear("gnome", 138, 25, 6, 4, "gnome", "gnome", "Pick up gnome", "g_frost", 4);
+        var fg = BehindTree("snowpine", 136, 34); HideGnome(fg.X - 4, fg.Y + 3, "g_frost");
         SmallNear("chest", 133, 21, 14, 6, "chest", "chest", "Open chest", "goldworm", 8);
         var l3 = FreeSpot(121, 35); Lantern(Px(l3.x, l3.y).X, Px(l3.x, l3.y).Y);
         var s3 = FreeSpot(124, 35); Sign(Px(s3.x, s3.y).X, Px(s3.x, s3.y).Y, "frost");
 
         // ---------------- Ember Rock ----------------
-        AddBuilding("forge", 160 * TS, 89 * TS, (7, 27, 46, 29), Windows(new Color(255, 150, 80, 255)));
+        var forge = AddBuilding("forge", 160 * TS, 89 * TS, (7, 27, 46, 29), Windows(new Color(255, 150, 80, 255)));
         NpcNear("cinder", 163, 95);
-        SmallNear("gnome", 178, 104, 6, 4, "gnome", "gnome", "Pick up gnome", "g_ember", 4);
+        HideGnome(forge.X - 8, forge.Solid.Value.Y - 13, "g_ember");
         SmallNear("chest", 180, 89, 14, 6, "chest", "chest", "Open chest", "ember_chest", 8);
         var l4 = FreeSpot(165, 98); Lantern(Px(l4.x, l4.y).X, Px(l4.x, l4.y).Y);
         var s4 = FreeSpot(161, 98); Sign(Px(s4.x, s4.y).X, Px(s4.x, s4.y).Y, "ember");
@@ -655,7 +692,7 @@ public sealed class World
         tent.LightList.Add(new LightSpec { Dx = 22, Dy = 30, R = 40, C = new Color(180, 170, 255, 255) });
         var moon = NpcNear("moon", tx - 2, ty + 1);
         moon.NightOnly = true;
-        SmallNear("gnome", 20, 33, 6, 4, "gnome", "gnome", "Pick up gnome", "g_starfall", 4);
+        HideGnome(lh.X + 9, lh.Solid.Value.Y - 4, "g_starfall");
         SmallNear("chest", 42, 36, 14, 6, "chest", "chest", "Open chest", "starfall_chest", 8);
         var l5 = FreeSpot(30, 37); Lantern(Px(l5.x, l5.y).X, Px(l5.x, l5.y).Y);
 
@@ -663,7 +700,6 @@ public sealed class World
         {
             var (ax, ay) = FreeSpot(70, 72);
             var altar = AddSmall("altar", ax * TS + 8, ay * TS + 14, 18, 6, "altar", "altar", "Enchant rod", null, 10);
-            altar.LightList.Add(new LightSpec { Dx = 13, Dy = 4, R = 40, C = new Color(170, 140, 255, 255) });
             var (nx, ny) = FreeSpot(121, 128);
             var nk = AddSmall("necklace", nx * TS + 8, ny * TS + 12, 0, 0, "questobj", "questobj", "Pick up", "necklace#1");
             int k = 1;
@@ -726,12 +762,7 @@ public sealed class World
                 }
                 if (kind != null)
                 {
-                    var tex = Art.T["tree_" + kind];
-                    Props.Add(new Prop
-                    {
-                        Tex = tex, X = x * TS + 8, Y = y * TS + 14, DrawX = x * TS + 8 - tex.Width / 2, DrawY = y * TS + 15 - tex.Height, Sort = y * TS + 14,
-                        Solid = new Rectangle(x * TS + 4, y * TS + 9, 8, 6), Kind = "tree", ShadowW = 9,
-                    });
+                    AddTree(kind, x, y);
                     trees.Add(i);
                     continue;
                 }
@@ -1144,8 +1175,47 @@ public sealed class World
         FieldTex = fc.ToTexture();
         Raylib.SetTextureFilter(FieldTex, TextureFilter.Bilinear);
 
-        // map image (2px per tile)
-        MapCanvas = new Canvas(W * 2, H * 2);
+        MapCanvas = DrawMap();
+    }
+
+    // ------------------------------------------------------------------ map
+    public static bool Secret(string region) => region is "gnome" or "duck";
+    public string NearestRegion(float px, float py)
+    {
+        int x = (int)(px / TS), y = (int)(py / TS);
+        return In(x, y) ? RegionIds[Near[I(x, y)]] : "";
+    }
+
+    Texture2D mapTex;
+    string mapKey;
+
+    /// <summary>The map as this character knows it: secret islets stay off it until they've been found.</summary>
+    public Texture2D MapFor(Profile p)
+    {
+        bool gnome = p.Visited.Contains("gnome"), duck = p.Visited.Contains("duck"), sandbar = p.Flag("chest_sandbar");
+        string key = $"{gnome}{duck}{sandbar}";
+        if (key == mapKey) return mapTex;
+        // turn hidden islets into open sea while the map is drawn, then put everything back
+        var tiles = (byte[])T.Clone(); var depth = (float[])Depth.Clone(); var near = (byte[])Near.Clone();
+        for (int i = 0; i < T.Length; i++)
+        {
+            if (Tl.Water(T[i])) continue;
+            string reg = RegionIds[Reg[i]];
+            if (reg == "gnome" && !gnome || reg == "duck" && !duck || reg == "" && !sandbar) T[i] = Tl.Ocean;
+        }
+        ComputeDepth();
+        var map = DrawMap();
+        Array.Copy(tiles, T, T.Length); Array.Copy(depth, Depth, Depth.Length); Array.Copy(near, Near, Near.Length);
+        if (mapKey != null) Raylib.UnloadTexture(mapTex);
+        mapTex = map.ToTexture();
+        mapKey = key;
+        return mapTex;
+    }
+
+    /// <summary>The whole archipelago at 2px per tile.</summary>
+    Canvas DrawMap()
+    {
+        var map = new Canvas(W * 2, H * 2);
         for (int my = 0; my < H * 2; my++)
             for (int mx = 0; mx < W * 2; mx++)
             {
@@ -1167,18 +1237,19 @@ public sealed class World
                     int wi = WaterTileAt(px, py);
                     c = WaterColor(wi >= 0 ? T[wi] : Tl.Ocean, (int)px, (int)py, wi >= 0 ? wi % W : tx, wi >= 0 ? wi / W : ty);
                 }
-                MapCanvas.Set(mx, my, c);
+                map.Set(mx, my, c);
             }
         foreach (var p in Props)
         {
-            if (p.Kind == "tree") { MapCanvas.Set((int)(p.X / 8), (int)(p.Sort / 8) - 1, Pal.Hex("3a6a32")); MapCanvas.Set((int)(p.X / 8) + 1, (int)(p.Sort / 8) - 1, Pal.Hex("467a3f")); }
+            if (!IsLand((int)(p.X / TS), (int)(p.Sort / TS))) continue;   // on an islet that's hidden from the map
+            if (p.Kind == "tree") { map.Set((int)(p.X / 8), (int)(p.Sort / 8) - 1, Pal.Hex("3a6a32")); map.Set((int)(p.X / 8) + 1, (int)(p.Sort / 8) - 1, Pal.Hex("467a3f")); }
             if (p.Kind == "building" && p.Solid.HasValue)
             {
                 var s = p.Solid.Value;
-                MapCanvas.Rect((int)(s.X / 8), (int)(s.Y / 8) - 2, (int)(s.Width / 8), (int)(s.Height / 8) + 2, Pal.Hex("b5524a"));
+                map.Rect((int)(s.X / 8), (int)(s.Y / 8) - 2, (int)(s.Width / 8), (int)(s.Height / 8) + 2, Pal.Hex("b5524a"));
             }
         }
-        MapTex = MapCanvas.ToTexture();
+        return map;
     }
 
     public IEnumerable<Entity> Visible(float cx, float cy, int vw, int vh, bool night)

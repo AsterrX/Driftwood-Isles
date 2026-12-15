@@ -98,19 +98,19 @@ public static class Items
         new() { Id = "driftwood", Name = "Driftwood Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.28f, Luck = 0.3f, Lure = 1.2f, Resil = 0.2f, MaxKg = 60,
             Color = "b09070", LineA = "d8c0a0", LineB = "8a6a4a", Line = LineStyle.Dotted, Bobber = "b09070",
             Ability = "Treasure Sense", AbilityDesc = "Junk becomes treasure far more often.", Desc = "Washed up long ago. Smells like adventure.",
-            SecretHint = "Hidden somewhere in Willowmere's northern woods." },
+            SecretHint = "Some treasures sleep under roots, where nobody looks down." },
         new() { Id = "gnome", Name = "Gnome Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.30f, Luck = 0.45f, Lure = 1.3f, Resil = 0.25f, MaxKg = 150,
             Color = "e04a4a", LineA = "ffffff", LineB = "e04a4a", Line = LineStyle.Candy, Bobber = "e04a4a",
             Ability = "Gnome Gift", AbilityDesc = "15% chance a gnome tips you bonus coins.", Desc = "Tiny, red-capped and absolutely magical.",
-            SecretHint = "Find all 6 garden gnomes and visit their king." },
+            SecretHint = "The little folk hide from everyone. Their king misses them." },
         new() { Id = "duck", Name = "Rubber Duck Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.30f, Luck = 0.3f, Lure = 1.2f, Resil = 0.2f, MaxKg = 40,
             Color = "ffd830", LineA = "fff080", Line = LineStyle.Duck, Bobber = "ffd830",
             Ability = "Auto-Hook", AbilityDesc = "Bites hook themselves. Quack!", Desc = "Squeaks every time you cast.",
-            SecretHint = "A giant duck watches over a tiny islet. Say hello. A few times." },
+            SecretHint = "Far from every map, something listens. It only answers after dark." },
         new() { Id = "collector", Name = "Collector's Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.35f, Luck = 0.8f, Lure = 1.5f, Resil = 0.4f, MaxKg = 2000,
             Color = "ffd050", LineA = "ffe890", LineB = "c89020", Line = LineStyle.Gold, Bobber = "ffd050",
             Ability = "Collector", AbilityDesc = "Species you haven't caught yet are twice as likely.", Desc = "Awarded to true fish scholars.",
-            SecretHint = "Discover 70 species in your bestiary." },
+            SecretHint = "Only a true scholar of fish will ever hold it." },
     };
 
     public static readonly List<BaitDef> Baits = new()
@@ -124,9 +124,9 @@ public static class Items
         new() { Id = "magmagrub", Name = "Magma Grub", Price = 260, Qty = 5, Shop = "cinder", Luck = 0.8f, Lure = 1.3f, Color = "ff7a2a", Desc = "+80% luck. Toasty." },
         new() { Id = "moonbait", Name = "Moon Bait", Price = 400, Qty = 5, Shop = "moon", Luck = 0.3f, Lure = 1.2f, NightLuck = 1.5f, Color = "e8e8ff", Desc = "At night: +180% luck." },
         new() { Id = "cattreat", Name = "Cat Treat", Price = 0, Qty = 10, Shop = "secret", Secret = true, Luck = 0.6f, Lure = 1.4f, Color = "ffb070",
-            Desc = "+60% luck, faster bites. Whiskery fish love it.", SecretHint = "Someone furry in Willowmere really likes being petted." },
+            Desc = "+60% luck, faster bites. Whiskery fish love it.", SecretHint = "A furry friend remembers kindness." },
         new() { Id = "goldworm", Name = "Golden Worm", Price = 0, Qty = 5, Shop = "secret", Secret = true, Luck = 2.0f, Lure = 1.3f, Mutation = 1.0f, Color = "fff060",
-            Desc = "+200% luck and double mutations!", SecretHint = "Buried treasure in Frostpine, behind the pines." },
+            Desc = "+200% luck and double mutations!", SecretHint = "Worms love gold. Gold loves the cold." },
         new() { Id = "mystery", Name = "Mystery Bait", Price = 0, Qty = 3, Shop = "secret", Secret = true, Luck = 0.9f, Lure = 1.5f, Mutation = 0.8f, Color = "b080ff",
             Desc = "Nobody knows what's in it. Fish adore it.", SecretHint = "Some message bottles hold more than notes." },
     };
@@ -140,7 +140,7 @@ public static class Items
         new() { Id = "luck_tea", Name = "Lucky Tea", Kind = "potion", Price = 200, Shop = "marla", Hours = 3, Icon = "tea", Desc = "+50% luck for 3 in-game hours." },
         new() { Id = "coffee", Name = "Sea Salt Coffee", Kind = "potion", Price = 120, Shop = "marla", Hours = 3, Icon = "coffee", Desc = "Walk 30% faster and fish bite 20% faster for 3 hours." },
         new() { Id = "shard", Name = "Lens Shard", Kind = "key", Price = 0, Icon = "shard", Desc = "A glowing piece of the lighthouse lens." },
-        new() { Id = "relic", Name = "Enchant Relic", Kind = "relic", Price = 1500, Shop = "moon,orla", Icon = "relic", Desc = "Use it at the Enchanting Altar in Willowmere to give your rod a random enchantment." },
+        new() { Id = "relic", Name = "Enchantment Stone", Kind = "relic", Price = 4000, Shop = "moon,orla", Icon = "relic", Desc = "Use it at the Enchanting Altar in Willowmere to give your rod a random enchantment." },
     };
 
     public static readonly List<BoatDef> Boats = new()
@@ -152,7 +152,7 @@ public static class Items
         new() { Id = "icebreaker", Name = "Icebreaker", Price = 9500, Speed = 200, Shop = "yuki", Color = "c83a3a", Desc = "Built for northern seas. Cozy cabin, hot cocoa included." },
         new() { Id = "swan", Name = "Swan Boat", Price = 6000, Speed = 195, Shop = "moon", Color = "ffffff", Desc = "Graceful, fast and extremely fancy." },
         new() { Id = "gondola", Name = "Starlight Gondola", Price = 18000, Speed = 240, Shop = "orla", Color = "2a2440", Desc = "Glides like a whisper of starlight. The fastest boat on the isles." },
-        new() { Id = "duckboat", Name = "Duck Boat", Price = 0, Speed = 210, Shop = "secret", Secret = true, Color = "ffd830", Desc = "QUACK. (The giant duck must really like you.)" },
+        new() { Id = "duckboat", Name = "Duck Boat", Price = 0, Speed = 210, Shop = "secret", Secret = true, Color = "ffd830", Desc = "QUACK. (Somebody must really like you.)" },
     };
 
     public static readonly List<EnchantDef> Enchants = new()

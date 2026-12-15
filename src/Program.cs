@@ -15,6 +15,11 @@ public static partial class Game
 
     public static void Main(string[] args)
     {
+        // installed copies have no console, so leave a note behind if something goes wrong
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try { File.WriteAllText(Path.Combine(Paths.Data, "crash.txt"), $"{DateTime.Now}\n{Environment.OSVersion}\n{e.ExceptionObject}"); } catch { }
+        };
         Paths.Ensure();
         Settings = SettingsData.Load();
         string shotsDir = null;
@@ -25,6 +30,7 @@ public static partial class Game
         Raylib.SetTraceLogLevel(TraceLogLevel.Warning);
         Raylib.InitWindow(VW * 3, VH * 3, "Driftwood Isles");
         Raylib.SetWindowMinSize(VW, VH);
+        FitWindow();
         Raylib.SetExitKey(KeyboardKey.Null);
         Raylib.SetTargetFPS(60);
         Text.Load();
@@ -51,6 +57,16 @@ public static partial class Game
         Settings.Save();
         Raylib.CloseAudioDevice();
         Raylib.CloseWindow();
+    }
+
+    /// <summary>Small laptop screens can't fit the 3x window: use 2x there so nothing ends up off screen.</summary>
+    static void FitWindow()
+    {
+        int m = Raylib.GetCurrentMonitor();
+        int mw = Raylib.GetMonitorWidth(m), mh = Raylib.GetMonitorHeight(m);
+        if (mw <= 0 || mh <= 0 || (mw >= VW * 3 && mh >= VH * 3 + 80)) return;
+        Raylib.SetWindowSize(VW * 2, VH * 2);
+        Raylib.SetWindowPosition((mw - VW * 2) / 2, Math.Max(30, (mh - VH * 2) / 2));
     }
 
     public static void Step(float dt)

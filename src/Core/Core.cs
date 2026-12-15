@@ -7,8 +7,17 @@ namespace Driftwood;
 public static class Paths
 {
     public static string Assets = Path.Combine(AppContext.BaseDirectory, "assets");
-    public static string Data = Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? ".",
-        "Library", "Application Support", "DriftwoodIsles");
+    public static string Data = DefaultData();
+
+    /// <summary>macOS: ~/Library/Application Support, Windows: %APPDATA%, Linux: ~/.config</summary>
+    static string DefaultData()
+    {
+        if (OperatingSystem.IsMacOS())
+            return Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? ".", "Library", "Application Support", "DriftwoodIsles");
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create);
+        return Path.Combine(string.IsNullOrEmpty(root) ? "." : root, "DriftwoodIsles");
+    }
+
     public static string Saves => Path.Combine(Data, "saves");
     public static string Cache => Path.Combine(Data, "cache");
 
@@ -16,9 +25,9 @@ public static class Paths
     {
         if (!Directory.Exists(Assets))
         {
-            // running from source tree (dotnet run)
-            var alt = Path.Combine(Directory.GetCurrentDirectory(), "assets");
-            if (Directory.Exists(alt)) Assets = alt;
+            // inside a Mac app bundle they're in Contents/Resources; with "dotnet run" they're in the source tree
+            foreach (var alt in new[] { Path.Combine(AppContext.BaseDirectory, "..", "Resources", "assets"), Path.Combine(Directory.GetCurrentDirectory(), "assets") })
+                if (Directory.Exists(alt)) { Assets = alt; break; }
         }
         Directory.CreateDirectory(Data);
         Directory.CreateDirectory(Saves);
@@ -38,8 +47,8 @@ public class SettingsData
     public bool ScreenShake { get; set; } = true;
     public bool ShowFps { get; set; } = false;
     public int LastSlot { get; set; } = -1;
-    // quick-open keybinds (0 = none); defaults: § bag, B bestiary, comma map, J quests
-    public int KeyBag { get; set; } = 161;
+    // quick-open keybinds (0 = none); defaults: § bag (I on Windows, which has no § key), B bestiary, comma map, J quests
+    public int KeyBag { get; set; } = OperatingSystem.IsMacOS() ? Input.SectionKey : (int)KeyboardKey.I;
     public int KeyBestiary { get; set; } = (int)KeyboardKey.B;
     public int KeyMap { get; set; } = (int)KeyboardKey.Comma;
     public int KeyQuests { get; set; } = (int)KeyboardKey.J;
@@ -73,6 +82,10 @@ public static class Input
     public static bool ClickConsumed;
     // simulated input (used by the automated tester)
     public static readonly HashSet<KeyboardKey> SimDown = new(), SimPressed = new(), SimReleased = new();
+
+    public static Vector2? SimMouse;
+    public static bool SimMouseDown;
+    static bool simWasDown;
 
     public static void EndFrame() { SimPressed.Clear(); SimReleased.Clear(); }
 
@@ -130,6 +143,13 @@ public static class Input
         MouseDown = Raylib.IsMouseButtonDown(MouseButton.Left);
         MouseReleased = Raylib.IsMouseButtonReleased(MouseButton.Left);
         Wheel = Raylib.GetMouseWheelMove();
+        if (SimMouse.HasValue)
+        {
+            Mouse = SimMouse.Value;
+            Click = SimMouseDown && !simWasDown;
+            MouseReleased = !SimMouseDown && simWasDown;
+            MouseDown = simWasDown = SimMouseDown;
+        }
         ClickConsumed = false;
         blocked = false;
         Typed = "";

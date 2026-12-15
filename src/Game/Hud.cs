@@ -9,6 +9,11 @@ public static class Hud
     static int HotbarX => (Game.VW - (Slots * SlotW + (Slots - 1) * Gap)) / 2;
     static int HotbarY => Game.VH - 27;
     static int HotbarRight => HotbarX + Slots * (SlotW + Gap) - Gap;
+    // dragging a slot: press, move, release over another slot to swap them
+    static int dragFrom = -1;
+    static bool dragMoved;
+    static Vector2 dragStart;
+    public static bool Dragging => dragFrom >= 0;
     static int lastSel = -1;
     static float nameT;
 
@@ -17,7 +22,7 @@ public static class Hud
         ("bag", "Bag", ""), ("book", "Bestiary", ""), ("map", "Map", ""), ("quest", "Quests", ""),
     };
 
-    static Rectangle SlotRect(int i) => new(HotbarX + i * (SlotW + Gap), HotbarY, SlotW, SlotW);
+    public static Rectangle SlotRect(int i) => new(HotbarX + i * (SlotW + Gap), HotbarY, SlotW, SlotW);
     static Rectangle InfoRect => new(Game.VW - 138, 39, 134, 38);
     static int MenuIndex(string e) => e switch { "menu:bag" => 0, "menu:bestiary" => 1, "menu:map" => 2, _ => 3 };
 
@@ -131,6 +136,8 @@ public static class Hud
         var P = s.P;
         if (P.HotbarSel != lastSel) { lastSel = P.HotbarSel; nameT = 2f; }
         nameT = Math.Max(0, nameT - Raylib.GetFrameTime());
+        bool active = s.Menu == null && s.Result == null;
+        if (!active) { dragFrom = -1; dragMoved = false; }
         for (int i = 0; i < Slots; i++)
         {
             var sr = SlotRect(i);
@@ -142,54 +149,82 @@ public static class Hud
             if (!sel) Ui.RRect(sr.Inflate(-2), Pal.PaperDark);
             else { Ui.Frame(sr.Inflate(1), Pal.WoodDark); Raylib.DrawRectangle((int)sr.X + 3, (int)sr.Bottom() + 1, (int)sr.Width - 6, 1, Pal.WoodDark); }
             string e = P.Hotbar[i];
-            if (e.StartsWith("rod:"))
-            {
-                var rd = Items.RodById[e[4..]];
-                bool ench = P.Enchants.ContainsKey(rd.Id);
-                if (ench) Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), 4, Pal.A(Pal.Hex(Items.EnchantById[P.Enchants[rd.Id]].Color), 0.35f + 0.2f * MathF.Sin(s.Time * 3)));
-                Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 18), new Vector2(sr.X + 17, sr.Y + 5), 2, Pal.Outline);
-                Raylib.DrawLineV(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), Pal.Hex(rd.Color));
-                Raylib.DrawLineV(new Vector2(sr.X + 17, sr.Y + 5), new Vector2(sr.X + 18, sr.Y + 14), Pal.Hex(rd.LineA));
-                Raylib.DrawCircle((int)sr.X + 8, (int)sr.Y + 15, 2, Pal.Hex("8a8a90"));
-            }
-            else if (e.StartsWith("fish:") && int.TryParse(e[5..], out int uid))
-            {
-                var f = P.Bag.FirstOrDefault(x => x.Uid == uid);
-                if (f != null) Raylib.DrawTextureRec(FishArt.Get(f.Fid, f.Mut), new Rectangle(1, 0, 22, 16), new Vector2(sr.X, sr.Y + 3), Color.White);
-            }
-            else if (e.StartsWith("menu:"))
-            {
-                int mi = MenuIndex(e);
-                Ui.RRect(sr.Inflate(-2), Pal.Mix(Pal.PaperDark, Pal.Hex("c8d4c0"), 0.4f));
-                Ui.Icon(Art.Icons[MenuButtons[mi].icon], sr.X + 5, sr.Y + 6);
-                string kl = MenuKeyLabel(mi);
-                if (kl.Length <= 2) Text.Draw(kl, sr.Right() - 2, sr.Bottom() - 9, Pal.InkLight, 1, Align.Right);
-                if ((mi == 1 && s.RewardsReady > 0) || (mi == 3 && P.Quests.Keys.Any(k => s.QuestComplete(Quests.ById[k])))) Badge(sr);
-            }
-            else if (e.StartsWith("item:"))
-            {
-                var it = Items.ItemById[e[5..]];
-                if (Art.Icons.TryGetValue(it.Icon ?? "", out var ic)) Ui.Icon(ic, sr.X + 5, sr.Y + 4);
-                Text.Draw(P.Item(it.Id).ToString(), sr.Right() - 2, sr.Bottom() - 9, Pal.Ink, 1, Align.Right);
-            }
+            if (!(dragFrom == i && dragMoved)) DrawEntry(s, e, sr);
             Text.Draw(((i + 1) % 10).ToString(), sr.X + 2, sr.Y + 1, e == "" ? Pal.A(Pal.InkLight, 150) : Pal.InkLight);
             if (hov)
             {
-                Ui.Tooltip(EntryName(s, e) + (e == "" ? "  (add things from your Bag)" : "  (right-click: remove)"));
-                if (Input.Click && s.Menu == null && s.Result == null) { Input.ClickConsumed = true; s.SelectSlot(i); }
-                if (Input.RClick && e != "" && s.Menu == null)
-                {
-                    P.Hotbar[i] = "";
-                    s.ValidateHotbar();
-                    Snd.Play("close");
-                }
+                if (!dragMoved) Ui.Tooltip(EntryName(s, e) + (e == "" ? "  (add things from your Bag)" : "  (drag: move, right-click: remove)"));
+                if (Input.Click && active) { Input.ClickConsumed = true; dragFrom = i; dragStart = Input.Mouse; dragMoved = false; }
+                if (Input.RClick && e != "" && active && !Dragging) s.RemoveFromHotbar(e);
             }
         }
+        if (Dragging) UpdateDrag(s);
         if (nameT > 0)
         {
             string nm = EntryName(s, s.SelEntry);
             float a = Math.Min(1, nameT * 2);
             Text.DrawOutlined(Text.Fit(nm, 220), Game.VW / 2, HotbarY - 14, Pal.A(Pal.White, a), Pal.Outline, 1, Align.Center);
+        }
+    }
+
+    static void UpdateDrag(Session s)
+    {
+        string e = s.P.Hotbar[dragFrom];
+        if (e != "" && Vector2.Distance(Input.Mouse, dragStart) > 4) dragMoved = true;
+        if (Input.MouseDown)
+        {
+            if (!dragMoved) return;
+            for (int i = 0; i < Slots; i++)
+                if (i != dragFrom && Input.Hover(SlotRect(i).Inflate(1))) Ui.Frame(SlotRect(i).Inflate(2), Pal.Gold);
+            var g = new Rectangle((int)Input.Mouse.X - SlotW / 2, (int)Input.Mouse.Y - SlotW / 2 - 3, SlotW, SlotW);
+            Ui.Shadow(g);
+            Ui.RRect(g.Inflate(1), Pal.WoodDark);
+            Ui.RRect(g, Pal.PaperLight);
+            DrawEntry(s, e, g);
+            return;
+        }
+        // released: swap with the slot under the mouse; a plain click selects
+        int from = dragFrom;
+        bool moved = dragMoved;
+        dragFrom = -1; dragMoved = false;
+        if (!moved) { s.SelectSlot(from); return; }
+        for (int i = 0; i < Slots; i++)
+            if (Input.Hover(SlotRect(i).Inflate(1))) { s.SwapHotbar(from, i); return; }
+    }
+
+    /// <summary>Draws what's in a hotbar slot (the slot's background is drawn by the caller).</summary>
+    public static void DrawEntry(Session s, string e, Rectangle sr)
+    {
+        var P = s.P;
+        if (e.StartsWith("rod:"))
+        {
+            var rd = Items.RodById[e[4..]];
+            bool ench = P.Enchants.ContainsKey(rd.Id);
+            if (ench) Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), 4, Pal.A(Pal.Hex(Items.EnchantById[P.Enchants[rd.Id]].Color), 0.35f + 0.2f * MathF.Sin(s.Time * 3)));
+            Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 18), new Vector2(sr.X + 17, sr.Y + 5), 2, Pal.Outline);
+            Raylib.DrawLineV(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), Pal.Hex(rd.Color));
+            Raylib.DrawLineV(new Vector2(sr.X + 17, sr.Y + 5), new Vector2(sr.X + 18, sr.Y + 14), Pal.Hex(rd.LineA));
+            Raylib.DrawCircle((int)sr.X + 8, (int)sr.Y + 15, 2, Pal.Hex("8a8a90"));
+        }
+        else if (e.StartsWith("fish:") && int.TryParse(e[5..], out int uid))
+        {
+            var f = P.Bag.FirstOrDefault(x => x.Uid == uid);
+            if (f != null) Raylib.DrawTextureRec(FishArt.Get(f.Fid, f.Mut), new Rectangle(1, 0, 22, 16), new Vector2(sr.X, sr.Y + 3), Color.White);
+        }
+        else if (e.StartsWith("menu:"))
+        {
+            int mi = MenuIndex(e);
+            Ui.RRect(sr.Inflate(-2), Pal.Mix(Pal.PaperDark, Pal.Hex("c8d4c0"), 0.4f));
+            Ui.Icon(Art.Icons[MenuButtons[mi].icon], sr.X + 5, sr.Y + 6);
+            string kl = MenuKeyLabel(mi);
+            if (kl.Length <= 2) Text.Draw(kl, sr.Right() - 2, sr.Bottom() - 9, Pal.InkLight, 1, Align.Right);
+            if ((mi == 1 && s.RewardsReady > 0) || (mi == 3 && P.Quests.Keys.Any(k => s.QuestComplete(Quests.ById[k])))) Badge(sr);
+        }
+        else if (e.StartsWith("item:"))
+        {
+            var it = Items.ItemById[e[5..]];
+            if (Art.Icons.TryGetValue(it.Icon ?? "", out var ic)) Ui.Icon(ic, sr.X + 5, sr.Y + 4);
+            Text.Draw(P.Item(it.Id).ToString(), sr.Right() - 2, sr.Bottom() - 9, Pal.Ink, 1, Align.Right);
         }
     }
 
@@ -311,7 +346,7 @@ public static class Hud
         {
             Text.Draw($"A ~{Util.Kg(c.Item.W)} fish was too heavy!", r.CX(), r.Y + 84, Pal.Ink, 1, Align.Center);
             Text.Draw($"Your rod holds up to {c.MaxKg:0} kg.", r.CX(), r.Y + 96, Pal.InkLight, 1, Align.Center);
-            Text.Draw("Upgrade or enchant your rod (Strong)!", r.CX(), r.Y + 108, Pal.Red, 1, Align.Center);
+            Text.Draw(s.AltarAwake ? "Upgrade or enchant your rod (Strong)!" : "Upgrade your rod to catch it!", r.CX(), r.Y + 108, Pal.Red, 1, Align.Center);
         }
         else
         {

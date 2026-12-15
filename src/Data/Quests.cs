@@ -16,6 +16,7 @@ public sealed class QuestDef
     public string[] Items = Array.Empty<string>();
     public string[] StartItems = Array.Empty<string>();
     public bool Main;
+    public int Shards;   // only offered once this many Lens Shards are found
 }
 
 public static class Quests
@@ -190,13 +191,13 @@ public static class Quests
 
     public static readonly List<QuestDef> Interactive = new()
     {
-        new() { Id = "rod_whisperer", Giver = "pip", Title = "Rod Whisperer", Requires = new[] { "gear_up" },
-            Summary = "Use the Enchant Relic at the Enchanting Altar (north of the Lily Pond, Willowmere).",
+        new() { Id = "rod_whisperer", Giver = "pip", Title = "Rod Whisperer", Requires = new[] { "gear_up" }, Shards = 3,
+            Summary = "Use the Enchantment Stone at the Enchanting Altar (north of the Lily Pond, Willowmere).",
             Offer = new[] {
-                "Psst! Want to know a secret? Rods can be ENCHANTED.",
-                "Behind the Lily Pond there's an old stone altar. Hold an Enchant Relic, stand by the altar and press E.",
-                "Here, take this relic. Each one gives your equipped rod a random enchantment. Some are VERY rare!" },
-            Done = new[] { "Ooh, I can feel the magic from here! Relics turn up in treasure chests, and a merchant sells them at night." },
+                "Did you feel that? Ever since you found those Lens Shards, the old altar behind the Lily Pond has been humming!",
+                "It's awake again, and that means rods can be ENCHANTED. Bring an Enchantment Stone to the altar and press E.",
+                "Here, take my only stone. Each one gives your equipped rod a random enchantment. Some are VERY rare!" },
+            Done = new[] { "Ooh, I can feel the magic from here! Stones turn up in sunken treasure chests, and a merchant on Starfall Atoll sells them at night." },
             Objectives = new[] { new Objective { Type = "enchant", Count = 1 } },
             StartItems = new[] { "item:relic:1" }, Coins = 150, Xp = 80 },
 
@@ -214,14 +215,14 @@ public static class Quests
             Offer = new[] { "It's derby season! Every year we see who can haul in the most fish, fast.", "You'll have 3 minutes to catch 12 kilos of fish in total. Ready... set..." },
             Done = new[] { "HA! What a haul! You're the derby champion this year!" },
             Objectives = new[] { new Objective { Type = "derby", Count = 12 } },
-            Coins = 600, Xp = 200, Items = new[] { "item:relic:1" } },
+            Coins = 600, Xp = 200, Items = new[] { "bait:golden:3" } },
 
         new() { Id = "lost_necklace", Giver = "nalu", Title = "The Lost Necklace", Requires = new[] { "set_sail" },
             Summary = "Find Nalu's pearl necklace. It washed up somewhere on Coral Cay's beaches.",
             Offer = new[] { "Oh no, oh no... My grandma's pearl necklace! A wave took it this morning.", "It must have washed up somewhere on the beach. It sparkles! Could you look for it?" },
             Done = new[] { "You found it! Thank you! Take this, it was buried with the necklace's box." },
             Objectives = new[] { new Objective { Type = "find", Target = "necklace", Count = 1 } },
-            Coins = 400, Xp = 120, Items = new[] { "item:relic:1" } },
+            Coins = 400, Xp = 120, Items = new[] { "bait:reef:5" } },
 
         new() { Id = "marsh_lights", Giver = "fen", Title = "Lights in the Marsh", Requires = new[] { "marsh_light" },
             Summary = "At night, light the 3 old marsh lamps around Mossy Marsh.",
@@ -233,7 +234,7 @@ public static class Quests
         new() { Id = "frozen_treasure", Giver = "yuki", Title = "Frozen Treasure", Requires = new[] { "frozen_glow" },
             Summary = "Catch any fish with a mutation (Shiny, Golden, Frosty...).",
             Offer = new[] { "I collect special fish. The ones that shimmer and glow!", "Catch any mutated fish and show me. Mutations are rare, so bring good bait!" },
-            Done = new[] { "Ooh, look at it shine! Here, a relic I found frozen in the ice." },
+            Done = new[] { "Ooh, look at it shine! Here, an Enchantment Stone I found frozen in the ice." },
             Objectives = new[] { new Objective { Type = "catch_mutation", Count = 1 } },
             Coins = 700, Xp = 200, Items = new[] { "item:relic:1" } },
 
@@ -332,11 +333,11 @@ public static class Npcs
         ["nalu"] = new[] {
             "The reef fish love the sunshine. Most of them bite by day.",
             "Coral Rods make mutations bloom like flowers.",
-            "Have you seen the tiny islet with the giant duck? Weird, right?" },
+            "My cousin swears the open sea quacks at night. Too much coconut water, if you ask me." },
         ["yuki"] = new[] {
             "The lake never fully freezes. The fish like it that way.",
             "Crystal Sturgeon are huge. You'll need a strong rod.",
-            "Something shiny is buried behind the pines up here, they say." },
+            "My grandpa lost something shiny up here once. He never did say where." },
         ["cinder"] = new[] {
             "Lava fish sell for a fortune. Worth the burns!",
             "Phoenix Koi rise from the caldera only once in a while.",

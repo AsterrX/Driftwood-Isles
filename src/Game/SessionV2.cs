@@ -75,6 +75,37 @@ public sealed partial class Session
         return true;
     }
 
+    /// <summary>Takes an entry out of the hotbar (you still own it). One rod always has to stay.</summary>
+    public bool RemoveFromHotbar(string entry)
+    {
+        int idx = string.IsNullOrEmpty(entry) ? -1 : P.Hotbar.IndexOf(entry);
+        if (idx < 0) return false;
+        if (!CanRemoveFromHotbar(entry)) { Snd.Play("error"); Toast("Keep at least one rod in your hotbar!", Pal.Red, "rod"); return false; }
+        if (Fish.Busy && idx == P.HotbarSel) Fish.Cancel();
+        P.Hotbar[idx] = "";
+        if (entry == "rod:" + P.Rod)
+        {
+            // the equipped rod was put away: pick up another one
+            int other = P.Hotbar.FindIndex(h => h.StartsWith("rod:"));
+            if (idx == P.HotbarSel) P.HotbarSel = other;
+            P.Rod = P.Hotbar[other][4..];
+        }
+        Snd.Play("close");
+        return true;
+    }
+
+    public bool CanRemoveFromHotbar(string entry) => !entry.StartsWith("rod:") || P.Hotbar.Count(h => h.StartsWith("rod:")) > 1;
+
+    /// <summary>Swaps two hotbar slots. The selected item stays selected, wherever it ends up.</summary>
+    public void SwapHotbar(int a, int b)
+    {
+        if (a == b || a < 0 || b < 0 || a >= P.Hotbar.Count || b >= P.Hotbar.Count) return;
+        (P.Hotbar[a], P.Hotbar[b]) = (P.Hotbar[b], P.Hotbar[a]);
+        if (P.HotbarSel == a) P.HotbarSel = b;
+        else if (P.HotbarSel == b) P.HotbarSel = a;
+        Snd.Play("equip", 1f + b * 0.03f);
+    }
+
     public void AutoHotbar(string entry)
     {
         if (P.Hotbar.Contains(entry)) return;
@@ -119,9 +150,9 @@ public sealed partial class Session
                 Snd.Play("drink");
                 break;
             case "relic":
-                if (NearAltar()) { Open(new EnchantMenu(this)); return false; }
+                if (NearAltar()) { TouchAltar(); return false; }
                 Snd.Play("error");
-                Toast("Hold the relic near the Enchanting Altar (north of the Lily Pond) and press E.", Pal.Paper, "relic");
+                Toast("Bring the stone to the Enchanting Altar in Willowmere.", Pal.Paper, "relic");
                 return false;
             default:
                 Toast(it.Desc, Pal.Paper, it.Icon);
@@ -135,6 +166,31 @@ public sealed partial class Session
     // ------------------------------------------------------------------ enchanting
     public EnchantDef Enchant => P.Enchants.TryGetValue(P.Rod, out var e) && Items.EnchantById.TryGetValue(e, out var d) ? d : null;
     public float MaxKg => Rod.MaxKg * (Enchant?.MaxKgMult ?? 1f);
+
+    // Enchanting is a mid-to-late game thing: the altar sleeps until 3 of the 4 Lens Shards are found.
+    public const int AltarShards = 3;
+    static readonly string[] ShardQuests = { "marsh_light", "reef_song", "frozen_glow", "ember_heart" };
+    public int ShardsFound => ShardQuests.Count(P.QuestsDone.Contains);
+    /// <summary>Saves that enchanted a rod (or started the enchanting quest) before this rule keep their altar.</summary>
+    public bool AltarAwake => ShardsFound >= AltarShards || P.Enchants.Count > 0 || P.Quests.ContainsKey("rod_whisperer") || P.QuestsDone.Contains("rod_whisperer");
+
+    void TouchAltar()
+    {
+        if (!AltarAwake)
+            Open(new DialogueMenu(this, null, new[]
+            {
+                "An ancient altar, cold and silent. Four hollows are carved into it, each shaped like a shard of glass.",
+                $"It seems to be asleep. Maybe the light of the Lens Shards could wake it... ({ShardsFound}/{AltarShards} shards found)",
+            }, "Sleeping Altar"));
+        else if (P.Item("relic") > 0) Open(new EnchantMenu(this));
+        else
+            Open(new DialogueMenu(this, null, new[]
+            {
+                "The Enchanting Altar is awake. Its crystal hums softly.",
+                "Bring an Enchantment Stone here to give your equipped rod a random enchantment.",
+                "Stones come from late quests, sunken treasure chests, Orla, and a strange merchant who sells by moonlight.",
+            }, "Enchanting Altar"));
+    }
 
     public bool NearAltar()
     {

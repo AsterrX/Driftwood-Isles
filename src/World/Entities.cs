@@ -39,6 +39,7 @@ public sealed class Prop : Entity
     public bool Hidden;
     public float ShadowW;
     public bool NightOnly;
+    public float Reach = 21;        // how close you must stand to interact
 
     public override float SortY => Sort;
     public override Vector2 IPos => InteractPos;
