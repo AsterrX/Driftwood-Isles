@@ -1,0 +1,69 @@
+# Driftwood Isles
+
+A cozy 2D pixel-art fishing adventure for macOS, written in **C# (.NET) with raylib**.
+
+## Playing
+
+Open **Driftwood Isles** from Launchpad or Spotlight, from `~/Applications`, or with the shortcut on your Desktop.
+
+Your characters are saved in `~/Library/Application Support/DriftwoodIsles/`.
+
+### Controls
+
+| Key | Action |
+|---|---|
+| WASD / arrow keys | Walk, or sail your boat |
+| SPACE or the mouse (hold) | Charge a cast, release to throw. The mouse aims where you point. |
+| SPACE | Hook a bite, then hold to reel |
+| E | Talk, interact, board your boat or hop out of it |
+| 1 to 9, 0 / mouse wheel | Choose a hotbar slot. SPACE uses it: cast with a rod, show off a fish, use a potion, charm or relic |
+| § / B / , / J | Quick-open Bag / Bestiary / Map / Quests (they're also hotbar slots 7, 8, 9, 0). Rebind them in Settings > Controls |
+| Q | Switch bait |
+| ESC | Menu: Guide, Settings, Save, Characters, Quit |
+| F11 | Fullscreen |
+
+## What's in the game
+
+- **6 islands plus 2 secret islets:** Willowmere, Mossy Marsh, Coral Cay, Frostpine, Ember Rock and Starfall Atoll. There is also the Abyss Trench far out at sea.
+- **8 boats**, from the Rowboat to the Starlight Gondola (plus a secret one). The islands are far apart, so faster boats matter. You can sail anywhere from the start. Your rod's **max weight** is what holds you back, because heavy fish snap weak lines.
+- **122 species** across 10 zones, plus 7 oddities. Rarities go Common → Mythic, then **Exotic** and **Secret**: sharks, mantas, a whale shark, a narwhal, a megalodon and more. There are 10 mutations, including the rare Celestial.
+- **Enchanting:** use Enchant Relics at the altar in Willowmere to give a rod one of 13 enchantments, from Lucky to Divine.
+- **Swimming** in shallow water, ponds and marsh pools. A secret sandbar can only be reached by swimming.
+- **15 rods**, each with its own line style and bobber. Many have special abilities: Freeze, Heatproof, Auto-Hook, Coral Bloom, Night Lure, Moonblessed, Treasure Sense, Gnome Gift and Collector.
+- **11 baits**, plus charms that change the weather, Lucky Tea, coffee and bag upgrades.
+- **Interactive quests:** deliveries, a lost necklace, lighting marsh lamps at night, reading star stones, a timed Fishing Derby and more.
+- **A storyline:** relight the Starfall Lighthouse by finding 4 Lens Shards, then catch the Starfall Koi. There are also side quests on every island and repeatable requests from Old Tobias.
+- **Bestiary** with a reward for each completed page (plus 25% luck in that zone) and milestone rewards.
+- **Inventory bag:** look at each fish, favourite it, or **hold it up** to show off its size.
+- **3 character slots** with a character creator. Each slot shows its play time, gold and level.
+- **Secrets:** gnomes, hidden chests, secret rods and baits, message bottles and a very suspicious duck.
+- **Music and sound:** original cozy acoustic and 8-bit music (a track for each island, plus night, sailing and title tracks), ambient sounds, and over 40 sound effects. Every volume can be adjusted.
+- **Graphics:** shader water, lighting, glow, vignette and fog. You can switch to a **Simple** graphics mode in Settings.
+
+## Building
+
+Requirements: the .NET SDK (`brew install dotnet`).
+
+```bash
+dotnet run -c Release                 # run from source
+./tools/build_app.sh                  # build the .app, install it to ~/Applications and add a Desktop shortcut
+dotnet run -c Release -- --shots DIR  # automated visual test and gameplay playtest
+```
+
+## Project layout
+
+```
+src/Core      pixel canvas, crisp bitmap font, input, immediate-mode UI
+src/Data      fish, rods, bait, items, quests, guide text
+src/Art       procedural pixel art (characters, fish, tiles, buildings, icons)
+src/Audio     synthesizer, music composer, sound effects, mixer
+src/World     island generation, docks, collisions, zones, baked terrain
+src/Game      session logic, fishing, rendering and shaders, HUD, menus
+src/Screens   title, character select, creator, gameplay
+```
+
+## Credits
+
+- Font: **Silkscreen** by Jason Kottke (SIL Open Font License, see `assets/fonts/OFL.txt`).
+- Everything else, including all art, music and sound, is original and generated in code. The music is inspired by the cozy feel of games like Fisch, but every melody is newly composed.
+- Uses [raylib](https://www.raylib.com) through [Raylib-cs](https://github.com/ChrisDill/Raylib-cs) (zlib license).

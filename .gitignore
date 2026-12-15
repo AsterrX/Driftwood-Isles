@@ -1,0 +1,14 @@
+# build output
+bin/
+obj/
+build/
+*.user
+.vs/
+.idea/
+
+# macOS
+.DS_Store
+
+# personal save data
+old-python-version/save.json
+save.json

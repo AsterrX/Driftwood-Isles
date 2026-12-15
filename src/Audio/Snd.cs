@@ -1,0 +1,276 @@
+using Raylib_cs;
+
+namespace Driftwood;
+
+/// <summary>Sound effect recipes.</summary>
+public static class SfxLib
+{
+    const float TAU = MathF.PI * 2;
+    static float M(float n) => Synth.Midi(n);
+
+    // name -> (builder, base gain, category)
+    public static readonly Dictionary<string, (Func<float[]> build, float gain, string cat)> All = new()
+    {
+        ["hover"] = (() => { var b = Synth.Buf(0.03f); Synth.Pluck(b, 0, 1400, 0.03f, 0.4f, 90, new[] { 1f }); return b; }, 0.18f, "ui"),
+        ["click"] = (() => { var b = Synth.Buf(0.08f); Synth.Pluck(b, 0, 880, 0.08f, 0.6f, 45, new[] { 1f, 0.3f }); Synth.Noise(b, 0, 0.02f, 0.2f, 200, 0.9f); return b; }, 0.45f, "ui"),
+        ["tab"] = (() => { var b = Synth.Buf(0.1f); Synth.Pluck(b, 0, 660, 0.05f, 0.5f, 40); Synth.Pluck(b, 0.04f, 990, 0.06f, 0.5f, 40); return b; }, 0.4f, "ui"),
+        ["open"] = (() => { var b = Synth.Buf(0.22f); Synth.Pluck(b, 0, M(72), 0.12f, 0.5f, 18); Synth.Pluck(b, 0.06f, M(79), 0.15f, 0.5f, 16); return b; }, 0.42f, "ui"),
+        ["close"] = (() => { var b = Synth.Buf(0.2f); Synth.Pluck(b, 0, M(79), 0.12f, 0.45f, 18); Synth.Pluck(b, 0.06f, M(72), 0.14f, 0.45f, 16); return b; }, 0.38f, "ui"),
+        ["error"] = (() => { var b = Synth.Buf(0.25f); Synth.Pulse(b, 0, 180, 0.08f, 0.35f, 0.5f, release: 0.02f); Synth.Pulse(b, 0.1f, 140, 0.1f, 0.35f, 0.5f, release: 0.03f); return b; }, 0.32f, "ui"),
+        ["page"] = (() => { var b = Synth.Buf(0.2f); Synth.Noise(b, 0, 0.18f, 0.5f, 18, 0.6f, 0.4f); return b; }, 0.35f, "ui"),
+        ["blip"] = (() => { var b = Synth.Buf(0.05f); Synth.Pulse(b, 0, 520, 0.03f, 0.4f, 0.5f, 0.002f, 0.015f, 0); return b; }, 0.16f, "ui"),
+        ["buy"] = (() => { var b = Synth.Buf(0.5f); Synth.Noise(b, 0, 0.05f, 0.3f, 60, 0.9f); Synth.Pluck(b, 0.03f, 1319, 0.1f, 0.5f, 18, new[] { 1f, 0, 0.25f }); Synth.Pluck(b, 0.1f, 1760, 0.35f, 0.55f, 8, new[] { 1f, 0, 0.25f }); return b; }, 0.42f, "sfx"),
+        ["coin"] = (() => { var b = Synth.Buf(0.4f); Synth.Pluck(b, 0, 988, 0.08f, 0.6f, 20, new[] { 1f, 0, 0.25f }); Synth.Pluck(b, 0.07f, 1319, 0.3f, 0.7f, 9, new[] { 1f, 0, 0.25f }); return b; }, 0.38f, "sfx"),
+        ["step_grass"] = (() => { var b = Synth.Buf(0.07f); Synth.Noise(b, 0, 0.07f, 0.5f, 60, 0.35f, 0.1f); return b; }, 0.12f, "sfx"),
+        ["step_sand"] = (() => { var b = Synth.Buf(0.08f); Synth.Noise(b, 0, 0.08f, 0.5f, 45, 0.6f, 0.3f, seed: 4); return b; }, 0.12f, "sfx"),
+        ["step_wood"] = (() => { var b = Synth.Buf(0.1f); Synth.Tom(b, 0, 210, 0.6f); Synth.Noise(b, 0, 0.03f, 0.2f, 120, 0.7f); return b; }, 0.16f, "sfx"),
+        ["step_snow"] = (() => { var b = Synth.Buf(0.1f); Synth.Noise(b, 0, 0.1f, 0.5f, 35, 0.8f, 0.45f, seed: 9); return b; }, 0.12f, "sfx"),
+        ["step_rock"] = (() => { var b = Synth.Buf(0.06f); Synth.Noise(b, 0, 0.06f, 0.5f, 80, 0.9f, 0.6f, seed: 7); Synth.Tom(b, 0, 400, 0.2f); return b; }, 0.12f, "sfx"),
+        ["cast"] = (() =>
+        {
+            var b = Synth.Buf(0.4f); var r = new Random(3); float y = 0;
+            for (int i = 0; i < b.Length; i++) { float t = i / (float)Synth.SR; float lp = 0.05f + 0.4f * MathF.Sin(MathF.PI * t / 0.4f); y += lp * ((float)(r.NextDouble() * 2 - 1) - y); b[i] = y * MathF.Pow(MathF.Sin(MathF.PI * t / 0.4f), 2); }
+            return b;
+        }, 0.32f, "sfx"),
+        ["splash"] = (() =>
+        {
+            var b = Synth.Buf(0.55f); Synth.Noise(b, 0, 0.55f, 1f, 8, 0.28f);
+            for (int i = 0; i < (int)(0.2f * Synth.SR); i++) { float t = i / (float)Synth.SR; b[i] += 0.5f * MathF.Sin(TAU * (220 - 500 * t) * t) * MathF.Exp(-14 * t); }
+            return b;
+        }, 0.42f, "sfx"),
+        ["plop"] = (() =>
+        {
+            var b = Synth.Buf(0.2f);
+            for (int i = 0; i < b.Length; i++) { float t = i / (float)Synth.SR; b[i] = MathF.Sin(TAU * (500 + 1500 * t) * t) * MathF.Exp(-25 * t); }
+            return b;
+        }, 0.3f, "sfx"),
+        ["nibble"] = (() => { var b = Synth.Buf(0.08f); Synth.Pluck(b, 0, 520, 0.08f, 0.5f, 40); return b; }, 0.2f, "sfx"),
+        ["bite"] = (() => { var b = Synth.Buf(0.35f); Synth.Pluck(b, 0, 784, 0.12f, 0.8f, 12); Synth.Pluck(b, 0.08f, 1175, 0.25f, 0.9f, 9); return b; }, 0.5f, "sfx"),
+        ["hook"] = (() => { var b = Synth.Buf(0.25f); Synth.Noise(b, 0, 0.15f, 0.6f, 25, 0.5f, 0.2f); Synth.Pluck(b, 0, 330, 0.2f, 0.5f, 15); return b; }, 0.42f, "sfx"),
+        ["tick"] = (() => { var b = Synth.Buf(0.035f); Synth.Noise(b, 0, 0.035f, 0.6f, 120, 0.9f, 0.5f); return b; }, 0.2f, "sfx"),
+        ["catch"] = (() => { var b = Synth.Buf(1.0f); int[] ns = { 72, 76, 79, 84 }; for (int i = 0; i < 4; i++) Synth.Pluck(b, i * 0.08f, M(ns[i]), 0.7f, 0.6f, 5); Synth.Pluck(b, 0.32f, M(88), 0.6f, 0.35f, 6); return b; }, 0.48f, "sfx"),
+        ["catch_rare"] = (() =>
+        {
+            var b = Synth.Buf(1.4f); int[] ns = { 67, 72, 76, 79, 84, 88 };
+            for (int i = 0; i < ns.Length; i++) Synth.Pluck(b, i * 0.07f, M(ns[i]), 0.9f, 0.5f, 4);
+            for (int i = 0; i < 5; i++) Synth.Pluck(b, 0.5f + i * 0.08f, M(96 + (i % 3) * 3), 0.25f, 0.15f, 12);
+            return b;
+        }, 0.5f, "sfx"),
+        ["catch_legend"] = (() =>
+        {
+            var b = Synth.Buf(2.4f); int[] ns = { 60, 64, 67, 72, 76, 79, 84 };
+            for (int i = 0; i < ns.Length; i++) { Synth.Pluck(b, i * 0.09f, M(ns[i]), 1.4f, 0.45f, 2.6f); Synth.Pulse(b, i * 0.09f, M(ns[i] + 12), 0.08f, 0.05f, 0.25f); }
+            foreach (var n in new[] { 72, 76, 79, 84 }) Synth.Pad(b, 0.7f, M(n), 1.0f, 0.15f);
+            for (int i = 0; i < 10; i++) Synth.Pluck(b, 0.7f + i * 0.08f, M(96 + (i % 4) * 2), 0.25f, 0.12f, 10);
+            return b;
+        }, 0.55f, "sfx"),
+        ["escape"] = (() => { var b = Synth.Buf(0.7f); int[] ns = { 67, 63, 60 }; for (int i = 0; i < 3; i++) Synth.Pluck(b, i * 0.14f, M(ns[i]), 0.4f, 0.6f, 7); return b; }, 0.42f, "sfx"),
+        ["snap"] = (() =>
+        {
+            var b = Synth.Buf(0.5f); Synth.Noise(b, 0, 0.05f, 1f, 80, 0.95f, 0.5f);
+            for (int i = 0; i < (int)(0.4f * Synth.SR); i++) { float t = i / (float)Synth.SR; b[i] += MathF.Sin(TAU * (1400 - 2600 * t) * t) * MathF.Exp(-9 * t) * 0.4f; }
+            return b;
+        }, 0.48f, "sfx"),
+        ["levelup"] = (() =>
+        {
+            var b = Synth.Buf(1.5f); int[] ns = { 60, 64, 67, 72, 76, 79, 84 };
+            for (int i = 0; i < ns.Length; i++) Synth.Pluck(b, i * 0.07f, M(ns[i]), 0.9f, 0.5f, 4);
+            for (int i = 0; i < 6; i++) Synth.Pluck(b, 0.5f + i * 0.09f, M(96 + (i % 3) * 3), 0.2f, 0.15f, 12);
+            return b;
+        }, 0.52f, "sfx"),
+        ["quest"] = (() =>
+        {
+            var b = Synth.Buf(1.3f); int[] ns = { 67, 72, 74, 79 };
+            for (int i = 0; i < ns.Length; i++) { Synth.String(b, i * 0.12f, M(ns[i]), 1f, 0.35f, 0.6f, false, i); Synth.Pluck(b, i * 0.12f, M(ns[i] + 12), 0.6f, 0.15f, 5); }
+            Synth.Pluck(b, 0.5f, M(91), 0.8f, 0.2f, 4);
+            return b;
+        }, 0.5f, "sfx"),
+        ["quest_new"] = (() => { var b = Synth.Buf(0.6f); Synth.Pluck(b, 0, M(79), 0.3f, 0.5f, 8); Synth.Pluck(b, 0.1f, M(84), 0.5f, 0.5f, 6); return b; }, 0.42f, "sfx"),
+        ["meow"] = (() =>
+        {
+            var b = Synth.Buf(0.45f); float ph = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)Synth.SR;
+                float f = 520 + 380 * MathF.Sin(MathF.PI * Math.Min(1f, t / 0.4f)) + 12 * MathF.Sin(TAU * 7 * t);
+                ph += TAU * f / Synth.SR;
+                float env = MathF.Pow(MathF.Sin(MathF.PI * Math.Min(1f, t / 0.45f)), 0.7f);
+                b[i] = (MathF.Sin(ph) + 0.4f * MathF.Sin(2 * ph) + 0.2f * MathF.Sin(3 * ph)) * env * 0.5f;
+            }
+            return b;
+        }, 0.36f, "sfx"),
+        ["quack"] = (() =>
+        {
+            var b = Synth.Buf(0.3f); float ph = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)Synth.SR; float f = 420 - 200 * t;
+                ph += f / Synth.SR; ph -= MathF.Floor(ph);
+                b[i] = (ph < 0.3f ? 1 : -1) * MathF.Exp(-6 * t) * Math.Min(1, t * 80) * 0.5f;
+            }
+            Synth.LowPass(b, 0.3f, false);
+            return b;
+        }, 0.4f, "sfx"),
+        ["chest"] = (() =>
+        {
+            var b = Synth.Buf(1.2f);
+            for (int i = 0; i < (int)(0.3f * Synth.SR); i++) { float t = i / (float)Synth.SR; b[i] += MathF.Sin(TAU * (90 + 60 * MathF.Sin(t * 40)) * t) * 0.3f * MathF.Exp(-4 * t); }
+            for (int i = 0; i < 6; i++) Synth.Pluck(b, 0.3f + i * 0.07f, M(84 + new[] { 0, 4, 7, 12, 16, 19 }[i]), 0.6f, 0.35f, 5);
+            return b;
+        }, 0.5f, "sfx"),
+        ["gnome"] = (() => { var b = Synth.Buf(0.6f); for (int i = 0; i < 5; i++) Synth.Pulse(b, i * 0.08f, 900 + (i % 2) * 300 + i * 60, 0.05f, 0.3f, 0.25f, release: 0.02f); return b; }, 0.36f, "sfx"),
+        ["board"] = (() => { var b = Synth.Buf(0.5f); Synth.Tom(b, 0, 120, 0.7f); Synth.Noise(b, 0.05f, 0.4f, 0.4f, 9, 0.3f); return b; }, 0.42f, "sfx"),
+        ["paddle"] = (() =>
+        {
+            var b = Synth.Buf(0.35f); var r = new Random(12); float y = 0;
+            for (int i = 0; i < b.Length; i++) { float t = i / (float)Synth.SR; y += 0.15f * ((float)(r.NextDouble() * 2 - 1) - y); b[i] = y * MathF.Sin(MathF.PI * t / 0.35f); }
+            return b;
+        }, 0.22f, "sfx"),
+        ["sparkle"] = (() => { var b = Synth.Buf(0.6f); for (int i = 0; i < 5; i++) Synth.Pluck(b, i * 0.06f, M(96 + i * 2), 0.3f, 0.3f, 12, new[] { 1f }); return b; }, 0.3f, "sfx"),
+        ["thud"] = (() =>
+        {
+            var b = Synth.Buf(0.2f);
+            for (int i = 0; i < b.Length; i++) { float t = i / (float)Synth.SR; b[i] = MathF.Sin(TAU * (120 - 200 * t) * t) * MathF.Exp(-25 * t); }
+            Synth.Noise(b, 0, 0.1f, 0.3f, 40, 0.2f);
+            return b;
+        }, 0.36f, "sfx"),
+        ["drink"] = (() => { var b = Synth.Buf(0.6f); for (int i = 0; i < 4; i++) Synth.Pluck(b, i * 0.12f, 300 + i * 40, 0.12f, 0.5f, 25, new[] { 1f, 0.2f }); return b; }, 0.36f, "sfx"),
+        ["charm"] = (() =>
+        {
+            var b = Synth.Buf(1.2f);
+            for (int i = 0; i < 8; i++) Synth.Pluck(b, i * 0.07f, M(72 + i * 3), 0.6f, 0.3f, 5);
+            Synth.Noise(b, 0, 1.0f, 0.15f, 3, 0.2f);
+            return b;
+        }, 0.42f, "sfx"),
+        ["bell"] = (() => { var b = Synth.Buf(2.5f); Synth.Pluck(b, 0, M(64), 2.5f, 0.6f, 1.4f, new[] { 1f, 0.6f, 0.4f, 0.25f }, inharm: 1.18f); return b; }, 0.4f, "sfx"),
+        ["rest"] = (() => { var b = Synth.Buf(1.6f); int[] ns = { 72, 67, 64, 60 }; for (int i = 0; i < 4; i++) Synth.Pluck(b, i * 0.25f, M(ns[i]), 1f, 0.4f, 3, new[] { 1f, 0, 0.3f }); return b; }, 0.42f, "sfx"),
+        ["equip"] = (() => { var b = Synth.Buf(0.2f); Synth.Noise(b, 0, 0.06f, 0.4f, 60, 0.8f, 0.4f); Synth.Pluck(b, 0.02f, 600, 0.15f, 0.4f, 20); return b; }, 0.32f, "sfx"),
+        ["whoosh"] = (() =>
+        {
+            var b = Synth.Buf(0.5f); var r = new Random(13); float y = 0;
+            for (int i = 0; i < b.Length; i++) { float t = i / (float)Synth.SR; y += (0.03f + 0.2f * t) * ((float)(r.NextDouble() * 2 - 1) - y); b[i] = y * MathF.Sin(MathF.PI * t / 0.5f); }
+            return b;
+        }, 0.3f, "sfx"),
+    };
+}
+
+/// <summary>Plays sounds and music with per-category volume.</summary>
+public static class Snd
+{
+    const string Version = "audio_v5";
+    static readonly Dictionary<string, Sound[]> sounds = new();
+    static readonly Dictionary<string, int> next = new();
+    static readonly Dictionary<string, Music> streams = new();
+    static readonly Dictionary<string, float> streamVol = new();
+    static readonly Dictionary<string, float> ambTarget = new();
+    static string curTrack, prevTrack;
+    static float trackFade = 1f;
+    static bool ok;
+    public static SettingsData S;
+
+    public static void Init(SettingsData s, Action<string> progress)
+    {
+        S = s;
+        Raylib.InitAudioDevice();
+        ok = Raylib.IsAudioDeviceReady();
+        string dir = Path.Combine(Paths.Cache, Version);
+        Directory.CreateDirectory(dir);
+        foreach (var kv in SfxLib.All)
+        {
+            var bytes = Synth.Wav(kv.Value.build());
+            if (!ok) continue;
+            var w = Raylib.LoadWaveFromMemory(".wav", bytes);
+            var baseSound = Raylib.LoadSoundFromWave(w);
+            Raylib.UnloadWave(w);
+            var pool = new Sound[kv.Key.StartsWith("step") || kv.Key == "tick" || kv.Key == "hover" || kv.Key == "blip" ? 4 : 3];
+            pool[0] = baseSound;
+            for (int i = 1; i < pool.Length; i++) pool[i] = Raylib.LoadSoundAlias(baseSound);
+            sounds[kv.Key] = pool;
+        }
+        foreach (var name in Composer.Tracks.Concat(Composer.Ambience))
+        {
+            string path = Path.Combine(dir, name + ".wav");
+            if (!File.Exists(path))
+            {
+                progress?.Invoke("Composing " + name + "...");
+                File.WriteAllBytes(path, Synth.Wav(Composer.Build(name)));
+            }
+            if (!ok) continue;
+            var m = Raylib.LoadMusicStream(path);
+            m.Looping = true;
+            streams[name] = m;
+            streamVol[name] = 0;
+        }
+    }
+
+    static float Cat(string c) => S.Master * (c == "ui" ? S.UiVol : c == "music" ? S.Music : c == "amb" ? S.Ambience : S.Sfx);
+
+    public static void Play(string name, float pitch = 1f, float vol = 1f)
+    {
+        if (!ok || !sounds.TryGetValue(name, out var pool)) return;
+        var def = SfxLib.All[name];
+        float v = def.gain * vol * Cat(def.cat);
+        if (v <= 0.001f) return;
+        next.TryGetValue(name, out int i);
+        var s = pool[i % pool.Length];
+        next[name] = i + 1;
+        Raylib.SetSoundVolume(s, Math.Clamp(v, 0, 1));
+        Raylib.SetSoundPitch(s, pitch);
+        Raylib.PlaySound(s);
+    }
+
+    public static void PlayVar(string name, float spread = 0.08f, float vol = 1f) =>
+        Play(name, 1f + Util.Rand(-spread, spread), vol);
+
+    public static void SetTrack(string name)
+    {
+        if (name == curTrack || !streams.ContainsKey(name)) return;
+        prevTrack = curTrack;
+        curTrack = name;
+        trackFade = 0;
+        var m = streams[name];
+        Raylib.SeekMusicStream(m, 0);
+        Raylib.PlayMusicStream(m);
+    }
+
+    public static void Ambient(string name, float vol)
+    {
+        ambTarget[name] = vol;
+    }
+
+    public static void Update(float dt)
+    {
+        if (!ok) return;
+        trackFade = Math.Min(1, trackFade + dt / 2.5f);
+        foreach (var kv in streams)
+        {
+            string name = kv.Key;
+            var m = kv.Value;
+            float target;
+            bool isTrack = Composer.Tracks.Contains(name);
+            if (isTrack)
+                target = name == curTrack ? trackFade : name == prevTrack ? 1 - trackFade : 0;
+            else
+            {
+                ambTarget.TryGetValue(name, out target);
+                float cur = streamVol[name];
+                target = Util.Approach(cur, target, dt * 0.6f);
+            }
+            streamVol[name] = target;
+            float v = target * Cat(isTrack ? "music" : "amb") * (isTrack ? 0.75f : 0.55f);
+            bool playing = Raylib.IsMusicStreamPlaying(m);
+            if (v > 0.001f)
+            {
+                if (!playing) Raylib.PlayMusicStream(m);
+                Raylib.SetMusicVolume(m, v);
+                Raylib.UpdateMusicStream(m);
+            }
+            else if (playing)
+            {
+                if (isTrack && name != curTrack) Raylib.StopMusicStream(m);
+                else if (!isTrack) Raylib.PauseMusicStream(m);
+                else { Raylib.SetMusicVolume(m, 0); Raylib.UpdateMusicStream(m); }
+            }
+        }
+    }
+}

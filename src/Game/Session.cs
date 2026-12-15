@@ -1,0 +1,494 @@
+using System.Numerics;
+using Raylib_cs;
+
+namespace Driftwood;
+
+public sealed class Toast
+{
+    public string Text;
+    public Color Color;
+    public float T;
+    public string Icon;
+}
+
+public sealed class FloatText
+{
+    public string Text;
+    public float X, Y, T;
+    public Color Color;
+}
+
+public sealed class Hotspot
+{
+    public float X, Y, Ttl;
+    public string Zone;
+}
+
+public sealed class Particle
+{
+    public float X, Y, Vx, Vy, Life, Max, G;
+    public Color C;
+    public int Size = 1;
+    public string Kind;
+}
+
+/// <summary>One play session for one character: all gameplay state and rules.</summary>
+public sealed partial class Session
+{
+    public readonly Profile P;
+    public readonly int Slot;
+    public readonly World W;
+    public readonly Player Pl = new();
+    public readonly Boat Boat = new();
+    public readonly Fishing Fish;
+    public Menu Menu;
+    public CatchResult Result;
+    public float ResultT;
+    public float Time;
+    public float CamX, CamY;
+    public readonly List<Toast> Toasts = new();
+    public readonly List<FloatText> Floats = new();
+    public readonly List<Hotspot> Hotspots = new();
+    public readonly List<Particle> Parts = new();
+    public string Banner;
+    public float BannerT;
+    public Entity Target;
+    public float Fade;
+    public bool WantsQuit, WantsTitle;
+    string lastRegion;
+    float hotspotTimer = 3, autosave = 60, footT;
+    public float Shake;
+    public bool InBoat => P.InBoat;
+
+    public static readonly Dictionary<string, double> WeatherWeights = new() { ["clear"] = 48, ["cloudy"] = 24, ["rain"] = 20, ["fog"] = 6, ["starfall"] = 2 };
+    public const float DayLength = 720f;
+
+    public Session(Profile p, int slot, World w, bool demo = false)
+    {
+        P = p; Slot = slot; W = w;
+        Pl.Look = p.Look;
+        Fish = new Fishing(this);
+        var dock = W.Docks[0];
+        if (P.MapVersion < 2)
+        {
+            // the islands moved apart in map version 2: start old saves safely in Willowmere
+            P.MapVersion = 2;
+            P.X = -1; P.InBoat = false;
+        }
+        if (P.X < 0)
+        {
+            P.X = 93 * World.TS + 8; P.Y = 113 * World.TS + 6;
+            P.BoatX = dock.Moor.X; P.BoatY = dock.Moor.Y; P.BoatVertical = dock.MoorVertical;
+        }
+        Pl.X = P.X; Pl.Y = P.Y;
+        if (W.Collides(Pl.Feet(Pl.X, Pl.Y)) && !P.InBoat) { Pl.X = 93 * World.TS + 8; Pl.Y = 113 * World.TS + 6; }
+        Boat.X = P.BoatX; Boat.Y = P.BoatY; Boat.Vertical = P.BoatVertical; Boat.Id = P.Boat;
+        Boat.Occupied = P.InBoat;
+        if (P.InBoat) { Pl.X = Boat.X; Pl.Y = Boat.Y; }
+        if (P.Bounties.Count < 3) for (int i = P.Bounties.Count; i < 3; i++) P.Bounties.Add(NewBounty());
+        if (P.Quests.ContainsKey("fishing_derby") && !QuestComplete(Quests.ById["fishing_derby"])) P.Quests.Remove("fishing_derby");
+        ValidateHotbar();
+        ApplyWorldFlags();
+        CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - Game.VH / 2f;
+        lastRegion = W.RegionAt((int)(Pl.X / 16), (int)(Pl.Y / 16));
+        if (!P.Flag("intro") && !demo)
+        {
+            P.SetFlag("intro");
+            AcceptQuest("first_cast", silent: true);
+            Menu = new DialogueMenu(this, "tobias", new[]
+            {
+                $"Welcome to Driftwood Isles, {P.Name}! I'm Old Tobias. Your cozy cottage is right here in Willowmere.",
+                "Hold SPACE near the water to cast. When you see '!', press SPACE to hook, then hold it to reel.",
+                "Sell fish to Marla, buy gear from Pip, and come find me on the dock. Your rowboat is tied up there too!",
+                "Press ESC any time for the Guide. Now go catch me 3 fish!",
+            });
+        }
+    }
+
+    public void ApplyWorldFlags()
+    {
+        foreach (var p in W.Props)
+        {
+            if (p.Kind == "chest") p.Tex = Art.T[P.Flag("chest_" + p.Key) ? "chest_open" : "chest"];
+            if (p.Kind == "gnome") p.Hidden = P.Flag(p.Key);
+            if (p.Kind == "lighthouse")
+            {
+                bool lit = P.Flag("lighthouse_lit");
+                p.Tex = Art.T[lit ? "lighthouse_lit" : "lighthouse"];
+                p.LightList.Clear();
+                if (lit) p.LightList.Add(new LightSpec { Dx = 17, Dy = 20, R = 70, C = new Color(255, 240, 180, 255) });
+            }
+        }
+        ApplyQuestObjects();
+    }
+
+    // ------------------------------------------------------------------ helpers
+    public RodDef Rod => Items.RodById[P.Rod];
+    public BaitDef Bait => P.Bait != null && P.Baits.TryGetValue(P.Bait, out var n) && n > 0 ? Items.BaitById[P.Bait] : null;
+    public int BagCap => Items.BagSizes[P.BagLevel];
+    public bool IsNight => P.Clock >= 20 || P.Clock < 6;
+    public string Region => W.RegionAt((int)(Pl.X / 16), (int)(Pl.Y / 16));
+
+    public void Toast(string text, Color? c = null, string icon = null)
+    {
+        Toasts.Add(new Toast { Text = text, Color = c ?? Pal.White, T = 3.4f, Icon = icon });
+        if (Toasts.Count > 5) Toasts.RemoveAt(0);
+    }
+
+    public void FloatAt(string text, float x, float y, Color c) => Floats.Add(new FloatText { Text = text, X = x, Y = y, Color = c, T = 1.3f });
+
+    public void Earn(long n, bool sound = true)
+    {
+        P.Coins += n;
+        P.AddStat("earned", n);
+        if (sound) Snd.Play("coin");
+        FloatAt($"+{n}c", Pl.X, Pl.Y - 24, Pal.Gold);
+    }
+
+    public bool Spend(long n)
+    {
+        if (P.Coins < n) { Snd.Play("error"); Toast("Not enough coins!", Pal.Red); return false; }
+        P.Coins -= n;
+        Snd.Play("buy");
+        return true;
+    }
+
+    public void SetWeather(string w, float hours = 0)
+    {
+        P.Weather = w;
+        P.WeatherLeft = hours > 0 ? hours : Util.Rand(3, 7);
+    }
+
+    public void AddXp(int n)
+    {
+        P.Xp += n;
+        while (P.Xp >= FishData.XpToNext(P.Level))
+        {
+            P.Xp -= FishData.XpToNext(P.Level);
+            P.Level++;
+            Snd.Play("levelup");
+            Toast($"LEVEL UP! You are now level {P.Level}.", Pal.Gold, "star");
+            FloatAt("LEVEL UP!", Pl.X, Pl.Y - 36, Pal.Gold);
+            Burst(Pl.X, Pl.Y - 10, Pal.Gold, 18);
+        }
+    }
+
+    public void Burst(float x, float y, Color c, int n, float speed = 50)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            float a = Util.Rand(0, MathF.PI * 2), s = Util.Rand(speed * 0.3f, speed);
+            Parts.Add(new Particle { X = x, Y = y, Vx = MathF.Cos(a) * s, Vy = MathF.Sin(a) * s - 20, Life = Util.Rand(0.5f, 1f), Max = 1, G = 60, C = c, Kind = "spark" });
+        }
+    }
+
+    /// <summary>Gives a reward string like "bait:worm:10", "rod:collector", "hat:frog", "item:luck_tea:2".</summary>
+    public string GiveReward(string r)
+    {
+        var parts = r.Split(':');
+        switch (parts[0])
+        {
+            case "bait":
+            {
+                int n = int.Parse(parts[2]);
+                P.Baits[parts[1]] = (P.Baits.TryGetValue(parts[1], out var c) ? c : 0) + n;
+                P.Bait ??= parts[1];
+                return $"+{n} {Items.BaitById[parts[1]].Name}";
+            }
+            case "item":
+            {
+                int n = int.Parse(parts[2]);
+                P.AddItem(parts[1], n);
+                if (Items.ItemById[parts[1]].Kind != "key") AutoHotbar("item:" + parts[1]);
+                return $"+{n} {Items.ItemById[parts[1]].Name}";
+            }
+            case "rod":
+                if (!P.Rods.Contains(parts[1])) P.Rods.Add(parts[1]);
+                AutoHotbar("rod:" + parts[1]);
+                return $"New rod: {Items.RodById[parts[1]].Name}!";
+            case "hat":
+                if (!P.Hats.Contains(parts[1])) P.Hats.Add(parts[1]);
+                return $"New hat: {Items.HatById[parts[1]].Name}! (Change it at your mirror)";
+            case "bag":
+                if (P.BagLevel < Items.BagSizes.Length - 1) P.BagLevel++;
+                return $"Bigger bag! Holds {BagCap} fish.";
+            case "boat":
+                if (!P.Boats.Contains(parts[1])) P.Boats.Add(parts[1]);
+                return $"New boat: {Items.BoatById[parts[1]].Name}!";
+        }
+        return r;
+    }
+
+    // ------------------------------------------------------------------ quests
+    public bool QuestAvailable(QuestDef q) =>
+        !P.Quests.ContainsKey(q.Id) && !P.QuestsDone.Contains(q.Id) && q.Requires.All(P.QuestsDone.Contains);
+
+    public void AcceptQuest(string id, bool silent = false)
+    {
+        var q = Quests.ById[id];
+        if (P.Quests.ContainsKey(id) || P.QuestsDone.Contains(id)) return;
+        P.Quests[id] = new int[q.Objectives.Length];
+        if (q.Main || P.TrackedQuest == null) P.TrackedQuest = id;
+        if (!silent) { Snd.Play("quest_new"); Toast("New quest: " + q.Title, Pal.Gold, "quest"); }
+        foreach (var it in q.StartItems) Toast(GiveReward(it), Pal.Gold, "relic");
+        if (q.Objectives.Any(o => o.Type == "derby")) StartDerby();
+        ApplyQuestObjects();
+        RefreshQuest(id);
+    }
+
+    public int ObjProgress(QuestDef q, int i)
+    {
+        var o = q.Objectives[i];
+        if (o.Type == "have_item") return Math.Min(P.Item(o.Target), o.Count);
+        if (o.Type == "deliver") return Math.Min(BagCount(o.Target), o.Count);
+        if (o.Type == "find") return Math.Min(FoundCount(o.Target), o.Count);
+        if (o.Type == "derby" && DerbyOn) return Math.Min((int)DerbyKg, o.Count);
+        return P.Quests.TryGetValue(q.Id, out var arr) ? Math.Min(arr[i], o.Count) : 0;
+    }
+
+    public bool QuestComplete(QuestDef q)
+    {
+        for (int i = 0; i < q.Objectives.Length; i++) if (ObjProgress(q, i) < q.Objectives[i].Count) return false;
+        return true;
+    }
+
+    void RefreshQuest(string id)
+    {
+        var q = Quests.ById[id];
+        if (QuestComplete(q) && !P.Flag("ready_" + id))
+        {
+            P.SetFlag("ready_" + id);
+            if (q.Objectives.All(o => o.Type != "talk"))
+            {
+                Snd.Play("quest_new");
+                Toast($"Quest ready! Return to {Npcs.Name(q.Giver)}.", Pal.Green, "check");
+            }
+        }
+    }
+
+    public void QuestEvent(string type, string target = null, int amount = 1, string zone = null, bool night = false, float kg = 0, string mut = null, string rarity = null)
+    {
+        foreach (var kv in P.Quests.ToList())
+        {
+            var q = Quests.ById[kv.Key];
+            for (int i = 0; i < q.Objectives.Length; i++)
+            {
+                var o = q.Objectives[i];
+                bool hit = o.Type switch
+                {
+                    "catch_any" => type == "catch",
+                    "catch_species" => type == "catch" && target == o.Target,
+                    "catch_zone" => type == "catch" && zone == o.Target,
+                    "catch_night_zone" => type == "catch" && zone == o.Target && night,
+                    "catch_heavy" => type == "catch" && kg >= o.Count,
+                    "sell_coins" => type == "sell",
+                    "buy_rod" => type == "buy_rod",
+                    "talk" => type == "talk" && target == o.Target,
+                    "enchant" => type == "enchant",
+                    "catch_mutation" => type == "catch" && mut != null,
+                    "catch_rarity" => type == "catch" && rarity != null && Array.IndexOf(FishData.Rarities, rarity) >= Array.IndexOf(FishData.Rarities, o.Target),
+                    _ => false,
+                };
+                if (!hit) continue;
+                if (o.Type == "catch_heavy") kv.Value[i] = o.Count;
+                else if (o.Type == "sell_coins") kv.Value[i] += amount;
+                else kv.Value[i] += 1;
+            }
+            RefreshQuest(kv.Key);
+        }
+    }
+
+    /// <summary>Completes a quest and gives its rewards. Returns reward lines.</summary>
+    public List<string> CompleteQuest(string id)
+    {
+        var q = Quests.ById[id];
+        var lines = new List<string>();
+        if (q.Objectives.Any(o => o.Type == "have_item")) foreach (var o in q.Objectives.Where(o => o.Type == "have_item")) P.AddItem(o.Target, -o.Count);
+        foreach (var o in q.Objectives.Where(o => o.Type == "deliver"))
+            foreach (var f in P.Bag.Where(f => f.Fid == o.Target).OrderBy(f => f.Fav).ThenBy(f => f.Value).Take(o.Count).ToList()) P.Bag.Remove(f);
+        ValidateHotbar();
+        P.Quests.Remove(id);
+        P.QuestsDone.Add(id);
+        if (q.Coins > 0) { P.Coins += q.Coins; lines.Add($"+{q.Coins} coins"); }
+        if (q.Xp > 0) lines.Add($"+{q.Xp} XP");
+        foreach (var it in q.Items) lines.Add(GiveReward(it));
+        AddXp(q.Xp);
+        Snd.Play("quest");
+        Toast("Quest complete: " + q.Title, Pal.Gold, "check");
+        Burst(Pl.X, Pl.Y - 12, Pal.Gold, 20);
+        if (P.TrackedQuest == id) P.TrackedQuest = P.Quests.Keys.FirstOrDefault(k => Quests.ById[k].Main) ?? P.Quests.Keys.FirstOrDefault();
+        if (id == "the_lighthouse")
+        {
+            P.SetFlag("lighthouse_lit");
+            ApplyWorldFlags();
+            Snd.Play("bell");
+        }
+        if (id == "starfall") P.SetFlag("ending");
+        return lines;
+    }
+
+    /// <summary>What the HUD tracker shows.</summary>
+    public (string title, string line, bool ready) Tracker()
+    {
+        string id = P.TrackedQuest;
+        if (id != null && P.Quests.ContainsKey(id))
+        {
+            var q = Quests.ById[id];
+            if (QuestComplete(q)) return (q.Title, $"Return to {Npcs.Name(q.Giver)}", true);
+            for (int i = 0; i < q.Objectives.Length; i++)
+            {
+                var o = q.Objectives[i];
+                int have = ObjProgress(q, i);
+                if (have < o.Count)
+                {
+                    string prog = o.Count > 1 && o.Type != "catch_heavy" ? $" ({have}/{o.Count})" : "";
+                    return (q.Title, Quests.ObjectiveText(o) + prog, false);
+                }
+            }
+        }
+        var next = Quests.All.FirstOrDefault(q => q.Main && QuestAvailable(q));
+        if (next != null) return ("Next", $"Talk to {Npcs.Name(next.Giver)}", false);
+        return (null, null, false);
+    }
+
+    // ------------------------------------------------------------------ bounties
+    public Bounty NewBounty()
+    {
+        var zones = new List<string> { "pond", "coast", "ocean" };
+        if (P.Visited.Contains("marsh")) zones.Add("marsh");
+        if (P.Visited.Contains("coral")) zones.Add("reef");
+        if (P.Visited.Contains("frost") && Rod.MaxKg >= 30) zones.Add("frost");
+        var allowed = new HashSet<string> { "Common", "Uncommon" };
+        if (P.Level >= 4) allowed.Add("Rare");
+        var taken = P.Bounties.Select(b => b.Fid).ToHashSet();
+        var cands = zones.SelectMany(z => FishData.ByZone[z]).Where(f => allowed.Contains(f.Rarity) && !taken.Contains(f.Id)
+            && f.Weather == "" && f.WMin < Math.Max(8, Rod.MaxKg * 0.6f)).ToList();
+        if (cands.Count == 0) cands = FishData.ByZone["pond"];
+        var fdef = Util.Pick(cands);
+        int need = fdef.Rarity switch { "Common" => Util.RandI(2, 4), "Uncommon" => Util.RandI(1, 2), _ => 1 };
+        return new Bounty { Fid = fdef.Id, Need = need, Reward = (int)(fdef.Value * need * 2.2f + 25), Xp = FishData.RarityXp[fdef.Rarity] * need * 2 };
+    }
+
+    // ------------------------------------------------------------------ bestiary
+    public int Species => P.Journal.Count;
+
+    public bool ZoneComplete(string zone) => FishData.ByZone[zone].All(f => P.Journal.ContainsKey(f.Id));
+
+    public float MasteryLuck(string zone) => zone != null && FishData.ByZone.ContainsKey(zone) && ZoneComplete(zone) ? 0.25f : 0f;
+
+    public bool RewardReady(Reward r) => !P.Claimed.Contains(r.Id) && (r.Zone != null ? ZoneComplete(r.Zone) : Species >= r.Species);
+
+    public void ClaimReward(Reward r)
+    {
+        if (!RewardReady(r)) return;
+        P.Claimed.Add(r.Id);
+        P.Coins += r.Coins;
+        string txt = GiveReward(r.Item);
+        Snd.Play("chest");
+        Toast($"{r.Title}: +{r.Coins}c, {txt}", Pal.Gold, "trophy");
+    }
+
+    public int RewardsReady => Items.BestiaryRewards.Count(RewardReady);
+
+    // ------------------------------------------------------------------ catching
+    public void OnCatch(CatchResult c)
+    {
+        var f = FishData.ById[c.Item.Fid];
+        bool isNew = !P.Journal.ContainsKey(f.Id);
+        int speciesBefore = Species;
+        bool zoneWasDone = !f.Junk && ZoneComplete(f.Zone);
+        if (isNew) P.Journal[f.Id] = new JournalEntry { Count = 1, Best = c.Item.W };
+        else
+        {
+            var j = P.Journal[f.Id];
+            j.Count++;
+            if (c.Item.W > j.Best) { j.Best = c.Item.W; c.Record = true; }
+        }
+        if (c.Item.Mut != null && !P.Journal[f.Id].Muts.Contains(c.Item.Mut)) P.Journal[f.Id].Muts.Add(c.Item.Mut);
+        c.New = isNew;
+        int xp = (int)(FishData.RarityXp[f.Rarity] * (c.Item.Mut != null ? 1.5f : 1f) * (isNew ? 2 : 1) * (Rod.Id == "collector" && isNew ? 1.5f : 1) * (Enchant?.Xp ?? 1f));
+        c.Xp = xp;
+        c.Item.Uid = P.NextUid++;
+        c.Item.Day = P.Day;
+        if (P.Bag.Count < BagCap) { P.Bag.Add(c.Item); c.Kept = true; }
+        else { c.Kept = false; }
+        // bait is consumed on a catch
+        var b = Bait;
+        if (b != null)
+        {
+            P.Baits[b.Id]--;
+            if (P.Baits[b.Id] <= 0)
+            {
+                P.Baits.Remove(b.Id);
+                P.Bait = P.Baits.Keys.FirstOrDefault();
+                Toast($"Out of {b.Name}!", Pal.Paper, "worm");
+            }
+        }
+        foreach (var bt in P.Bounties)
+            if (bt.Fid == f.Id && bt.Have < bt.Need)
+            {
+                bt.Have++;
+                if (bt.Have == bt.Need) Toast("Request ready! Visit Old Tobias.", Pal.Green, "check");
+            }
+        QuestEvent("catch", f.Id, 1, c.Zone, IsNight, c.Item.W, c.Item.Mut, f.Rarity);
+        DerbyCatch(c.Item.W);
+        if (f.Id == "treasure_chest" && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchant Relic inside!"; }
+        P.AddStat("caught");
+        if (Rod.Ability == "Gnome Gift" && Util.Chance(0.15))
+        {
+            int tip = Util.RandI(10, 40) + (int)(c.Item.Value * 0.3f);
+            P.Coins += tip;
+            c.Note2 = $"A gnome tipped you {tip}c!";
+            Snd.Play("gnome");
+        }
+        Result = c;
+        ResultT = 0;
+        bool epicTier = f.Rarity is "Legendary" or "Mythic" or "Exotic" or "Secret";
+        Snd.Play(epicTier ? "catch_legend" : f.Rarity is "Rare" or "Epic" || c.Item.Mut != null ? "catch_rare" : "catch");
+        if (epicTier) { Shake = 0.4f; Burst(Pl.X, Pl.Y - 14, Pal.Rarity(f.Rarity), 30, 80); }
+        if (f.Rarity is "Mythic" or "Exotic" or "Secret")
+        {
+            Banner = $"{f.Rarity.ToUpper()} CATCH!";
+            BannerT = 3.2f;
+            Shake = 0.7f;
+            Burst(Pl.X, Pl.Y - 14, Color.White, 40, 120);
+        }
+        AddXp(xp);
+        if (!f.Junk && !zoneWasDone && ZoneComplete(f.Zone))
+            Toast($"{FishData.ZoneById[f.Zone].Name} bestiary page complete! Claim your reward.", Pal.Gold, "trophy");
+        foreach (var r in Items.BestiaryRewards)
+            if (r.Species > 0 && speciesBefore < r.Species && Species >= r.Species)
+                Toast($"Bestiary milestone: {r.Species} species! Claim it in your Bestiary.", Pal.Gold, "trophy");
+    }
+
+    public string OpenBottle(FishItem it)
+    {
+        P.Bag.Remove(it);
+        var r = new Random(it.Uid * 31 + 7);
+        int roll = r.Next(8);
+        Snd.Play("page");
+        switch (roll)
+        {
+            case 0: GiveReward("bait:mystery:3"); return "Inside: a pouch of strange bait! (+3 Mystery Bait)";
+            case 1: P.Coins += 150; return "Inside: a note and 150 coins. 'For whoever finds this. Buy yourself a nice rod!'";
+            case 2: return "'If you find six little red hats, their king will reward you. He lives where the sun rises, far north.'";
+            case 3: return "'Day 41 at sea. I swear the giant duck on that tiny islet winked at me. I said hello three times.'";
+            case 4: return "'The fish in the trench only listen to the strongest rods. Bring 3000 kilos of courage.'";
+            case 5: GiveReward("item:luck_tea:1"); return "Inside: a tea bag! (+1 Lucky Tea) 'Brewed for luck.'";
+            case 6: return "'Behind the pines of Frostpine, something golden is buried. Worms love gold.'";
+            default: P.Coins += 60; return "Inside: a drawing of a smiling fish and 60 coins.";
+        }
+    }
+
+    // ------------------------------------------------------------------ save
+    public void Save()
+    {
+        if (Slot < 0) return;
+        P.X = Pl.X; P.Y = Pl.Y;
+        P.BoatX = Boat.X; P.BoatY = Boat.Y; P.BoatVertical = Boat.Vertical;
+        P.Look = Pl.Look;
+        var reg = Region;
+        if (World.RegionNames.TryGetValue(reg ?? "", out var nm)) P.LastIsland = nm;
+        try { P.Save(Slot); } catch { }
+    }
+}

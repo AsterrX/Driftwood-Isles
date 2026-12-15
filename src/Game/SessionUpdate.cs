@@ -1,0 +1,628 @@
+using System.Numerics;
+using Raylib_cs;
+
+namespace Driftwood;
+
+public sealed partial class Session
+{
+    public void Update(float dt)
+    {
+        Time += dt;
+        P.PlayTime += dt;
+        bool paused = Menu != null && Menu.PausesTime;
+        if (!paused) AdvanceTime(dt);
+        Fade = Math.Max(0, Fade - dt * 0.7f);
+        Shake = Math.Max(0, Shake - dt);
+
+        bool free = Menu == null && Result == null;
+        if (Result != null)
+        {
+            ResultT += dt;
+            if (ResultT > 0.35f && (Input.Pressed(KeyboardKey.Space, KeyboardKey.E, KeyboardKey.Enter, KeyboardKey.Escape) || Input.Click))
+            {
+                Input.ClickConsumed = true;
+                Result = null;
+                Snd.Play("close");
+            }
+        }
+        if (free) HandleInput(dt);
+        else if (Fish.State is "charge") Fish.Release();
+
+        // NPCs
+        foreach (var n in W.Npcs)
+        {
+            if (n.NightOnly) n.Visible = IsNight;
+            n.Update(Pl.X, Pl.Y);
+        }
+        foreach (var p in W.Props) if (p.NightOnly) p.Hidden = !IsNight;
+
+        bool holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.OverUi(Input.Mouse)));
+        Fish.Update(dt, holding);
+        Target = free && !Fish.Busy ? FindTarget() : null;
+        UpdateCamera(dt);
+        UpdateRegion();
+        UpdateHotspots(dt);
+        UpdateDerby(dt);
+        UpdateParticles(dt);
+        UpdateAudio();
+
+        autosave -= dt;
+        if (autosave <= 0) { autosave = 60; Save(); }
+    }
+
+    void AdvanceTime(float dt)
+    {
+        float hours = dt * 24f / DayLength;
+        P.Clock += hours;
+        if (P.Clock >= 24) { P.Clock -= 24; P.Day++; }
+        P.LuckHours = Math.Max(0, P.LuckHours - hours);
+        P.CoffeeHours = Math.Max(0, P.CoffeeHours - hours);
+        P.WeatherLeft -= hours;
+        if (P.WeatherLeft <= 0)
+        {
+            string old = P.Weather;
+            var keys = WeatherWeights.Keys.ToList();
+            string w = Util.Weighted(keys, keys.Select(k => WeatherWeights[k]).ToList());
+            if (w == "starfall" && !IsNight) w = "clear";
+            SetWeather(w);
+            if (P.Weather != old)
+                Toast(P.Weather switch
+                {
+                    "clear" => "The sky clears up.",
+                    "cloudy" => "Clouds roll in.",
+                    "rain" => "It's starting to rain. Fish are biting!",
+                    "fog" => "A thick fog rolls over the sea...",
+                    "starfall" => "Stars are falling from the sky!",
+                    _ => "",
+                }, Pal.Paper, P.Weather == "clear" ? "sun" : P.Weather == "cloudy" ? "cloud" : P.Weather);
+        }
+        if (P.Weather == "starfall" && !IsNight) SetWeather("clear");
+    }
+
+    // ------------------------------------------------------------------ input
+    void HandleInput(float dt)
+    {
+        // hotbar & menus
+        for (int i = 0; i < 10; i++)
+            if (Input.Pressed(i < 9 ? KeyboardKey.One + i : KeyboardKey.Zero)) { SelectSlot(i); if (Menu != null) return; }
+        if (Input.Wheel != 0 && !Fish.Busy && !Hud.OverUi(Input.Mouse))
+        {
+            int n = P.HotbarSel;
+            for (int step = 0; step < 10; step++)
+            {
+                n = (n + (Input.Wheel < 0 ? 1 : 9)) % 10;
+                if (!P.Hotbar[n].StartsWith("menu:")) break;
+            }
+            SelectSlot(n);
+        }
+        if (Input.BagKey) { Open(new BagMenu(this)); return; }
+        if (Input.BestiaryKey) { Open(new BestiaryMenu(this)); return; }
+        if (Input.MapKey) { Open(new MapMenu(this)); return; }
+        if (Input.QuestKey) { Open(new QuestMenu(this)); return; }
+        if (Input.Pressed(KeyboardKey.Escape))
+        {
+            if (Fish.Busy && Fish.State != "reel") { Fish.Cancel(); return; }
+            if (Fish.State != "reel") { Open(new PauseMenu(this)); return; }
+        }
+        if (Input.Pressed(KeyboardKey.Q) && !Fish.Busy) CycleBait();
+
+        int mx = (Input.Down(KeyboardKey.D, KeyboardKey.Right) ? 1 : 0) - (Input.Down(KeyboardKey.A, KeyboardKey.Left) ? 1 : 0);
+        int my = (Input.Down(KeyboardKey.S, KeyboardKey.Down) ? 1 : 0) - (Input.Down(KeyboardKey.W, KeyboardKey.Up) ? 1 : 0);
+        if ((mx != 0 || my != 0) && Fish.State is "wait" or "bite") Fish.Cancel("Reeled in.");
+
+        // fishing
+        if (Input.Pressed(KeyboardKey.Space))
+        {
+            if (!RodSelected) UseSelected();
+            else if (Pl.Swimming && Fish.State == "idle") Toast("You can't fish while swimming!", Pal.Paper);
+            else if (InBoat && BoatSpeed() > 25 && Fish.State == "idle") Toast("Slow down to fish!", Pal.Paper);
+            else Fish.Press(null);
+        }
+        if (Input.Released(KeyboardKey.Space)) Fish.Release();
+        if (Input.Click && !Input.ClickConsumed && !Hud.OverUi(Input.Mouse))
+        {
+            if (!RodSelected) { UseSelected(); Input.ClickConsumed = true; }
+            else if (Pl.Swimming) Toast("You can't fish while swimming!", Pal.Paper);
+            else if (!(InBoat && BoatSpeed() > 25 && Fish.State == "idle"))
+            {
+                Fish.Press(Fish.State == "idle" ? new Vector2(Input.Mouse.X + CamX, Input.Mouse.Y + CamY) : null);
+                Input.ClickConsumed = true;
+            }
+        }
+        if (Input.MouseReleased) Fish.Release();
+
+        if (Input.Pressed(KeyboardKey.E) && !Fish.Busy)
+        {
+            if (InBoat) TryDisembark();
+            else if (Target != null) DoInteract(Target);
+        }
+
+        if (!Fish.Busy)
+        {
+            if (InBoat) MoveBoat(dt, mx, my);
+            else MovePlayer(dt, mx, my);
+        }
+        else
+        {
+            Pl.Moving = false;
+            if (InBoat) MoveBoat(dt, 0, 0);
+        }
+    }
+
+    public void Open(Menu m)
+    {
+        if (Fish.State is "charge") Fish.Cancel();
+        Menu = m;
+        Input.BlockKeys();   // the key that opened the menu must not also close it this frame
+        Snd.Play("open");
+    }
+
+    public void CycleBait()
+    {
+        var opts = new List<string> { null };
+        opts.AddRange(Items.Baits.Where(b => P.Baits.TryGetValue(b.Id, out var n) && n > 0).Select(b => b.Id));
+        int i = opts.IndexOf(Bait?.Id);
+        P.Bait = opts[(i + 1) % opts.Count];
+        Snd.Play("equip");
+        Toast("Bait: " + (Bait?.Name ?? "none"), Pal.Paper, "worm");
+    }
+
+    float SpeedMult => P.CoffeeHours > 0 ? 1.3f : 1f;
+
+    void MovePlayer(float dt, int mx, int my)
+    {
+        Pl.Moving = false;
+        if (mx != 0 || my != 0)
+        {
+            float l = MathF.Sqrt(mx * mx + my * my);
+            float sp = (Pl.Swimming ? 42 : 76) * SpeedMult;
+            float vx = mx / l * sp * dt, vy = my / l * sp * dt;
+            Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
+            if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y), true)) { Pl.X += vx; Pl.Moving = true; }
+            else if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y))) { }
+            else DeepWaterHint(Pl.X + vx * 4, Pl.Y);
+            if (!W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true)) { Pl.Y += vy; Pl.Moving = true; }
+            else DeepWaterHint(Pl.X, Pl.Y + vy * 4);
+        }
+        bool wasSwimming = Pl.Swimming;
+        Pl.Swimming = W.SwimmablePx(Pl.X, Pl.Y - 2);
+        if (Pl.Swimming != wasSwimming)
+        {
+            Snd.PlayVar("splash", 0.1f, 0.6f);
+            for (int i = 0; i < 8; i++) Parts.Add(new Particle { X = Pl.X + Util.Rand(-6, 6), Y = Pl.Y - 2, Vx = Util.Rand(-30, 30), Vy = Util.Rand(-50, -20), Life = 0.5f, Max = 0.5f, G = 150, C = new Color(235, 250, 255, 255), Kind = "drop" });
+            if (Pl.Swimming && !P.Flag("swim_tip")) { P.SetFlag("swim_tip"); Toast("You can swim in shallow water! Deep water needs a boat.", Pal.Paper, "boat"); }
+        }
+        int before = Pl.Frame;
+        Pl.Anim = Pl.Moving ? Pl.Anim + dt * 7 * SpeedMult : 0;
+        if (Pl.Moving && Pl.Frame != before && Pl.Frame != 0) Footstep();
+    }
+
+    float deepHintT;
+    void DeepWaterHint(float x, float y)
+    {
+        if (Time < deepHintT) return;
+        int tx = (int)(x / 16), ty = (int)(y / 16);
+        if (W.Walkable(tx, ty) || W.Swimmable(tx, ty)) return;
+        byte t = W.At(tx, ty);
+        if (!Tl.Water(t)) return;
+        deepHintT = Time + 4;
+        Toast(t == Tl.Lava ? "That's lava! Absolutely not." : t == Tl.FrostW ? "Brrr! Way too cold to swim." : t == Tl.StarPool ? "The starry water hums. Better not swim in it." : "Too deep to swim! Use your boat.", Pal.Paper);
+    }
+
+    void Footstep()
+    {
+        if (Pl.Swimming) { Snd.PlayVar("paddle", 0.15f, 0.5f); return; }
+        byte t = W.At((int)(Pl.X / 16), (int)(Pl.Y / 16));
+        string s = t switch
+        {
+            Tl.PlankH or Tl.PlankV => "step_wood",
+            Tl.Sand or Tl.WhiteSand or Tl.StarSand => "step_sand",
+            Tl.Snow or Tl.Ice => "step_snow",
+            Tl.Rock or Tl.Path => "step_rock",
+            _ => "step_grass",
+        };
+        Snd.PlayVar(s, 0.12f);
+    }
+
+    public float BoatSpeed() => MathF.Sqrt(Boat.Vx * Boat.Vx + Boat.Vy * Boat.Vy);
+
+    float paddleT;
+    void MoveBoat(float dt, int mx, int my)
+    {
+        float max = Items.BoatById[P.Boat].Speed * SpeedMult;
+        float acc = max * 1.6f;
+        if (mx != 0 || my != 0)
+        {
+            float l = MathF.Sqrt(mx * mx + my * my);
+            Boat.Vx += mx / l * acc * dt;
+            Boat.Vy += my / l * acc * dt;
+        }
+        float drag = MathF.Pow(0.25f, dt);
+        Boat.Vx *= drag; Boat.Vy *= drag;
+        float sp = BoatSpeed();
+        if (sp > max) { Boat.Vx *= max / sp; Boat.Vy *= max / sp; }
+        // orientation
+        if (sp > 12)
+        {
+            bool vert = MathF.Abs(Boat.Vy) > MathF.Abs(Boat.Vx) * 1.2f;
+            bool horiz = MathF.Abs(Boat.Vx) > MathF.Abs(Boat.Vy) * 1.2f;
+            bool newV = vert ? true : horiz ? false : Boat.Vertical;
+            if (newV != Boat.Vertical)
+            {
+                bool old = Boat.Vertical;
+                Boat.Vertical = newV;
+                if (W.BoatBlocked(Boat.Hull(Boat.X, Boat.Y))) Boat.Vertical = old;
+            }
+            if (!Boat.Vertical && MathF.Abs(Boat.Vx) > 5) Boat.FlipX = Boat.Vx < 0;
+            if (Boat.Vertical && MathF.Abs(Boat.Vy) > 5) Boat.FlipY = Boat.Vy > 0;
+        }
+        float nx = Boat.X + Boat.Vx * dt;
+        if (!W.BoatBlocked(Boat.Hull(nx, Boat.Y))) Boat.X = nx; else Boat.Vx *= -0.25f;
+        float ny = Boat.Y + Boat.Vy * dt;
+        if (!W.BoatBlocked(Boat.Hull(Boat.X, ny))) Boat.Y = ny; else Boat.Vy *= -0.25f;
+        Pl.X = Boat.X; Pl.Y = Boat.Y;
+        if (mx != 0 || my != 0) Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
+        paddleT -= dt;
+        if (sp > 30 && paddleT <= 0 && (mx != 0 || my != 0))
+        {
+            paddleT = P.Boat == "rowboat" ? 0.55f : 0.9f;
+            Snd.PlayVar(P.Boat == "rowboat" ? "paddle" : "whoosh", 0.1f, 0.7f);
+        }
+        if (sp > 40 && Util.Chance(dt * 10))
+            Parts.Add(new Particle { X = Boat.X + Util.Rand(-8, 8), Y = Boat.Y + 6, Vx = -Boat.Vx * 0.1f, Vy = Util.Rand(-5, 5), Life = 0.6f, Max = 0.6f, C = new Color(240, 250, 255, 200), Kind = "foam" });
+    }
+
+    public void Board()
+    {
+        if (Boat.Id != P.Boat) Boat.Id = P.Boat;
+        P.InBoat = true;
+        Boat.Occupied = true;
+        Pl.X = Boat.X; Pl.Y = Boat.Y;
+        Boat.Vx = Boat.Vy = 0;
+        Snd.Play("board");
+        if (!P.Flag("boat_tip")) { P.SetFlag("boat_tip"); Toast("Sail with WASD. Press E next to any shore to hop out.", Pal.Paper, "boat"); }
+    }
+
+    void TryDisembark()
+    {
+        Vector2 best = default; float bd = 9999;
+        for (int ty = (int)(Boat.Y / 16) - 3; ty <= (int)(Boat.Y / 16) + 3; ty++)
+            for (int tx = (int)(Boat.X / 16) - 3; tx <= (int)(Boat.X / 16) + 3; tx++)
+            {
+                if (!W.Walkable(tx, ty)) continue;
+                var c = new Vector2(tx * 16 + 8, ty * 16 + 10);
+                if (W.Collides(Pl.Feet(c.X, c.Y))) continue;
+                float d = Vector2.Distance(c, new Vector2(Boat.X, Boat.Y));
+                if (d < bd && d < 38) { bd = d; best = c; }
+            }
+        if (bd > 999) { Snd.Play("error"); Toast("Sail closer to the shore or a dock to hop out.", Pal.Paper); return; }
+        P.InBoat = false;
+        Boat.Occupied = false;
+        Boat.Vx = Boat.Vy = 0;
+        Pl.X = best.X; Pl.Y = best.Y;
+        Pl.Turn(best.X - Boat.X, best.Y - Boat.Y);
+        Snd.Play("board");
+    }
+
+    public void CallBoat(string region)
+    {
+        var d = W.Docks.First(k => k.Region == region);
+        Boat.Id = P.Boat;
+        Boat.X = d.Moor.X; Boat.Y = d.Moor.Y; Boat.Vertical = d.MoorVertical; Boat.Vx = Boat.Vy = 0;
+        Boat.FlipX = false; Boat.FlipY = d.MoorVertical && d.Moor.Y > d.PostPos.Y;
+        Snd.Play("whoosh");
+        Burst(Boat.X, Boat.Y, new Color(240, 250, 255, 255), 14, 30);
+        Toast($"Your {Items.BoatById[P.Boat].Name} sails over to the dock.", Pal.Paper, "boat");
+    }
+
+    // ------------------------------------------------------------------ interaction
+    Entity FindTarget()
+    {
+        if (InBoat) return null;
+        var f = Player.Vec(Pl.Face);
+        var front = new Vector2(Pl.X + f.X * 9, Pl.Y - 4 + f.Y * 9);
+        Entity best = null; float bd = 21 * 21;
+        foreach (var n in W.Npcs)
+        {
+            if (!n.Visible) continue;
+            float d = Vector2.DistanceSquared(n.IPos, front);
+            if (d < bd) { bd = d; best = n; }
+        }
+        foreach (var p in W.Props)
+        {
+            if (p.Interact == null || p.Hidden) continue;
+            if (Math.Abs(p.InteractPos.X - front.X) > 40 || Math.Abs(p.InteractPos.Y - front.Y) > 40) continue;
+            float d = Vector2.DistanceSquared(p.InteractPos, front);
+            if (d < bd) { bd = d; best = p; }
+        }
+        if (Vector2.DistanceSquared(new Vector2(Boat.X, Boat.Y), front) < 26 * 26) { best = Boat; }
+        return best;
+    }
+
+    void DoInteract(Entity e)
+    {
+        if (e is Npc n) { Open(new NpcMenu(this, n)); return; }
+        if (e is Boat) { Board(); return; }
+        if (e is not Prop p) return;
+        switch (p.Interact)
+        {
+            case "sign":
+                Open(new DialogueMenu(this, null, Signs.Text(p.Key), Signs.Title(p.Key)));
+                break;
+            case "chest":
+                OpenChest(p);
+                break;
+            case "gnome":
+                P.SetFlag(p.Key);
+                p.Hidden = true;
+                int count = P.Flags.Count(f => f.StartsWith("g_"));
+                Snd.Play("gnome");
+                Burst(p.X, p.Y - 6, Pal.Red, 12);
+                Toast($"You found a garden gnome! ({count}/6)", Pal.Gold, "gnome");
+                if (count == 6) Toast("All 6 gnomes found! Someone far to the north-east wants to see you...", Pal.Gold, "gnome");
+                break;
+            case "cat":
+                Snd.PlayVar("meow", 0.1f);
+                P.AddStat("pets");
+                for (int i = 0; i < 3; i++)
+                    Parts.Add(new Particle { X = p.X + Util.Rand(-6, 6), Y = p.Y - 8, Vx = Util.Rand(-6, 6), Vy = -18 - i * 6, Life = 1.3f, Max = 1.3f, Kind = "heart" });
+                long pets = P.Stat("pets");
+                if (pets == 1) Toast("Biscuit purrs happily.", Pal.Paper, "heart");
+                if (pets == 10 && !P.Flag("cattreat"))
+                {
+                    P.SetFlag("cattreat");
+                    GiveReward("bait:cattreat:10");
+                    Snd.Play("sparkle");
+                    Toast("Biscuit drops something at your feet... 10 Cat Treats! (secret bait)", Pal.Gold, "heart");
+                }
+                break;
+            case "campfire":
+                Open(new ChoiceMenu(this, "Rest by the warm fire?", new (string, Action)[]
+                {
+                    ("Rest until morning", () => RestUntil(7f)),
+                    ("Rest until evening", () => RestUntil(19.5f)),
+                    ("Rest until midnight", () => RestUntil(0f)),
+                    ("Not now", null),
+                }));
+                break;
+            case "mirror":
+                Open(new LookMenu(this));
+                break;
+            case "mailbox":
+                Open(new DialogueMenu(this, null, Mail(), "Mailbox"));
+                break;
+            case "duck":
+                Snd.PlayVar("quack", 0.15f);
+                P.AddStat("quacks");
+                FloatAt("Quack!", p.X, p.Y - 30, Pal.Gold);
+                if (P.Stat("quacks") >= 12 && !P.Flag("duck_boat"))
+                {
+                    P.SetFlag("duck_boat");
+                    GiveReward("boat:duckboat");
+                    Snd.Play("chest");
+                    Toast("The duck... gives you a BOAT?! You got the secret Duck Boat!", Pal.Gold, "boat");
+                }
+                if (P.Stat("quacks") >= 3 && !P.Flag("duck_rod"))
+                {
+                    P.SetFlag("duck_rod");
+                    GiveReward("rod:duck");
+                    Snd.Play("chest");
+                    Toast("The duck... gives you a rod?! You got the Rubber Duck Rod!", Pal.Gold, "rod");
+                }
+                break;
+            case "post":
+                CallBoat(p.Key);
+                break;
+            case "altar":
+                if (P.Item("relic") > 0) Open(new EnchantMenu(this));
+                else Open(new DialogueMenu(this, null, new[]
+                {
+                    "An ancient Enchanting Altar. Its crystal hums softly.",
+                    "Bring an Enchant Relic here to give your equipped rod a random enchantment.",
+                    "Relics hide in treasure chests, come from quests, and a strange merchant sells them by moonlight.",
+                }, "Enchanting Altar"));
+                break;
+            case "questobj":
+                InteractQuestObject(p);
+                break;
+            case "lighthouse":
+                Open(new DialogueMenu(this, null, P.Flag("lighthouse_lit")
+                    ? new[] { "The Starfall Lighthouse shines brightly again, sweeping its warm light across the isles." }
+                    : new[] { "The old lighthouse is dark. Its great lens is missing.", "Maybe the keeper nearby knows more." }, "Lighthouse"));
+                break;
+        }
+    }
+
+    void OpenChest(Prop p)
+    {
+        string flag = "chest_" + p.Key;
+        if (P.Flag(flag)) { Toast("It's empty.", Pal.Paper); return; }
+        P.SetFlag(flag);
+        p.Tex = Art.T["chest_open"];
+        Snd.Play("chest");
+        Burst(p.X, p.Y - 8, Pal.Gold, 20);
+        string msg = p.Key switch
+        {
+            "driftwood" => GiveReward("rod:driftwood") + " (secret rod!)",
+            "goldworm" => GiveReward("bait:goldworm:5") + " (secret bait!)",
+            "marsh_chest" => GiveReward("bait:mystery:3") + " and 300c",
+            "coral_chest" => GiveReward("item:luck_tea:2") + " and 800c",
+            "ember_chest" => GiveReward("bait:magmagrub:5") + " and 1500c",
+            "starfall_chest" => GiveReward("item:star_charm:1") + " and 3000c",
+            "sandbar" => GiveReward("item:relic:2") + " and 1000c (a swimmer's secret!)",
+            _ => "Coins!",
+        };
+        int coins = p.Key switch { "sandbar" => 1000, "marsh_chest" => 300, "coral_chest" => 800, "ember_chest" => 1500, "starfall_chest" => 3000, _ => 0 };
+        if (coins > 0) P.Coins += coins;
+        Toast("Treasure! " + msg, Pal.Gold, "chest");
+        P.AddStat("chests");
+    }
+
+    string[] Mail()
+    {
+        var lines = new List<string>();
+        if (P.Stat("mail_day") != P.Day)
+        {
+            P.Stats["mail_day"] = P.Day;
+            var gift = Util.Pick(new[] { "bait:worm:5", "bait:shrimp:2", "item:coffee:1", "bait:glow:1" });
+            lines.Add("A letter from the Willowmere Anglers' Club: 'Thanks for keeping the isles fed! Here's a little gift.' (" + GiveReward(gift) + ")");
+            Snd.Play("sparkle");
+        }
+        else lines.Add("No new mail today. Check again tomorrow!");
+        if (P.Flag("lighthouse_lit")) lines.Add("P.S. Everyone is talking about the lighthouse. You're a hero!");
+        return lines.ToArray();
+    }
+
+    public void RestUntil(float hour)
+    {
+        if (hour <= P.Clock) P.Day++;
+        P.Clock = hour;
+        Fade = 1.2f;
+        Snd.Play("rest");
+        Hotspots.Clear();
+        if (P.Weather == "starfall" && hour == 7f) SetWeather("clear");
+    }
+
+    // ------------------------------------------------------------------ world updates
+    void UpdateCamera(float dt)
+    {
+        float tx = Math.Clamp(Pl.X - Game.VW / 2f, 0, World.W * 16 - Game.VW);
+        float ty = Math.Clamp(Pl.Y - 10 - Game.VH / 2f, 0, World.H * 16 - Game.VH);
+        float k = Math.Min(1, dt * 7);
+        CamX += (tx - CamX) * k;
+        CamY += (ty - CamY) * k;
+    }
+
+    void UpdateRegion()
+    {
+        string reg = Region;
+        if (!string.IsNullOrEmpty(reg) && reg != lastRegion)
+        {
+            Banner = World.RegionNames.TryGetValue(reg, out var nm) ? nm : null;
+            BannerT = 3.2f;
+            if (!P.Visited.Contains(reg))
+            {
+                P.Visited.Add(reg);
+                if (reg != "willow")
+                {
+                    Snd.Play("sparkle");
+                    Toast($"Discovered {Banner}!", Pal.Gold, "map");
+                    AddXp(25);
+                }
+            }
+        }
+        if (!string.IsNullOrEmpty(reg)) lastRegion = reg;
+        else if (InBoat) lastRegion = "";
+        BannerT = Math.Max(0, BannerT - Raylib.GetFrameTime());
+    }
+
+    void UpdateHotspots(float dt)
+    {
+        hotspotTimer -= dt;
+        if (hotspotTimer <= 0)
+        {
+            hotspotTimer = Util.Rand(5, 11);
+            if (Hotspots.Count < 14 && W.HotspotSpots.Count > 0)
+            {
+                // spawn near the player most of the time so they're useful
+                (int x, int y) spot = default;
+                for (int tries = 0; tries < 30; tries++)
+                {
+                    spot = Util.Pick(W.HotspotSpots);
+                    float d = Vector2.Distance(new Vector2(spot.x * 16, spot.y * 16), new Vector2(Pl.X, Pl.Y));
+                    if (d < 420 || tries > 20) break;
+                }
+                float x = spot.x * 16 + 8, y = spot.y * 16 + 8;
+                Hotspots.Add(new Hotspot { X = x, Y = y, Ttl = Util.Rand(80, 150), Zone = W.ZoneAt(x, y) });
+            }
+        }
+        foreach (var h in Hotspots) h.Ttl -= dt;
+        Hotspots.RemoveAll(h => h.Ttl <= 0 && Fish.Hotspot != h);
+    }
+
+    public Hotspot HotspotAt(float x, float y) => Hotspots.FirstOrDefault(h => (h.X - x) * (h.X - x) + (h.Y - y) * (h.Y - y) < 26 * 26);
+
+    void UpdateParticles(float dt)
+    {
+        foreach (var p in Parts)
+        {
+            p.X += p.Vx * dt; p.Y += p.Vy * dt; p.Vy += p.G * dt; p.Life -= dt;
+        }
+        Parts.RemoveAll(p => p.Life <= 0);
+        foreach (var t in Toasts) t.T -= dt;
+        Toasts.RemoveAll(t => t.T <= 0);
+        foreach (var f in Floats) { f.Y -= dt * 14; f.T -= dt; }
+        Floats.RemoveAll(f => f.T <= 0);
+        // weather particles (world space, near the camera)
+        string reg = W.RegionAt((int)((CamX + Game.VW / 2) / 16), (int)((CamY + Game.VH / 2) / 16));
+        bool frosty = reg == "frost" || (CamX + Game.VW / 2 > 155 * 16 && CamX + Game.VW / 2 < 197 * 16 && CamY + Game.VH / 2 < 56 * 16);
+        bool embery = reg == "ember" || Vector2.Distance(new Vector2(CamX + 240, CamY + 135), new Vector2(241 * 16, 135 * 16)) < 340;
+        if (frosty && Parts.Count(p => p.Kind == "snow") < 90 && Util.Chance(dt * 60))
+            Parts.Add(new Particle { X = CamX + Util.Rand(-20, Game.VW + 20), Y = CamY - 4, Vx = Util.Rand(-6, 6), Vy = Util.Rand(12, 24), Life = 14, Max = 14, C = Color.White, Kind = "snow", Size = Util.Chance(0.3) ? 2 : 1 });
+        if (embery && Parts.Count(p => p.Kind == "ember") < 50 && Util.Chance(dt * 25))
+            Parts.Add(new Particle { X = CamX + Util.Rand(0, Game.VW), Y = CamY + Game.VH + 4, Vx = Util.Rand(-8, 8), Vy = Util.Rand(-30, -16), Life = 9, Max = 9, C = Util.Chance(0.5) ? new Color(255, 170, 60, 255) : new Color(255, 110, 40, 255), Kind = "ember" });
+        if (P.Weather == "starfall" && Util.Chance(dt * 1.2))
+            Parts.Add(new Particle { X = CamX + Util.Rand(0, Game.VW), Y = CamY + Util.Rand(-10, 60), Vx = Util.Rand(-140, -90), Vy = Util.Rand(60, 90), Life = 1.2f, Max = 1.2f, C = new Color(255, 245, 200, 255), Kind = "star" });
+        if (!IsNight && P.Weather is "clear" or "cloudy" && (reg is "willow" or "coral" or "gnome") && Parts.Count(p => p.Kind == "butterfly") < 4 && Util.Chance(dt * 0.5))
+            Parts.Add(new Particle { X = CamX + Util.Rand(0, Game.VW), Y = CamY + Util.Rand(0, Game.VH), Life = 20, Max = 20, C = Util.Pick(new[] { new Color(255, 240, 120, 255), new Color(255, 170, 200, 255), new Color(200, 220, 255, 255) }), Kind = "butterfly", G = Util.Rand(0, 6) });
+        foreach (var p in Parts.Where(p => p.Kind == "butterfly"))
+        {
+            p.Vx = MathF.Sin(Time * 0.9f + p.G) * 22;
+            p.Vy = MathF.Cos(Time * 0.6f + p.G * 1.7f) * 14;
+        }
+        foreach (var p in Parts.Where(p => p.Kind == "snow")) p.Vx = MathF.Sin(Time + p.Y * 0.05f) * 8;
+    }
+
+    // ------------------------------------------------------------------ audio
+    void UpdateAudio()
+    {
+        string reg = Region;
+        string track;
+        if (InBoat && string.IsNullOrEmpty(reg)) track = "sailing";
+        else if (reg == "starfall") track = "starfall";
+        else if (IsNight) track = "night";
+        else track = reg switch { "marsh" => "marsh", "coral" => "coral", "frost" => "frost", "ember" => "ember", _ => "village" };
+        if (InBoat && BoatSpeed() > 20 && !string.IsNullOrEmpty(reg) == false) track = "sailing";
+        Snd.SetTrack(track);
+
+        float shore = Math.Min(1, 4f / Math.Max(1, NearestWater()));
+        bool island = !string.IsNullOrEmpty(reg) && !InBoat;
+        Snd.Ambient("waves", InBoat ? 0.9f : 0.25f + 0.6f * shore);
+        Snd.Ambient("rain", P.Weather == "rain" ? 0.9f : 0);
+        Snd.Ambient("wind", reg == "frost" || P.Weather == "fog" || (InBoat && string.IsNullOrEmpty(reg)) ? 0.55f : 0);
+        Snd.Ambient("lava", Vector2.Distance(new Vector2(Pl.X, Pl.Y), new Vector2(243 * 16, 135 * 16)) < 260 ? 0.8f : 0);
+        Snd.Ambient("birds", island && !IsNight && P.Weather is "clear" or "cloudy" && reg is "willow" or "coral" or "marsh" or "gnome" ? 0.5f : 0);
+        Snd.Ambient("crickets", island && IsNight && reg is "willow" or "marsh" or "coral" ? 0.45f : 0);
+    }
+
+    float NearestWater()
+    {
+        int tx = (int)(Pl.X / 16), ty = (int)(Pl.Y / 16);
+        for (int r = 0; r < 8; r++)
+            for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r && W.In(tx + dx, ty + dy) && W.T[(ty + dy) * World.W + tx + dx] == Tl.Ocean) return r;
+        return 8;
+    }
+}
+
+public static class Signs
+{
+    public static string Title(string k) => k switch
+    {
+        "welcome" => "Willowmere", "pond" => "Lily Pond", "dock" => "Willow Dock", "marsh" => "Mossy Marsh",
+        "coral" => "Coral Cay", "frost" => "Frostpine", "ember" => "Ember Rock", _ => "Sign",
+    };
+
+    public static string[] Text(string k) => k switch
+    {
+        "welcome" => new[] { "Welcome to Willowmere! Pip's Tackle is to the east, Marla's fish market is just south of it, and the dock is down the path.", "Hotbar: 1 Rod, 2 Held fish, 3 Bag, 4 Bestiary, 5 Map, 6 Quests. ESC for the Guide." },
+        "pond" => new[] { "Lily Pond: freshwater fish live here. Some only bite at night!" },
+        "dock" => new[] { "Willow Dock. Boats leave from here. Use a dock post to call your boat to any dock." },
+        "marsh" => new[] { "Mossy Marsh. Fish in the murky pools. Beware: some marsh fish are VERY heavy." },
+        "coral" => new[] { "Coral Cay! The lagoon around this island is the Coral Lagoon. Bright fish, big rays." },
+        "frost" => new[] { "Frostpine. The lake fish are cold, quick and heavy. Bring a strong rod." },
+        "ember" => new[] { "Ember Rock. DANGER: lava. Only heat-proof rods can fish the caldera." },
+        _ => new[] { "..." },
+    };
+}
