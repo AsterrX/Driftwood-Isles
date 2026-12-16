@@ -71,7 +71,7 @@ public sealed partial class Session
         }
         P.Hotbar[idx] = entry;
         if (select) SelectSlot(idx);
-        if (!quiet) Toast($"Added to hotbar slot {idx + 1}.", Pal.Paper, "check");
+        if (!quiet) Snd.Play("equip");
         return true;
     }
 
@@ -121,13 +121,11 @@ public sealed partial class Session
         var held = HeldFish;
         if (held != null)
         {
-            var f = FishData.ById[held.Fid];
-            FloatAt($"{(held.Mut != null ? held.Mut + " " : "")}{f.Name}!", Pl.X, Pl.Y - 44, Pal.Rarity(f.Rarity));
-            Burst(Pl.X, Pl.Y - 30, Pal.Rarity(f.Rarity), 10, 40);
-            Snd.Play("sparkle");
+            Learn("bonk");
+            Bonk(held);
             return;
         }
-        if (e.StartsWith("item:")) UseItem(e[5..]);
+        if (e.StartsWith("item:") && UseItem(e[5..])) Learn("use");
     }
 
     public bool UseItem(string id)
@@ -142,17 +140,20 @@ public sealed partial class Session
                 SetWeather(it.Weather, 4);
                 Snd.Play("charm");
                 Burst(Pl.X, Pl.Y - 20, Pal.Hex("c8c0ff"), 24, 60);
-                Toast(it.Name + " used!", Pal.Gold, it.Icon);
+                Feel("wow");
                 break;
             case "potion":
                 if (id == "luck_tea") { P.LuckHours += it.Hours; Toast("Lucky Tea: +50% luck!", Pal.Gold, "tea"); }
                 else { P.CoffeeHours += it.Hours; Toast("Sea Salt Coffee: zoom!", Pal.Gold, "coffee"); }
                 Snd.Play("drink");
                 break;
+            case "fun":
+                if (!LaunchFirework()) return false;
+                break;
             case "relic":
                 if (NearAltar()) { TouchAltar(); return false; }
                 Snd.Play("error");
-                Toast("Bring the stone to the Enchanting Altar in Willowmere.", Pal.Paper, "relic");
+                Toast("Take it to the altar in Willowmere.", Pal.Paper, "relic");
                 return false;
             default:
                 Toast(it.Desc, Pal.Paper, it.Icon);
@@ -165,7 +166,7 @@ public sealed partial class Session
 
     // ------------------------------------------------------------------ enchanting
     public EnchantDef Enchant => P.Enchants.TryGetValue(P.Rod, out var e) && Items.EnchantById.TryGetValue(e, out var d) ? d : null;
-    public float MaxKg => Rod.MaxKg * (Enchant?.MaxKgMult ?? 1f);
+    public float MaxKg => Rod.MaxKg * (Enchant?.MaxKgMult ?? 1f) * (1 + Perk("muscle"));
 
     // Enchanting is a mid-to-late game thing: the altar sleeps until 3 of the 4 Lens Shards are found.
     public const int AltarShards = 3;
@@ -216,31 +217,53 @@ public sealed partial class Session
     public bool DerbyOn => DerbyT > 0;
     const float DerbyLength = 180;
 
-    void StartDerby()
+    /// <summary>Kilos for bronze, silver and gold once the derby is open to everyone.</summary>
+    public static readonly int[] DerbyMedals = { 12, 40, 120 };
+    bool derbyFree;
+    public float DerbyGoal => !derbyFree ? DerbyMedals[0] : DerbyMedals.FirstOrDefault(m => DerbyKg < m, DerbyMedals[2]);
+    public static int DerbyMedal(float kg) => DerbyMedals.Count(m => kg >= m);
+
+    public void StartDerby(bool free = false)
     {
+        derbyFree = free;
         DerbyT = DerbyLength;
         DerbyKg = 0;
         Snd.Play("bell");
-        Toast("The Fishing Derby has begun! 3 minutes!", Pal.Gold, "clock");
+        Toast("GO!", Pal.Gold, "clock");
     }
 
     void UpdateDerby(float dt)
     {
         if (!DerbyOn) return;
-        if (!P.Quests.ContainsKey("fishing_derby")) { DerbyT = 0; return; }
+        if (!derbyFree && !P.Quests.ContainsKey("fishing_derby")) { DerbyT = 0; return; }
         DerbyT -= dt;
+        if (derbyFree && DerbyT <= 0) { EndDerby(); return; }
         if (DerbyT <= 0)
         {
             DerbyT = 0;
             P.Quests.Remove("fishing_derby");
             P.Flags.Remove("ready_fishing_derby");
             Snd.Play("escape");
-            Toast($"Time's up! You caught {DerbyKg:0.0} kg. Talk to Tobias to try again!", Pal.Red, "clock");
+            Toast($"{DerbyKg:0.0} kg... so close!", Pal.Red, "clock");
         }
+    }
+
+    /// <summary>Time's up: a medal for the haul, and its prize the first time (a smaller one after that).</summary>
+    void EndDerby()
+    {
+        DerbyT = 0;
+        int had = DerbyMedal(Record("derby")), got = DerbyMedal(DerbyKg);
+        bool best = DerbyKg > Record("derby");
+        if (best) SetRecord("derby", MathF.Round(DerbyKg * 10) / 10);
+        int coins = got == 0 ? 0 : got > had ? new[] { 0, 200, 900, 4000 }[got] : 60 * got;
+        Snd.Play(got > 0 ? "tada" : "whistle");
+        if (coins > 0) { Earn(coins); AddXp(40 * got); }
+        Toast($"{DerbyKg:0.0} kg" + (got > 0 ? "   " + new[] { "", "Bronze!", "Silver!", "Gold!" }[got] : ""), Pal.Gold, got > 0 ? "trophy" : "clock");
     }
 
     void DerbyCatch(float kg)
     {
+        if (DerbyOn && derbyFree) { DerbyKg += kg; FloatAt($"+{kg:0.0} kg", Pl.X, Pl.Y - 46, Pal.Gold); return; }
         if (!DerbyOn || !P.Quests.TryGetValue("fishing_derby", out var arr)) return;
         DerbyKg += kg;
         int goal = Quests.ById["fishing_derby"].Objectives[0].Count;
@@ -251,7 +274,7 @@ public sealed partial class Session
             DerbyT = 0;
             Snd.Play("quest");
             RefreshQuest("fishing_derby");
-            Toast("Derby goal reached! Return to Old Tobias.", Pal.Green, "trophy");
+            SetRecord("derby", Math.Max(Record("derby"), MathF.Round(DerbyKg * 10) / 10));
         }
     }
 

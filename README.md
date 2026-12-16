@@ -29,23 +29,32 @@ New to the game? Press **ESC** and open the **Guide**. It has pictures of everyt
 | SPACE or the mouse (hold) | Charge a cast, release to throw. The mouse aims where you point. |
 | SPACE | Hook a bite, then hold to reel |
 | E | Talk, interact, board your boat or hop out of it |
-| 1 to 9, 0 / mouse wheel | Choose a hotbar slot. SPACE uses it: cast with a rod, show off a fish, use a potion, charm or relic |
+| 1 to 9, 0 / mouse wheel | Choose a hotbar slot. SPACE uses it: cast with a rod, show off a fish, use a potion, charm, relic or firework. With a fish in hand, it bonks whoever is nearby |
 | § (Mac) or I (Windows) / B / , / J | Quick-open Bag / Bestiary / Map / Quests (they're also hotbar slots 7, 8, 9, 0). Rebind them in Settings > Controls |
 | Drag a hotbar slot | Move it, or swap it with another slot |
 | Right-click a hotbar slot | Unequip it (the Bag has an Unequip button too) |
 | Q | Switch bait |
+| SHIFT | Sail faster while your boat has wind |
+| P | Skills (or click your level badge) |
+| T | Show a feeling, then 1 to 8 to choose |
 | ESC | Menu: Guide, Settings, Save, Characters, Quit |
 | F11 | Fullscreen |
 
 ## What's in the game
 
+- **Hills, cliffs and caves:** every big island has high ground with stairs. Echo Cavern, Crystal Grotto and the Magma Tunnels have their own fish, treasure and geodes to crack open.
+- **A living village:** people walk, fish, chat, sleep and play. Animals, dolphins and whales turn up too.
+- **Boat races** round all six big islands, with medals and the ghost of your best lap.
+- **Silly fun:** a beach ball and goals, feelings, fireworks, bonking people with fish, a repeatable fishing derby and a records board.
+- **Skills:** each level gives a point for one of six skills. Cook fish at a campfire for a lucky meal.
+- **Shows more than it tells:** keys appear as pictures when you need them, and disappear once you know them.
 - **6 islands plus 2 secret islets:** Willowmere, Mossy Marsh, Coral Cay, Frostpine, Ember Rock and Starfall Atoll. There is also the Abyss Trench far out at sea.
 - **8 boats**, from the Rowboat to the Starlight Gondola (plus a secret one). The islands are far apart, so faster boats matter. You can sail anywhere from the start, and **call your boat** from anywhere in the Bag's Boats tab. Your rod's **max weight** is what holds you back, because heavy fish snap weak lines.
-- **122 species** across 10 zones, plus 7 oddities. Rarities go Common → Mythic, then **Exotic** and **Secret**: sharks, mantas, a whale shark, a narwhal, a megalodon and more. There are 10 mutations, including the rare Celestial.
+- **141 species** across 12 zones, plus 7 oddities. Rarities go Common → Mythic, then **Exotic** and **Secret**: sharks, mantas, a whale shark, a narwhal, a megalodon and more. There are 10 mutations, including the rare Celestial.
 - **Enchanting (mid to late game):** find 3 Lens Shards to wake the altar in Willowmere, then use Enchantment Stones to give a rod one of 13 enchantments, from Lucky to Divine.
 - **Swimming** in shallow water, ponds and marsh pools. A secret sandbar can only be reached by swimming.
 - **15 rods**, each with its own line style and bobber. Many have special abilities: Freeze, Heatproof, Auto-Hook, Coral Bloom, Night Lure, Moonblessed, Treasure Sense, Gnome Gift and Collector.
-- **11 baits**, plus charms that change the weather, Lucky Tea, coffee and bag upgrades.
+- **11 baits**, plus charms that change the weather, Lucky Tea, and coffee. Upgrade your bag from inside the bag.
 - **Interactive quests:** deliveries, a lost necklace, lighting marsh lamps at night, reading star stones, a timed Fishing Derby and more.
 - **A storyline:** relight the Starfall Lighthouse by finding 4 Lens Shards, then catch the Starfall Koi. There are also side quests on every island and repeatable requests from Old Tobias.
 - **Bestiary** with a reward for each completed page (plus 25% luck in that zone) and milestone rewards.
@@ -53,7 +62,7 @@ New to the game? Press **ESC** and open the **Guide**. It has pictures of everyt
 - **3 character slots** with a character creator. Each slot shows its play time, gold and level.
 - **Secrets:** gnomes, hidden chests, secret rods and baits, message bottles and more. They're well hidden, and they aren't on the map.
 - **Music and sound:** original cozy acoustic and 8-bit music (a track for each island, plus night, sailing and title tracks), ambient sounds, and over 40 sound effects. Every volume can be adjusted.
-- **Graphics:** shader water, lighting, glow, vignette and fog. You can switch to a **Simple** graphics mode in Settings.
+- **Graphics:** shader water, lighting, glow, vignette and fog. Settings has a **Simple** mode, resolution, camera distance, vsync and frame rate. The game runs at the same speed at any frame rate.
 
 ## Building
 

@@ -46,6 +46,11 @@ public class SettingsData
     public bool Fullscreen { get; set; } = false;
     public bool ScreenShake { get; set; } = true;
     public bool ShowFps { get; set; } = false;
+    public int WinW { get; set; } = 0;        // window size, 0 = automatic
+    public int WinH { get; set; } = 0;
+    public int ViewZoom { get; set; } = 0;    // 0 close, 1 far, 2 very far
+    public bool VSync { get; set; } = true;
+    public int FpsCap { get; set; } = 0;      // 0 = same as the display, -1 = no limit
     public int LastSlot { get; set; } = -1;
     // quick-open keybinds (0 = none); defaults: § bag (I on Windows, which has no § key), B bestiary, comma map, J quests
     public int KeyBag { get; set; } = OperatingSystem.IsMacOS() ? Input.SectionKey : (int)KeyboardKey.I;
@@ -100,6 +105,8 @@ public static class Input
         if (Pressed((KeyboardKey)key)) return true;
         return key == SectionKey && (Typed.Contains('§') || Typed.Contains('±'));
     }
+    /// <summary>True when the player has given this key to one of the menus.</summary>
+    public static bool Taken(KeyboardKey k) => Game.Settings.KeyBag == (int)k || Game.Settings.KeyBestiary == (int)k || Game.Settings.KeyMap == (int)k || Game.Settings.KeyQuests == (int)k;
     public static bool BagKey => Bound(Game.Settings.KeyBag);
     public static bool BestiaryKey => Bound(Game.Settings.KeyBestiary);
     public static bool MapKey => Bound(Game.Settings.KeyMap);
@@ -112,6 +119,7 @@ public static class Input
         (int)KeyboardKey.Left, (int)KeyboardKey.Right, (int)KeyboardKey.E, (int)KeyboardKey.Q, (int)KeyboardKey.Space, (int)KeyboardKey.Escape,
         (int)KeyboardKey.Enter, (int)KeyboardKey.F11, (int)KeyboardKey.One, (int)KeyboardKey.Two, (int)KeyboardKey.Three, (int)KeyboardKey.Four,
         (int)KeyboardKey.Five, (int)KeyboardKey.Six, (int)KeyboardKey.Seven, (int)KeyboardKey.Eight, (int)KeyboardKey.Nine, (int)KeyboardKey.Zero,
+        (int)KeyboardKey.T, (int)KeyboardKey.P, (int)KeyboardKey.LeftShift, (int)KeyboardKey.RightShift,
     };
 
     public static string KeyName(int k)

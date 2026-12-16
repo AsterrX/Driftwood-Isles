@@ -5,7 +5,9 @@ namespace Driftwood;
 
 public static partial class Game
 {
-    public const int VW = 480, VH = 270;
+    /// <summary>The smallest view every menu fits in. The real view (VW x VH) grows with the window.</summary>
+    public const int MinVW = 480, MinVH = 270;
+    public static int VW = MinVW, VH = MinVH;
     public static SettingsData Settings;
     public static World W;
     public static IScreen Screen;
@@ -24,17 +26,17 @@ public static partial class Game
         Settings = SettingsData.Load();
         string shotsDir = null;
         for (int i = 0; i < args.Length; i++) if (args[i] == "--shots" && i + 1 < args.Length) shotsDir = args[i + 1];
-        var flags = ConfigFlags.ResizableWindow | ConfigFlags.VSyncHint;
+        var flags = ConfigFlags.ResizableWindow;
+        if (Settings.VSync) flags |= ConfigFlags.VSyncHint;
         if (shotsDir != null) flags |= ConfigFlags.HiddenWindow;
         Raylib.SetConfigFlags(flags);
         Raylib.SetTraceLogLevel(TraceLogLevel.Warning);
-        Raylib.InitWindow(VW * 3, VH * 3, "Driftwood Isles");
-        Raylib.SetWindowMinSize(VW, VH);
-        FitWindow();
+        Raylib.InitWindow(MinVW * 3, MinVH * 3, "Driftwood Isles");
+        Raylib.SetWindowMinSize(MinVW, MinVH);
+        if (shotsDir == null) { ApplyWindowSize(); ApplyFrameRate(); }
         Raylib.SetExitKey(KeyboardKey.Null);
-        Raylib.SetTargetFPS(60);
         Text.Load();
-        Render.Final = Raylib.LoadRenderTexture(VW, VH);
+        FitView();
         Loading("Painting pixels...");
         Art.Build();
         SetIcon();
@@ -50,31 +52,116 @@ public static partial class Game
         Screen = new TitleScreen();
         while (Running && !Raylib.WindowShouldClose())
         {
-            float dt = Math.Min(0.05f, Raylib.GetFrameTime());
+            float dt = Math.Min(0.1f, Raylib.GetFrameTime());
             Step(dt);
         }
         if (Screen is PlayScreen ps) ps.S.Save();
+        RememberWindowSize();
         Settings.Save();
         Raylib.CloseAudioDevice();
         Raylib.CloseWindow();
     }
 
-    /// <summary>Small laptop screens can't fit the 3x window: use 2x there so nothing ends up off screen.</summary>
-    static void FitWindow()
+    // ------------------------------------------------------------------ display
+    public static readonly (int w, int h)[] WindowSizes =
+    {
+        (640, 360), (960, 540), (1280, 720), (1366, 768), (1440, 810), (1600, 900), (1920, 1080), (2560, 1440), (2560, 1080), (3440, 1440), (3840, 2160),
+    };
+
+    static (int w, int h) Monitor()
     {
         int m = Raylib.GetCurrentMonitor();
         int mw = Raylib.GetMonitorWidth(m), mh = Raylib.GetMonitorHeight(m);
-        if (mw <= 0 || mh <= 0 || (mw >= VW * 3 && mh >= VH * 3 + 80)) return;
-        Raylib.SetWindowSize(VW * 2, VH * 2);
-        Raylib.SetWindowPosition((mw - VW * 2) / 2, Math.Max(30, (mh - VH * 2) / 2));
+        return mw > 0 && mh > 0 ? (mw, mh) : (1440, 900);
     }
+
+    /// <summary>Window sizes this screen has room for.</summary>
+    public static List<(int w, int h)> FittingSizes()
+    {
+        var (mw, mh) = Monitor();
+        return WindowSizes.Where(s => s.w <= mw && s.h <= mh).ToList();
+    }
+
+    /// <summary>Uses the window size picked in the settings, or the biggest comfortable one when it's on Auto.</summary>
+    public static void ApplyWindowSize()
+    {
+        if (Raylib.IsWindowState(ConfigFlags.BorderlessWindowMode)) return;
+        var (mw, mh) = Monitor();
+        int w = Settings.WinW, h = Settings.WinH;
+        if (w < MinVW || h < MinVH || w > mw || h > mh)
+        {
+            int k = Math.Max(1, Math.Min((int)(mw * 0.95f) / MinVW, (mh - 90) / MinVH));
+            (w, h) = (MinVW * k, MinVH * k);
+        }
+        Raylib.SetWindowSize(w, h);
+        Raylib.SetWindowPosition((mw - w) / 2, Math.Max(30, (mh - h) / 2));
+    }
+
+    static void RememberWindowSize()
+    {
+        if (Settings.Fullscreen || Settings.WinW == 0) return;
+        Settings.WinW = Raylib.GetScreenWidth(); Settings.WinH = Raylib.GetScreenHeight();
+    }
+
+    public static int RefreshRate => Math.Max(30, Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor()));
+
+    /// <summary>Frames drawn per second. The game itself always runs at Session.Tick, so this only changes how smooth it looks.</summary>
+    public static void ApplyFrameRate()
+    {
+        if (Settings.VSync) Raylib.SetWindowState(ConfigFlags.VSyncHint); else Raylib.ClearWindowState(ConfigFlags.VSyncHint);
+        int cap = Settings.FpsCap;
+        if (cap == 0) cap = RefreshRate;
+        // with vsync the display sets the pace; the limiter only steps in when asked for less (or if vsync doesn't work)
+        if (Settings.VSync && (cap < 0 || cap >= RefreshRate)) cap = RefreshRate + 8;
+        Raylib.SetTargetFPS(cap < 0 ? 0 : cap);
+    }
+
+    /// <summary>
+    /// Picks how many virtual pixels fit in the window. Pixels are always a whole number of screen pixels,
+    /// so art stays crisp, and the view widens to fill any shape of screen without black bars.
+    /// </summary>
+    static void FitView()
+    {
+        int sw = Math.Max(1, Raylib.GetScreenWidth()), sh = Math.Max(1, Raylib.GetScreenHeight());
+        SetView(sw, sh);
+    }
+
+    public static void SetView(int sw, int sh)
+    {
+        int vw, vh;
+        if (sw < MinVW || sh < MinVH)
+        {
+            scale = Math.Min(sw / (float)MinVW, sh / (float)MinVH);
+            vw = (int)MathF.Ceiling(sw / scale); vh = (int)MathF.Ceiling(sh / scale);
+        }
+        else
+        {
+            int k = Math.Min(sw / MinVW, sh / MinVH);
+            int widest = Math.Max(1, (sw + 899) / 900);
+            k = Math.Max(Math.Min(k, widest), k - Settings.ViewZoom);
+            scale = k;
+            vw = (sw + k - 1) / k; vh = (sh + k - 1) / k;
+        }
+        offset = Vector2.Zero;
+        if (vw == VW && vh == VH && Render.Final.Id != 0) return;
+        VW = vw; VH = vh;
+        Render.Resize();
+    }
+
+    static void Present()
+    {
+        Raylib.BeginDrawing();
+        Raylib.ClearBackground(new Color(14, 10, 22, 255));
+        Raylib.DrawTexturePro(Render.Final.Texture, new Rectangle(0, 0, VW, -VH), new Rectangle(offset.X, offset.Y, VW * scale, VH * scale), Vector2.Zero, 0, Color.White);
+        Raylib.EndDrawing();
+    }
+
+    /// <summary>The automated tester draws at a fixed size, whatever the window is.</summary>
+    public static (int w, int h)? ForcedSize;
 
     public static void Step(float dt)
     {
-        int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
-        scale = Math.Max(1, Math.Min(sw / VW, sh / VH));
-        if (sw / (float)VW < 1 || sh / (float)VH < 1) scale = Math.Min(sw / (float)VW, sh / (float)VH);
-        offset = new Vector2((sw - VW * scale) / 2, (sh - VH * scale) / 2);
+        if (ForcedSize is (int fw, int fh)) SetView(fw, fh); else FitView();
         Input.Update(scale, offset);
         if (Raylib.IsKeyPressed(KeyboardKey.F11)) { Settings.Fullscreen = !Settings.Fullscreen; ApplyFullscreen(); }
         Snd.Update(dt);
@@ -82,12 +169,9 @@ public static partial class Game
         Screen.Frame(dt);
         Ui.EndFrame();
         Input.EndFrame();
-        if (Settings.ShowFps) Text.DrawOutlined($"{Raylib.GetFPS()} FPS", VW - 4, VH - 44, Pal.White, Pal.Outline, 1, Align.Right);
+        if (Settings.ShowFps) Text.DrawOutlined($"{Raylib.GetFPS()} FPS", VW - 4, VH - 12, Pal.White, Pal.Outline, 1, Align.Right);
         Raylib.EndTextureMode();
-        Raylib.BeginDrawing();
-        Raylib.ClearBackground(new Color(14, 10, 22, 255));
-        Raylib.DrawTexturePro(Render.Final.Texture, new Rectangle(0, 0, VW, -VH), new Rectangle(offset.X, offset.Y, VW * scale, VH * scale), Vector2.Zero, 0, Color.White);
-        Raylib.EndDrawing();
+        Present();
     }
 
     public static void StartSession(Profile p, int slot)
@@ -99,7 +183,9 @@ public static partial class Game
     public static void ApplyFullscreen()
     {
         bool isFs = Raylib.IsWindowState(ConfigFlags.BorderlessWindowMode);
-        if (Settings.Fullscreen != isFs) Raylib.ToggleBorderlessWindowed();
+        if (Settings.Fullscreen == isFs) return;
+        Raylib.ToggleBorderlessWindowed();
+        if (!Settings.Fullscreen) ApplyWindowSize();
     }
 
     /// <summary>64x64 pixel-art app icon: a koi leaping over a moonlit sea.</summary>
@@ -154,11 +240,6 @@ public static partial class Game
         Text.Draw(msg, VW / 2, VH / 2 + 8, Pal.Hex("b4c8e6"), 1, Align.Center);
         Text.Draw("(the first launch composes the music - just a moment)", VW / 2, VH / 2 + 22, Pal.Hex("7890b0"), 1, Align.Center);
         Raylib.EndTextureMode();
-        Raylib.BeginDrawing();
-        Raylib.ClearBackground(Color.Black);
-        int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
-        float sc = Math.Max(1, Math.Min(sw / VW, sh / VH));
-        Raylib.DrawTexturePro(Render.Final.Texture, new Rectangle(0, 0, VW, -VH), new Rectangle((sw - VW * sc) / 2, (sh - VH * sc) / 2, VW * sc, VH * sc), Vector2.Zero, 0, Color.White);
-        Raylib.EndDrawing();
+        Present();
     }
 }

@@ -26,7 +26,7 @@ public class BestiaryMenu : Menu
         for (int i = 0; i < pages.Count; i++)
         {
             string p = pages[i];
-            var pr = new Rectangle(r.X + 8, r.Y + 31 + i * 17, 112, 15);
+            var pr = new Rectangle(r.X + 8, r.Y + 30 + i * 15.4f, 112, 14);
             bool on = i == page;
             Ui.RRect(pr, on ? Pal.WoodDark : Pal.PaperDark);
             if (Ui.Area(pr, !on) && !on) { page = i; sel = 0; Snd.Play("page"); }
@@ -168,13 +168,14 @@ public class MapMenu : Menu
         var r = Ui.Panel(Big);
         Ui.Title(r, "MAP OF THE ISLES");
         if (Ui.CloseButton(r) || Esc() || Input.MapKey) { Close(); return; }
-        var view = new Rectangle(r.X + 8, r.Y + 30, r.Width - 16, r.Height - 50);
+        var view = new Rectangle(r.X + 8, r.Y + 30, r.Width - 16, r.Height - 38);
         var tex = S.W.MapFor(S.P);
         float mw = tex.Width, mh = tex.Height;
         if (!init)
         {
             init = true;
-            off = new Vector2(S.Pl.X / 8 - view.Width / 2, S.Pl.Y / 8 - view.Height / 2);
+            var at = S.W.Surface(S.Pl.X, S.Pl.Y);
+            off = new Vector2(at.X / 8 - view.Width / 2, at.Y / 8 - view.Height / 2);
         }
         // pan
         if (Input.Hover(view) && Input.Click) { dragging = true; dragStart = Input.Mouse; offStart = off; Input.ClickConsumed = true; }
@@ -199,7 +200,9 @@ public class MapMenu : Menu
         {
             if (S.P.Visited.Contains(isl.Id) || isl.Id == "willow" || World.Secret(isl.Id)) continue;
             var c = M(isl.Cx * 16, isl.Cy * 16);
-            Raylib.DrawEllipse((int)c.X, (int)c.Y, isl.Rx * 2 + 4, isl.Ry * 2 + 4, new Color(26, 40, 70, 235));
+            var b = S.W.LandBox(isl.Id);
+            c = M(b.X + b.Width / 2, b.Y + b.Height / 2);
+            for (int i = 0; i < 4; i++) Raylib.DrawEllipse((int)c.X, (int)c.Y, b.Width / 16 * 1.3f + 10 - i * 3, b.Height / 16 * 1.3f + 10 - i * 3, new Color(26, 40, 70, i == 3 ? 255 : 90));
             Text.DrawOutlined("???", c.X, c.Y - 4, Pal.Paper, Pal.Outline, 1, Align.Center);
         }
         // trench label
@@ -208,7 +211,7 @@ public class MapMenu : Menu
         foreach (var isl in World.Islands)
         {
             if (!S.P.Visited.Contains(isl.Id) && isl.Id != "willow") continue;
-            var c = isl.Id == "coral" ? M(isl.Cx * 16, (isl.Cy + isl.Ry + 5.5f) * 16) : M(isl.Cx * 16, (isl.Cy - isl.Ry - 1.5f) * 16);
+            var c = isl.Id == "coral" ? M(isl.Cx * 16, S.W.LandBox(isl.Id).Bottom() + 60) : M(isl.Cx * 16, S.W.LandBox(isl.Id).Y - 12);
             Text.DrawOutlined(isl.Name, c.X, c.Y - 8, Pal.White, Pal.Outline, 1, Align.Center);
         }
         foreach (var d in S.W.Docks)
@@ -231,8 +234,10 @@ public class MapMenu : Menu
             if (!S.P.Visited.Contains(reg) && reg != "willow") continue;
             var c = M(n.X, n.Y);
             bool quest = Quests.All.Any(q => q.Giver == n.Key && (S.QuestAvailable(q) || (S.P.Quests.ContainsKey(q.Id) && S.QuestComplete(q))));
-            Raylib.DrawRectangle((int)c.X - 1, (int)c.Y - 1, 3, 3, Pal.Hex("e65060"));
-            if (quest) Text.DrawOutlined("!", c.X, c.Y - 12, Pal.Gold, Pal.Outline, 1, Align.Center);
+            if (n.Villager) continue;
+            Pics.Head(n.Key, c.X, c.Y - 2);
+            if (quest) Pics.Icon("excl", c.X + 7, c.Y - 11 + (int)(MathF.Sin(T * 4) * 1.5f));
+            if (Input.Hover(new Rectangle(c.X - 8, c.Y - 9, 16, 14)) && Input.Hover(view)) Ui.Tooltip(n.Name);
         }
         if (S.P.Flag("lighthouse_lit"))
         {
@@ -244,101 +249,97 @@ public class MapMenu : Menu
             var bc = M(S.Boat.X, S.Boat.Y);
             Ui.Icon(Art.Icons["boat"], bc.X - 6, bc.Y - 6);
         }
-        var pc = M(S.Pl.X, S.Pl.Y);
+        var here = S.W.Surface(S.Pl.X, S.Pl.Y);
+        var pc = M(here.X, here.Y);
         if (((int)(T * 3)) % 2 == 0 || true)
         {
             Raylib.DrawCircle((int)pc.X, (int)pc.Y, 4, Pal.Outline);
             Raylib.DrawCircle((int)pc.X, (int)pc.Y, 3, ((int)(T * 3)) % 2 == 0 ? Color.White : Pal.Gold);
         }
+        // the boat races, and the way to your quest
+        foreach (var co in S.Courses)
+            if (S.P.Visited.Contains(co.Id) || co.Id == "willow")
+            {
+                var c = M(co.Gates[0].X, co.Gates[0].Y);
+                Pics.Icon("flag", c.X, c.Y);
+                if (Input.Hover(new Rectangle(c.X - 6, c.Y - 6, 12, 12))) Ui.Tooltip("Boat race");
+            }
+        if (S.GoalSpot() is Vector2 goal)
+        {
+            var g = S.W.Surface(goal.X, goal.Y); var c = M(g.X, g.Y);
+            float k = T % 1; Raylib.DrawCircleLines((int)c.X, (int)c.Y, 5 + k * 8, Pal.A(Pal.Gold, 1 - k)); Raylib.DrawCircleLines((int)c.X, (int)c.Y, 6 + k * 8, Pal.A(Pal.Gold, 1 - k));
+        }
         Raylib.EndScissorMode();
         Ui.Frame(view.Inflate(1), Pal.Outline);
-        // legend
-        float lx = r.X + 10, ly = r.Bottom() - 16;
-        Raylib.DrawCircle((int)lx + 3, (int)ly + 4, 3, Color.White); Text.Draw("You", lx + 9, ly, Pal.Ink); lx += 36;
-        Raylib.DrawRectangle((int)lx, (int)ly + 2, 3, 3, Pal.Hex("e65060")); Text.Draw("People", lx + 7, ly, Pal.Ink); lx += 50;
-        Ui.Icon(Art.Icons["anchor"], lx - 2, ly - 2); Text.Draw("Docks", lx + 12, ly, Pal.Ink); lx += 48;
-        Ui.Icon(Art.Icons["boat"], lx - 2, ly - 2); Text.Draw("Your boat", lx + 12, ly, Pal.Ink); lx += 66;
-        Raylib.DrawCircle((int)lx + 2, (int)ly + 4, 2, Pal.Gold); Text.Draw("Hotspots", lx + 8, ly, Pal.Ink);
-        Text.Draw("DRAG / WASD TO PAN", r.Right() - 10, ly, Pal.InkLight, 1, Align.Right);
     }
 }
 
 // =====================================================================================
 public class QuestMenu : Menu
 {
-    string sel;
-    public QuestMenu(Session s) : base(s) { sel = s.P.TrackedQuest; }
+    public QuestMenu(Session s) : base(s) { }
 
     protected override void Draw(float dt)
     {
         var r = Ui.Panel(Big);
-        Ui.Title(r, "QUESTS");
+        Pics.Icon("quest", r.X + 20, r.Y + 16, 2);
+        // how far the lighthouse story has come
+        int story = S.P.QuestsDone.Count(q => Quests.ById[q].Main), all = Quests.All.Count(q => q.Main);
+        Ui.Bar(new Rectangle(r.X + 40, r.Y + 14, 130, 5), story / (float)all, Pal.Gold);
+        Pics.Icon("star", r.X + 178, r.Y + 16);
+        if (Input.Hover(new Rectangle(r.X + 38, r.Y + 8, 150, 16))) Ui.Tooltip($"Story {story}/{all}");
         if (Ui.CloseButton(r) || Esc() || Input.QuestKey) { Close(); return; }
-        var active = S.P.Quests.Keys.Select(k => Quests.ById[k]).OrderByDescending(q => q.Main).ToList();
-        var available = Quests.All.Where(q => S.QuestAvailable(q)).ToList();
-        if (sel == null || !S.P.Quests.ContainsKey(sel)) sel = active.FirstOrDefault()?.Id;
-        var la = new Rectangle(r.X + 8, r.Y + 31, 168, r.Height - 64);
-        float y = la.Y;
-        Text.Draw("ACTIVE", la.X, y, Pal.InkLight); y += 11;
-        if (active.Count == 0) { Text.Draw("No active quests.", la.X + 4, y, Pal.InkLight); y += 12; }
+        int gnomes = S.P.Flags.Count(f => f.StartsWith("g_")), chests = S.P.Flags.Count(f => f.StartsWith("chest_"));
+        int shards = Math.Min(4, S.P.Item("shard") + (S.P.QuestsDone.Contains("the_lighthouse") ? 4 : 0));
+        float bx = r.X + 222;
+        foreach (var (icon, n, of, tip) in new[] { ("shard", shards, 4, "Lens Shards"), (gnomes > 0 ? "gnome" : "question", gnomes, 6, gnomes > 0 ? "Garden gnomes" : "???"), ("chest", chests, S.W.Props.Count(q => q.Kind == "chest"), "Treasure chests") })
+        {
+            Pics.Icon(icon, bx, r.Y + 16); Text.Draw($"{n}/{of}", bx + 9, r.Y + 13, n >= of ? Pal.Hex("4a9a4a") : Pal.Ink);
+            if (Input.Hover(new Rectangle(bx - 8, r.Y + 8, 50, 16))) Ui.Tooltip(tip);
+            bx += 58;
+        }
+        var active = S.P.Quests.Keys.Select(k => Quests.ById[k]).OrderByDescending(q => S.QuestComplete(q)).ThenByDescending(q => q.Main).ToList();
+        var offers = Quests.All.Where(S.QuestAvailable).ToList();
+        var area = new Rectangle(r.X + 9, r.Y + 31, r.Width - 24, r.Height - 40);
+        float ch = active.Count * 47 + (offers.Count > 0 ? 8 + (offers.Count + 7) / 8 * 34 : 0);
+        float y = area.Y - Ui.BeginScroll("quests", area, ch);
         foreach (var q in active)
         {
-            var rr = new Rectangle(la.X, y, la.Width, 15);
-            bool on = q.Id == sel;
-            if (on) Ui.RRect(rr, Pal.PaperDark);
-            if (Ui.Area(rr, !on)) sel = q.Id;
-            Ui.Icon(Art.Icons[S.QuestComplete(q) ? "check" : q.Main ? "star" : "quest"], rr.X + 1, rr.Y + 1);
-            Text.Draw(Text.Fit(q.Title, 132), rr.X + 16, rr.Y + 4, Pal.Ink);
-            if (S.P.TrackedQuest == q.Id) Text.Draw("<", rr.Right() - 6, rr.Y + 4, Pal.Hex("b07818"));
-            y += 16;
+            var c = new Rectangle(area.X, y, area.Width - 2, 43);
+            bool tracked = S.P.TrackedQuest == q.Id, ready = S.QuestComplete(q), hov = Input.Hover(c) && Input.Hover(area);
+            Ui.RRect(c, tracked ? Pal.PaperLight : Pal.PaperDark);
+            Ui.Frame(c, tracked ? Pal.WoodDark : hov ? Pal.InkLight : Pal.Shade(Pal.PaperDark, 0.85f));
+            Pics.Head(q.Giver, c.X + 16, c.Y + 16);
+            if (q.Main) Pics.Icon("star", c.X + 16, c.Y + 33);
+            Text.Draw(q.Title, c.X + 32, c.Y + 5, ready ? Pal.Hex("4a9a4a") : Pal.Ink);
+            float x = c.X + 32;
+            if (ready) { Pics.Icon("check", x + 6, c.Y + 28); Text.Draw("> " + Npcs.Name(q.Giver), x + 18, c.Y + 25, Pal.Hex("4a9a4a")); }
+            else
+                for (int i = 0; i < q.Objectives.Length; i++)
+                {
+                    var o = q.Objectives[i];
+                    int have = S.ObjProgress(q, i);
+                    Pics.Objective(o, x + 13, c.Y + 28);
+                    if (have >= o.Count) Pics.Icon("check", x + 24, c.Y + 33);
+                    if (Input.Hover(new Rectangle(x, c.Y + 17, 28, 22))) Ui.Tooltip(Quests.ObjectiveText(o));
+                    x += 32 + Pics.Progress(o, have, x + 30, c.Y + 29, Pal.Ink) + 4;
+                }
+            float rw = (q.Coins > 0 ? 19 + Text.Width(q.Coins.ToString()) : 0) + (q.Xp > 0 ? 19 + Text.Width(q.Xp.ToString()) : 0) + q.Items.Length * 22;
+            Pics.Rewards(q.Coins, q.Xp, q.Items, c.Right() - 26 - rw, c.Y + 30, Pal.InkLight);
+            Pics.Icon("flag", c.Right() - 13, c.Y + 13, 1, tracked ? Color.White : new Color(255, 255, 255, 70));
+            if (hov && Input.Clicked(c)) { S.P.TrackedQuest = q.Id; Snd.Play("click"); }
+            y += 47;
         }
-        y += 4;
-        Text.Draw("NEW QUESTS AVAILABLE", la.X, y, Pal.InkLight); y += 11;
-        foreach (var q in available.Take(5))
+        if (active.Count == 0 && offers.Count == 0) Text.Draw("All done!", area.CX(), area.Y + 60, Pal.InkLight, 1, Align.Center);
+        y += 8;
+        for (int i = 0; i < offers.Count; i++)
         {
-            Ui.Icon(Art.Icons["excl"], la.X, y - 1);
-            Text.Draw(Text.Fit($"{q.Title} ({Npcs.Name(q.Giver)})", 152), la.X + 14, y + 1, Pal.InkLight);
-            y += 12;
+            var q = offers[i];
+            var c = new Rectangle(area.X + i % 8 * 52, y + i / 8 * 34, 48, 30);
+            Ui.RRect(c, Pal.PaperDark);
+            Pics.Head(q.Giver, c.X + 16, c.CY()); Pics.Icon("excl", c.X + 34, c.CY() + (int)(MathF.Sin(T * 4 + i) * 1.5f));
+            if (Input.Hover(c) && Input.Hover(area)) Ui.Tooltip($"{Npcs.Name(q.Giver)}: {q.Title}");
         }
-        if (available.Count == 0) { Text.Draw("Talk to people with a '!'", la.X + 4, y, Pal.InkLight); }
-        // detail
-        var d = new Rectangle(r.X + 186, r.Y + 31, r.Width - 194, r.Height - 64);
-        Ui.Panel(d, Style.Inset, false);
-        if (sel != null)
-        {
-            var q = Quests.ById[sel];
-            float dy = d.Y + 6, dx = d.X + 8, w = d.Width - 16;
-            Text.Draw(q.Title, dx, dy, Pal.Ink, 1); dy += 11;
-            Text.Draw((q.Main ? "MAIN STORY  -  " : "SIDE QUEST  -  ") + "from " + Npcs.Name(q.Giver), dx, dy, q.Main ? Pal.Hex("b07818") : Pal.InkLight); dy += 14;
-            dy += Text.DrawWrapped(q.Summary, dx, dy, (int)w, Pal.Ink) + 4;
-            for (int i = 0; i < q.Objectives.Length; i++)
-            {
-                var o = q.Objectives[i];
-                int have = S.ObjProgress(q, i);
-                bool done = have >= o.Count;
-                Ui.Icon(Art.Icons[done ? "check" : "fish"], dx, dy - 2);
-                string prog = o.Type is "catch_heavy" or "talk" or "buy_rod" ? "" : $"  {have}/{o.Count}";
-                Text.Draw(Text.Fit(Quests.ObjectiveText(o) + prog, (int)w - 16), dx + 15, dy, done ? Pal.Hex("4a9a4a") : Pal.Ink);
-                dy += 13;
-            }
-            dy += 4;
-            var rewards = new List<string>();
-            if (q.Coins > 0) rewards.Add($"{q.Coins}c");
-            if (q.Xp > 0) rewards.Add($"{q.Xp} XP");
-            foreach (var it in q.Items) rewards.Add(it.StartsWith("item:shard") ? "a Lens Shard" : BestiaryMenu.RewardName(it));
-            dy += Text.DrawWrapped("Rewards: " + string.Join(", ", rewards), dx, dy, (int)w, Pal.InkLight);
-            if (S.QuestComplete(q)) Text.Draw($"Ready! Return to {Npcs.Name(q.Giver)}.", dx, dy + 4, Pal.Hex("4a9a4a"));
-            if (Ui.Button(new Rectangle(d.Right() - 88, d.Bottom() - 19, 80, 13), S.P.TrackedQuest == sel ? "Tracking" : "Track", S.P.TrackedQuest != sel, S.P.TrackedQuest == sel))
-                S.P.TrackedQuest = sel;
-        }
-        // collectibles
-        int gnomes = S.P.Flags.Count(f => f.StartsWith("g_"));
-        int shards = S.P.Item("shard") + (S.P.QuestsDone.Contains("the_lighthouse") ? 4 : 0);
-        int chests = S.P.Flags.Count(f => f.StartsWith("chest_"));
-        float by = r.Bottom() - 26;
-        Ui.Icon(Art.Icons["shard"], r.X + 10, by); Text.Draw($"Lens shards {Math.Min(4, shards)}/4", r.X + 24, by + 2, Pal.Ink);
-        Ui.Icon(Art.Icons[gnomes > 0 ? "gnome" : "question"], r.X + 130, by); Text.Draw(gnomes > 0 ? $"Gnomes {gnomes}/6" : "??? 0/6", r.X + 144, by + 2, Pal.Ink);
-        Ui.Icon(Art.Icons["chest"], r.X + 230, by); Text.Draw($"Treasure chests {chests}/7", r.X + 244, by + 2, Pal.Ink);
-        Text.Draw($"Main story: {S.P.QuestsDone.Count(q => Quests.ById[q].Main)}/{Quests.All.Count(q => q.Main)}", r.Right() - 10, by + 2, Pal.InkLight, 1, Align.Right);
+        Ui.EndScroll("quests", area, ch);
     }
 }

@@ -37,7 +37,23 @@ public static class Tester
         foreach (var f in Directory.GetFiles(Paths.Saves)) File.Delete(f);
         Game.Settings = new SettingsData { KeyBag = Input.SectionKey };   // never depend on (or touch) the player's own settings
 
+        Game.ForcedSize = (960, 540);   // a 480 x 270 view
+        Game.Settings.VSync = false;
+        Raylib.ClearWindowState(ConfigFlags.VSyncHint);
+
         Game.W.MapCanvas.Scaled(2).SavePng(Path.Combine(dir, "00_fullmap.png"));
+        Try("ground", () =>
+        {
+            var img = Raylib.LoadImageFromTexture(Game.W.Ground);
+            Raylib.ExportImage(img, Path.Combine(dir, "00_ground.png"));
+            Raylib.UnloadImage(img);
+        });
+        var quick = Environment.GetEnvironmentVariable("DI_QUICK");
+        if (quick == "1") { WorldShots(); return; }
+        if (quick == "2") { RideShots(); return; }
+        if (quick == "3") { UiShots(); return; }
+        if (quick == "4") { Game.StartSession(new Profile { Name = "Robin" }, 2); var qs = ((PlayScreen)Game.Screen).S; Frames(5); qs.Menu = null; FunFeatures(qs); return; }
+        if (quick == "5") { OldSaves(Environment.GetEnvironmentVariable("DI_SAVES")); return; }
         Try("title", () => { Game.Screen = new TitleScreen(); Frames(20); Shot("01_title"); });
         Try("select", () =>
         {
@@ -114,7 +130,7 @@ public static class Tester
         Try("exotic", () => { S.OnCatch(new CatchResult { Item = new FishItem { Fid = "aurora_manta", W = 1234, Value = 32000 }, Zone = "ocean" }); S.ResultT = 1.3f; Frames(2); Shot("40_exotic_result"); S.Result = null; });
         Try("secret", () => { S.OnCatch(new CatchResult { Item = new FishItem { Fid = "megalodon", W = 15000, Value = 120000, Mut = "Celestial" }, Zone = "deep" }); S.ResultT = 1.6f; Frames(2); Shot("41_secret_result"); S.Result = null; });
         Try("enchant", () => { S.P.AddItem("relic", 3); S.P.Enchants["willow"] = "abyssal"; var m = new EnchantMenu(S); S.Menu = m; Frames(5); Shot("42_enchant"); S.Menu = null; });
-        Try("bestiary_ocean", () => { var b = new BestiaryMenu(S); S.Menu = b; b.SetPage(4); Frames(5); Shot("43_bestiary_ocean"); S.Menu = null; });
+        Try("bestiary_ocean", () => { var b = new BestiaryMenu(S); S.Menu = b; b.SetPage(5); Frames(5); Shot("43_bestiary_ocean"); S.Menu = null; });
         Try("guide_ench", () => { var g = new GuideMenu(S); S.Menu = g; g.SetTab(4); Frames(5); Shot("44_guide_enchants"); S.Menu = null; });
         Try("hotbar", () =>
         {
@@ -207,6 +223,81 @@ public static class Tester
         PlayTest();
     }
 
+    /// <summary>Just the scenery (set DI_QUICK=1).</summary>
+    static void WorldShots()
+    {
+        var p = new Profile { Name = "Tester" };
+        p.Flags.Add("intro");
+        Game.StartSession(p, 1);
+        var S = ((PlayScreen)Game.Screen).S;
+        void At(string name, float x, float y, float clock = 12, string weather = "clear")
+        {
+            S.Pl.X = x; S.Pl.Y = y; S.P.Clock = clock; S.P.Weather = weather; S.P.WeatherLeft = 99; S.Menu = null;
+            S.CamX = x - Game.VW / 2; S.CamY = y - Game.VH / 2;
+            Frames(40); Shot(name);
+        }
+        foreach (var st in S.W.Stairs) At($"90_stairs_{st.Region}_{st.Level}", st.X * 16 + 16, st.Y * 16 + 40);
+        foreach (var po in S.W.Portals.Where(q => q.In)) At("91_mouth_" + po.Cave, po.Area.CX(), po.Area.Y + 30);
+        foreach (var c in World.Caves)
+        {
+            float mx = (c.X0 + c.X1) / 2f * 16, y = World.SeaH * 16;
+            At($"92_{c.Id}_door", c.Entry.X, c.Entry.Y); At($"92_{c.Id}_main", mx + 8, y + 27.5f * 16); At($"92_{c.Id}_west", mx - 25 * 16, y + 20 * 16); At($"92_{c.Id}_east", mx + 27 * 16, y + 12 * 16);
+        }
+        foreach (var (n, x, y) in new[] { ("village", 97, 113), ("pond", 91, 104), ("marsh", 35, 167), ("coral", 156, 177), ("frost", 172, 42), ("ember", 239, 136), ("starfall", 41, 33) }) At("93_" + n, x * 16, y * 16);
+        At("94_night", 97 * 16, 113 * 16, 22); At("94_sunset", 97 * 16, 95 * 16, 18.9f);
+        Console.WriteLine(fails == 0 ? "ALL OK" : "FAILURES");
+    }
+
+    static void Crop(string name, Session S, float wx, float wy, int w, int h, int zoom)
+    {
+        var img = Raylib.LoadImageFromTexture(Render.Final.Texture);
+        Raylib.ImageFlipVertical(ref img);
+        Raylib.ImageCrop(ref img, new Rectangle((int)(wx - S.CamX) - w / 2, (int)(wy - S.CamY) - h / 2, w, h));
+        Raylib.ImageResizeNN(ref img, w * zoom, h * zoom);
+        Raylib.ExportImage(img, Path.Combine(dir, name + ".png"));
+        Raylib.UnloadImage(img);
+    }
+
+    /// <summary>Boats and rod poses from every side (set DI_QUICK=2).</summary>
+    static void RideShots()
+    {
+        var p = new Profile { Name = "Tester" };
+        p.Flags.Add("intro");
+        Game.StartSession(p, 1);
+        var S = ((PlayScreen)Game.Screen).S;
+        S.P.Clock = 12; S.P.WeatherLeft = 99;
+        // rods: each way, each state
+        S.Pl.X = 99 * 16 + 8; S.Pl.Y = 125 * 16;
+        foreach (var d in new[] { Dir.Down, Dir.Up, Dir.Left, Dir.Right })
+        {
+            S.Fish.Cancel(); S.Pl.Face = d; Frames(40); Crop($"r_{d}_0idle", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            Input.SimDown.Add(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Frames(52); Crop($"r_{d}_1charge", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            Input.SimDown.Remove(KeyboardKey.Space); Input.SimReleased.Add(KeyboardKey.Space); Frames(8); Crop($"r_{d}_2cast", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            var v = Player.Vec(d) * 60;
+            S.Fish.Bob = new Vector2(S.Pl.X + v.X, S.Pl.Y + v.Y); S.Fish.State = "wait"; S.Fish.T = 9; Frames(40); Crop($"r_{d}_3wait", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            S.Fish.DebugStart(new FishItem { Fid = "sailfin_tuna", W = 4, Value = 150 }, new Vector2(S.Pl.X + v.X, S.Pl.Y + v.Y), "ocean"); Frames(30); Crop($"r_{d}_4reel", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+        }
+        S.Fish.Cancel(); S.Menu = null; S.Result = null;
+        foreach (var b in Items.Boats)
+        {
+            S.P.Boats.Add(b.Id); S.P.Boat = b.Id; S.Boat.Id = b.Id; S.P.InBoat = true; S.Boat.Occupied = true;
+            for (int k = 0; k < 8; k++)
+            {
+                S.Boat.X = 70 * 16; S.Boat.Y = 150 * 16; S.Boat.Wake.Clear();
+                float a = k * MathF.PI / 4;
+                S.Boat.Heading = a; S.Boat.Vx = MathF.Cos(a) * b.Speed; S.Boat.Vy = MathF.Sin(a) * b.Speed;
+                int mx = Math.Sign(MathF.Round(MathF.Cos(a))), my = Math.Sign(MathF.Round(MathF.Sin(a)));
+                if (mx > 0) Input.SimDown.Add(KeyboardKey.D); if (mx < 0) Input.SimDown.Add(KeyboardKey.A);
+                if (my > 0) Input.SimDown.Add(KeyboardKey.S); if (my < 0) Input.SimDown.Add(KeyboardKey.W);
+                S.CamX = S.Boat.X - Game.VW / 2; S.CamY = S.Boat.Y - Game.VH / 2;
+                Frames(26); Crop($"b_{b.Id}_{k}", S, S.Boat.X, S.Boat.Y - 8, 110, 84, 2);
+                Input.SimDown.Clear();
+            }
+        }
+        S.P.Boat = S.Boat.Id = "sailboat"; S.Boat.Heading = 0.3f; Hold(KeyboardKey.D, 60); Shot("c_sailing");
+        Console.WriteLine("ALL OK");
+    }
+
     static void Key(KeyboardKey k) { Input.SimPressed.Add(k); Frames(1); }
 
     static void Hold(KeyboardKey k, int frames)
@@ -287,15 +378,15 @@ public static class Tester
 
         // talk to Tobias and turn the quest in
         var tob = S.W.Npcs.First(n => n.Key == "tobias");
+        tob.GoHome();
         S.Pl.X = tob.X; S.Pl.Y = tob.Y - 13; S.Pl.Face = Dir.Down;
         Frames(3);
         Check(S.Target == tob, "Tobias is targeted when facing him");
         Key(KeyboardKey.E);
         Check(S.Menu is NpcMenu, "pressing E opens Tobias's dialogue");
-        for (int i = 0; i < 6; i++) { Key(KeyboardKey.E); Frames(2); }
-        Key(KeyboardKey.One);
-        for (int i = 0; i < 10 && S.Menu != null; i++) { Key(KeyboardKey.E); Frames(2); }
-        Check(S.P.QuestsDone.Contains("first_cast"), "turned in 'A New Angler' through dialogue");
+        Frames(5); Key(KeyboardKey.One); Frames(5);
+        Check(S.P.QuestsDone.Contains("first_cast"), "one press turns in 'A New Angler'");
+        for (int i = 0; i < 4; i++) { Key(KeyboardKey.E); Frames(2); }
         if (S.Menu != null) { S.Menu.Close(); Frames(2); }
 
         // buy a rod with the keyboard
@@ -310,7 +401,7 @@ public static class Tester
         S.Pl.X = dock.Moor.X; S.Pl.Y = dock.Moor.Y - 26; S.Pl.Face = Dir.Down;
         S.Boat.X = dock.Moor.X; S.Boat.Y = dock.Moor.Y;
         Frames(3);
-        Key(KeyboardKey.E);
+        Key(KeyboardKey.E); Frames(30);
         Check(S.InBoat, "pressing E next to the boat boards it");
         float bx = S.Boat.X, by = S.Boat.Y;
         Hold(KeyboardKey.S, 90);
@@ -326,7 +417,7 @@ public static class Tester
         var md = S.W.Docks.First(d => d.Region == "marsh");
         S.Boat.X = md.Moor.X; S.Boat.Y = md.Moor.Y; S.Pl.X = S.Boat.X; S.Pl.Y = S.Boat.Y;
         Frames(5);
-        Key(KeyboardKey.E);
+        Key(KeyboardKey.E); Frames(30);
         Check(!S.InBoat && S.W.Walkable((int)(S.Pl.X / 16), (int)(S.Pl.Y / 16)), "hopping out at Mossy Marsh dock");
         Frames(10);
         Check(S.P.Visited.Contains("marsh"), "Mossy Marsh discovered");
@@ -345,6 +436,7 @@ public static class Tester
         // every NPC must be reachable on foot from its island dock
         foreach (var n in S.W.Npcs)
         {
+            n.GoHome();
             string reg = S.W.RegionAt((int)(n.X / 16), (int)(n.Y / 16));
             bool reach = Reachable(S, n);
             Check(reach, $"{n.Name} ({reg}) is reachable on foot");
@@ -453,6 +545,7 @@ public static class Tester
         Key(KeyboardKey.Escape); Frames(2);
         Check(S.Menu == null, "map closed");
         var tob2 = S.W.Npcs.First(n => n.Key == "tobias");
+        tob2.GoHome();
         S.Pl.X = tob2.X; S.Pl.Y = tob2.Y - 13; S.Pl.Face = Dir.Down; Frames(3);
         Key(KeyboardKey.E); Frames(2);
         Check(S.Menu is NpcMenu, "E opens a conversation without skipping it");
@@ -472,6 +565,7 @@ public static class Tester
         S.Menu = null;
 
         NewFeatures(S);
+        Try("fun", () => FunFeatures(S));
 
         // performance
         Game.Settings.Fancy = true;
@@ -530,7 +624,7 @@ public static class Tester
         S.AddToHotbar("rod:willow", true, true);
         var dock = S.W.Docks[0];
         int spots = 0, good = 0, beside = 0;
-        for (int ty = 2; ty < World.H - 2; ty += 2)
+        for (int ty = 2; ty < World.SeaH - 2; ty += 2)
             for (int tx = 2; tx < World.W - 2; tx += 2)
             {
                 if (!S.W.Walkable(tx, ty) || S.W.Collides(S.Pl.Feet(tx * 16 + 8, ty * 16 + 10))) continue;
@@ -553,7 +647,7 @@ public static class Tester
         Check(S.Menu == null && Vector2.Distance(new Vector2(S.Boat.X, S.Boat.Y), new Vector2(S.Pl.X, S.Pl.Y)) < 40, "the 'Call boat here' button brings a lost boat");
         Input.SimMouse = null;
         S.Pl.Turn(S.Boat.X - S.Pl.X, S.Boat.Y - S.Pl.Y); Frames(3);
-        Key(KeyboardKey.E);
+        Key(KeyboardKey.E); Frames(30);
         Check(S.InBoat, "and you can climb right in");
         Check(!S.CallBoatHere(), "calling does nothing while you're in the boat");
         S.P.InBoat = false; S.Boat.Occupied = false;
@@ -596,6 +690,180 @@ public static class Tester
         S.Result = null; S.Menu = null; S.Toasts.Clear();
     }
 
+    /// <summary>Steers the boat with the keys towards a point.</summary>
+    static void Steer(Session S, Vector2 to)
+    {
+        var d = to - new Vector2(S.Boat.X, S.Boat.Y);
+        float a = MathF.Atan2(d.Y, d.X);
+        int k = ((int)MathF.Round(a / (MathF.PI / 4)) + 8) % 8;
+        Input.SimDown.Clear();
+        if (k is 7 or 0 or 1) Input.SimDown.Add(KeyboardKey.D); if (k is 3 or 4 or 5) Input.SimDown.Add(KeyboardKey.A);
+        if (k is 1 or 2 or 3) Input.SimDown.Add(KeyboardKey.S); if (k is 5 or 6 or 7) Input.SimDown.Add(KeyboardKey.W);
+        float off = MathF.Abs(MathF.IEEERemainder(a - S.Boat.Heading, MathF.PI * 2));
+        if (off < 0.5f && d.Length() > 90 && (S.Boat.Wind > 0.5f || S.Boat.Boosting)) Input.SimDown.Add(KeyboardKey.LeftShift);
+    }
+
+    static void FunFeatures(Session S)
+    {
+        S.Menu = null; S.Result = null; S.P.InBoat = false; S.Boat.Occupied = false; S.Fish.Cancel(); S.DerbyT = 0; Input.SimMouse = null; S.P.Clock = 12; S.P.Weather = "clear"; S.P.WeatherLeft = 99;
+        // ---- same movement at any frame rate
+        var ends = new List<float>(); var boats = new List<float>();
+        foreach (int fps in new[] { 30, 60, 144, 240 })
+        {
+            S.Pl.X = 90 * 16; S.Pl.Y = 113 * 16 + 8; S.Pl.Swimming = false; Game.Step(1f / 60);
+            S.Pl.X = 90 * 16; S.Pl.Y = 113 * 16 + 8;
+            Input.SimDown.Add(KeyboardKey.D); for (int i = 0; i < fps; i++) Game.Step(1f / fps); Input.SimDown.Clear();
+            ends.Add(S.Pl.X);
+            S.P.InBoat = true; S.Boat.Occupied = true; S.Boat.X = 70 * 16; S.Boat.Y = 150 * 16; S.Boat.Vx = S.Boat.Vy = 0; S.Boat.Heading = 0;
+            Input.SimDown.Add(KeyboardKey.D); for (int i = 0; i < fps * 2; i++) Game.Step(1f / fps); Input.SimDown.Clear();
+            boats.Add(S.Boat.X); S.P.InBoat = false; S.Boat.Occupied = false;
+        }
+        Check(ends.Max() - ends.Min() < 2 && ends.Min() > 90 * 16 + 40, $"walking is the same at 30/60/144/240 fps ({string.Join(", ", ends.Select(e => $"{e:0.0}"))})");
+        Check(boats.Max() - boats.Min() < 4 && boats.Min() > 70 * 16 + 60, $"sailing is the same at 30/60/144/240 fps ({string.Join(", ", boats.Select(e => $"{e:0.0}"))})");
+
+        // ---- upgrading the bag from inside the bag
+        S.P.BagLevel = 0; S.P.Coins = 500;
+        S.Open(new BagMenu(S)); Frames(3);
+        var u = BagMenu.UpgradeRect(Ui.Center(452, 250)); Click(new Vector2(u.CX(), u.CY()));
+        Check(S.BagCap == 35 && S.P.Coins == 100, "the bag can be upgraded from inside the bag");
+        Click(new Vector2(u.CX(), u.CY()));
+        Check(S.BagCap == 35, "but not without the coins");
+        S.Menu = null; Input.SimMouse = null;
+
+        // ---- skills
+        S.P.Level = 5; S.P.Perks.Clear();
+        Check(S.PerkPoints == 4, "each level gives a skill point");
+        float kg = S.MaxKg;
+        S.Open(new PerkMenu(S)); Frames(2);
+        var pc = PerkMenu.Card(Ui.Center(340, 208), 2); Click(new Vector2(pc.CX(), pc.CY()));
+        Check(S.PerkLevel("muscle") == 1 && S.PerkPoints == 3 && S.MaxKg > kg, "clicking a skill spends a point and works");
+        S.Menu = null; Input.SimMouse = null;
+
+        // ---- cooking
+        var meal = new FishItem { Uid = S.P.NextUid++, Fid = "moonlit_koi", W = 2, Value = 80 }; S.P.Bag.Add(meal);
+        float luck = S.Fish.Luck(); S.P.FedHours = 0;
+        Check(S.Cook(meal) && !S.P.Bag.Contains(meal) && S.P.FedHours > 0 && S.Fish.Luck() > luck, "a cooked fish is eaten and brings luck");
+
+        // ---- feelings
+        var tob = S.W.Npcs.First(n => n.Key == "tobias"); tob.GoHome();
+        S.Pl.X = tob.X; S.Pl.Y = tob.Y - 30; Frames(2);
+        Key(KeyboardKey.T); Frames(3); Check(S.WheelOpen, "T opens the wheel of feelings");
+        Key(KeyboardKey.One + 2); Frames(70);
+        Check(S.Emote == "laugh" && !S.WheelOpen && tob.Emote == "laugh", "and people nearby answer");
+
+        // ---- ball
+        Check(S.W.Balls.Count == 2, "there are two ball fields");
+        foreach (var n in S.W.Npcs) n.GoHome();
+        var ball = S.W.Balls[0]; ball.Reset(); ball.Z = 0; ball.Vz = 0;
+        long goals = S.P.Stat("goals");
+        S.Pl.X = ball.X; S.Pl.Y = ball.Y + 16; S.Pl.Swimming = false; S.SelectSlot(S.P.Hotbar.FindIndex(h => h.StartsWith("rod:")));
+        Input.SimDown.Add(KeyboardKey.W);
+        for (int i = 0; i < 150 && S.P.Stat("goals") == goals; i++) Frames(1);
+        Input.SimDown.Clear();
+        Check(S.P.Stat("kicks") > 0, "running into the ball kicks it"); Check(S.P.Stat("goals") > goals, "and it can go in the goal");
+        Frames(100);
+        var bat = new FishItem { Uid = S.P.NextUid++, Fid = "manta_ray", W = 60, Value = 80 }; S.P.Bag.Add(bat); S.AddToHotbar("fish:" + bat.Uid, true, true);
+        S.SelectSlot(S.P.Hotbar.IndexOf("fish:" + bat.Uid));
+        S.Pl.X = tob.X; S.Pl.Y = tob.Y - 12; S.Pl.Face = Dir.Down; long bonks = S.P.Stat("bonks"); tob.GoHome(); Frames(2);
+        Key(KeyboardKey.Space); Frames(2); Check(S.P.Stat("bonks") == bonks + 1, "people can be bonked with a fish"); Frames(30);
+        S.SelectSlot(S.P.Hotbar.FindIndex(h => h.StartsWith("rod:")));
+        S.P.AddItem("firework", 1); Check(S.UseItem("firework") && S.Rockets.Count == 1 && S.P.Item("firework") == 0, "fireworks launch"); Frames(80); Check(S.Rockets.Count == 0 && S.Flashes.Count > 0, "and go off");
+
+        // ---- free derby
+        S.StartDerby(true); S.OnCatch(new CatchResult { Item = new FishItem { Fid = "barred_grouper", W = 45, Value = 50 }, Zone = "ocean" }); S.Result = null;
+        S.DerbyT = 0.01f; Frames(3); Check(!S.DerbyOn && S.Record("derby") >= 45, "the derby can be played again for a record");
+
+        // ---- races: sail every course with the keys
+        Check(S.Courses.Count == 6, $"every big island has a boat race ({string.Join(", ", S.Courses.Select(c => $"{c.Id} {c.Length:0}px"))})");
+        foreach (var (boat, perk) in new[] { ("rowboat", 0), ("skiff", 2), ("gondola", 5) })
+        {
+            S.P.Boat = S.Boat.Id = boat; S.P.Perks["wheel"] = perk; S.P.CoffeeHours = 0;
+            foreach (var c in S.Courses)
+            {
+                S.P.Records.Remove("race_" + c.Id); S.P.Ghosts.Remove(c.Id); S.Race = null; S.P.InBoat = false; S.Boat.Occupied = false; Frames(250); S.Menu = null; S.Result = null;
+                var start = c.Gates[0]; var back = Vector2.Normalize(c.Gates[0] - c.Gates[1]);
+                S.Boat.X = start.X + back.X * 26; S.Boat.Y = start.Y + back.Y * 26; S.Boat.Vx = -back.X * 60; S.Boat.Vy = -back.Y * 60; S.Boat.Heading = MathF.Atan2(-back.Y, -back.X); S.Boat.Wind = 1;
+                S.P.InBoat = true; S.Boat.Occupied = true; S.Pl.X = S.Boat.X; S.Pl.Y = S.Boat.Y;
+                for (int i = 0; i < 60 * 6; i++) { if (S.Race != null) break; Steer(S, start); Frames(1); }
+                int g = 0;
+                while (S.Race != null && g++ < 60 * 200) { Steer(S, c.Gates[S.Race.Next % c.Gates.Count]); for (int k = 0; k < 3; k++) Game.Step(1 / 60f); if (boat == "skiff" && c.Id == "willow" && g == 60) Shot("c_race"); }
+                Input.SimDown.Clear();
+                float t = S.Record("race_" + c.Id);
+                Check(t > 0 && S.P.Ghosts.ContainsKey(c.Id), $"{boat} round {c.Id}: {t:0.0}s = medal {c.Medal(t)} (pars {c.Par(1):0}/{c.Par(2):0}/{c.Par(3):0})");
+                Frames(1); S.Race = null;
+            }
+        }
+        S.P.InBoat = false; S.Boat.Occupied = false;
+        S.Save(); var re = Profile.Load(2);
+        Check(re.Records.Count > 5 && re.Ghosts.Count == 6 && re.Perks.Count > 0, "records, ghosts and skills are saved");
+    }
+
+    /// <summary>Loads copies of saves from an older version out of a folder, also standing anywhere on the islands (DI_QUICK=5, DI_SAVES=folder).</summary>
+    static void OldSaves(string folder)
+    {
+        foreach (var f in Directory.GetFiles(folder, "*.json"))
+        {
+            File.Copy(f, Profile.PathFor(1), true);
+            var p = Profile.Load(1);
+            Check(p != null, "an old save loads"); if (p == null) continue;
+            long coins = p.Coins; int fish = p.Bag.Count, level = p.Level;
+            Game.StartSession(p, 1); var S = ((PlayScreen)Game.Screen).S; Frames(30); S.Menu = null; Frames(10); Shot("old_save");
+            Check(S.P.Coins == coins && S.P.Bag.Count == fish && S.P.Level == level, $"with everything in it (level {level}, {fish} fish)");
+            Check(!S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y)) || S.InBoat || S.Pl.Swimming, "and the player isn't stuck");
+        }
+        int stuck = 0, tried = 0; var r = new Random(4);
+        for (int i = 0; i < 60; i++)
+        {
+            var isl = World.Islands[r.Next(6)];
+            var p = new Profile { Name = "Old", X = (isl.Cx + r.Next(-12, 13)) * 16, Y = (isl.Cy + r.Next(-9, 10)) * 16 };
+            Game.StartSession(p, 2); var S = ((PlayScreen)Game.Screen).S; Frames(8); S.Menu = null; Frames(2);
+            if (S.Pl.Swimming) continue;
+            tried++;
+            var a = new Vector2(S.Pl.X, S.Pl.Y); float far = 0;
+            foreach (var k in new[] { KeyboardKey.W, KeyboardKey.D, KeyboardKey.S, KeyboardKey.A }) { Input.SimDown.Add(k); Frames(12); Input.SimDown.Clear(); far = Math.Max(far, Vector2.Distance(a, new(S.Pl.X, S.Pl.Y))); }
+            if (far < 6) { stuck++; Console.WriteLine($"  stuck at {a}"); }
+        }
+        Check(stuck == 0, $"standing anywhere on the islands still works ({tried} spots)");
+    }
+
+    /// <summary>Menus, HUD and hints (set DI_QUICK=3).</summary>
+    static void UiShots()
+    {
+        var p = new Profile { Name = "Robin" };
+        Game.StartSession(p, 1);
+        var S = ((PlayScreen)Game.Screen).S;
+        void At(float x, float y) { S.Pl.X = x; S.Pl.Y = y; S.CamX = x - Game.VW / 2; S.CamY = y - Game.VH / 2; }
+        Frames(90); Shot("a_intro"); S.Menu = null;
+        Frames(10); Shot("b_start"); S.P.Stats["h_move"] = 500;
+        At(99 * 16 + 8, 125 * 16); S.Pl.Face = Dir.Right; Frames(60 * 7); Shot("b_dock");
+        Input.SimDown.Add(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Frames(40); Shot("b_charge"); Input.SimDown.Clear(); Input.SimReleased.Add(KeyboardKey.Space); Frames(5);
+        S.Fish.DebugStart(new FishItem { Fid = "sunny_snapper", W = 2, Value = 12 }, new Vector2(S.Pl.X + 60, S.Pl.Y), "coast"); Frames(30); Shot("b_reel"); S.Fish.Cancel();
+        S.OnCatch(new CatchResult { Item = new FishItem { Fid = "moonlit_koi", W = 6.42f, Value = 140, Mut = "Shiny" }, Zone = "pond" }); S.ResultT = 1.6f; Frames(2); Shot("c_result"); S.Result = null;
+        S.Result = new CatchResult { Item = new FishItem { Fid = "manta_ray", W = 180 }, Snapped = true, MaxKg = 8 }; S.ResultT = 1; Frames(2); Shot("c_snap"); S.Result = null;
+        foreach (var f in FishData.All.Take(22)) { S.OnCatch(new CatchResult { Item = new FishItem { Fid = f.Id, W = f.WMax * 0.6f, Value = f.Value }, Zone = "pond" }); S.Result = null; }
+        S.P.Coins = 2450; S.P.Level = 6; S.Toasts.Clear();
+        var tob = S.W.Npcs.First(n => n.Key == "tobias"); tob.GoHome(); At(tob.X, tob.Y - 13); Frames(20);
+        S.Open(new NpcMenu(S, tob)); Frames(60); Shot("d_npc"); Key(KeyboardKey.One); Frames(60); Shot("d_done"); for (int i = 0; i < 3; i++) { Key(KeyboardKey.E); Frames(40); } Shot("d_after"); S.Menu = null;
+        var pip = S.W.Npcs.First(n => n.Key == "pip"); pip.GoHome(); At(pip.X, pip.Y + 16);
+        S.Open(new NpcMenu(S, pip)); Frames(50); Key(KeyboardKey.One); Frames(70); Shot("d_offer"); Key(KeyboardKey.E); Frames(5); S.Menu = null;
+        foreach (var q in new[] { "market_day", "special_delivery", "set_sail", "pond_life", "big_one" }) S.AcceptQuest(q, true);
+        S.Open(new QuestMenu(S)); Frames(5); Shot("e_quests"); S.Open(new MapMenu(S)); Frames(5); Shot("e_map"); S.Open(new PerkMenu(S)); Frames(5); Shot("e_perks");
+        S.Open(new BagMenu(S)); Frames(5); Shot("e_bag"); S.Open(new CampMenu(S)); Frames(5); Shot("e_camp"); S.Open(new CampMenu(S, true)); Frames(5); Shot("e_cook");
+        S.P.Records["race_willow"] = 40; S.P.Records["race_marsh"] = 70; S.P.Records["keepup"] = 7; S.Open(new BoardMenu(S)); Frames(5); Shot("e_board"); S.Menu = null;
+        SettingsPanel.SetTab(1); S.Open(new SettingsMenu(S)); Frames(5); Shot("e_settings"); SettingsPanel.SetTab(0); S.Menu = null;
+        S.P.LuckHours = 2; S.P.FedHours = 5; S.P.FedLuck = 0.3f;
+        foreach (var n in S.W.Npcs) n.GoHome();
+        var b = S.W.Balls[0]; At(b.X + 10, b.Y + 14); S.Pl.Face = Dir.Up; var nib = S.W.Npcs.First(n => n.Key == "nib"); nib.X = b.X - 40; nib.Y = b.Y + 6; nib.Say("Kick the ball!"); Frames(8); Shot("f_ball");
+        var bd = S.W.Props.First(q => q.Kind == "board"); At(bd.X, bd.Y + 14); Frames(40); Shot("f_board");
+        S.WheelOpen = true; Frames(3); Shot("f_wheel"); S.WheelOpen = false; S.Feel("heart"); Frames(50); Shot("f_feel");
+        S.P.Clock = 22; S.P.AddItem("firework", 3); for (int i = 0; i < 3; i++) { S.UseItem("firework"); Frames(14); } Frames(45); Shot("f_fireworks");
+        S.P.Clock = 12; var c = S.Courses[0]; var g0 = c.Gates[0]; S.Boat.X = g0.X - 40; S.Boat.Y = g0.Y - 20; S.P.InBoat = true; S.Boat.Occupied = true; S.Boat.Wind = 0.6f; Frames(40); Shot("g_gate");
+        S.P.InBoat = false; S.Boat.Occupied = false;
+        foreach (var (w, h) in new[] { (1280, 720), (1440, 900), (3440, 1440), (2560, 1600) }) { Game.ForcedSize = (w, h); At(97 * 16, 113 * 16); Frames(40); Shot($"h_{w}x{h}"); S.Open(new NpcMenu(S, tob)); Frames(40); Shot($"h_{w}x{h}_npc"); S.Menu = null; }
+        Game.ForcedSize = (960, 540); Frames(5);
+        Console.WriteLine("ALL OK");
+    }
+
     static void Click(Vector2 at)
     {
         Input.SimMouse = at; Frames(1);
@@ -633,11 +901,11 @@ public static class Tester
         {
             var (x, y) = q.Dequeue();
             byte t = S.W.At(x, y);
-            if (Tl.Plank(t)) { found = true; break; }
+            if (Tl.Plank(t) && y < World.SeaH || S.W.Portals.Any(p => !p.In && Raylib.CheckCollisionRecs(p.Area, new Rectangle(x * 16 - 8, y * 16 - 8, 32, 32)))) { found = true; break; }
             foreach (var (ddx, ddy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
                 int nx = x + ddx, ny = y + ddy, k = ny * World.W + nx;
-                if (seen.Contains(k) || !S.W.Walkable(nx, ny)) continue;
+                if (seen.Contains(k) || !S.W.Walkable(nx, ny) || !S.W.CanStep(x, y, nx, ny)) continue;
                 if (S.W.Collides(new Rectangle(nx * 16 + 3, ny * 16 + 6, 10, 5))) continue;
                 seen.Add(k); q.Enqueue((nx, ny));
             }

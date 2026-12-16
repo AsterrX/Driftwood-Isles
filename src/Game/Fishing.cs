@@ -35,10 +35,85 @@ public sealed class Fishing
     public bool Busy => State != "idle";
     RodDef Rod => S.Rod;
 
-    Vector2 Tip()
+    // ------------------------------------------------------------------ how the rod is held
+    // The rod is a stick in the hand that tilts between straight ahead (0), straight up (90) and over the shoulder (150).
+    // It leans along the direction you're aiming, so it looks right from every side.
+    float pitch = 118, bend;
+    const float RodLen = 17;
+
+    float PitchGoal() => State switch
     {
-        var h = S.InBoat ? new Vector2(S.Pl.X + Aim.X * 4, S.Pl.Y - 8) : S.Pl.Hand;
-        return new Vector2(h.X + Aim.X * 10, h.Y - 10 + Aim.Y * 4);
+        "charge" => 80 + Power * 72,
+        "cast" => T < 0.1f ? 8 : 30,
+        "wait" => nibble > 0 ? 28 : 34,
+        "bite" => 24,
+        "reel" => 58 + 8 * MathF.Sin(S.Time * 5),
+        _ => 118,
+    };
+
+    void UpdatePose(float dt)
+    {
+        float goal = PitchGoal(), rate = State == "cast" ? 34 : State == "charge" ? 18 : 12;
+        pitch += (goal - pitch) * Math.Min(1, dt * rate);
+        float b = State switch { "reel" => 6.5f + 1.5f * MathF.Sin(S.Time * 19), "bite" => 4.5f + MathF.Sin(S.Time * 30), "wait" => nibble > 0 ? 2.5f : 0.8f, _ => 0 };
+        bend += (b - bend) * Math.Min(1, dt * 16);
+    }
+
+    Vector2 RodAim => State == "idle" ? Player.Vec(S.Pl.Face) : Aim;
+
+    /// <summary>The hand, the middle of the rod and its tip, in world pixels, and whether it's on the far side of the body.</summary>
+    (Vector2 hand, Vector2 mid, Vector2 tip, bool behind) Pose()
+    {
+        var body = S.Body;
+        var f = S.Pl.Face;
+        var hand = body + (f switch { Dir.Down => new Vector2(4, -4), Dir.Up => new Vector2(4, -5), Dir.Right => new Vector2(3, -4), _ => new Vector2(-3, -4) });
+        var aim = RodAim;
+        float a = pitch * MathF.PI / 180, ahead = MathF.Cos(a), up = MathF.Sin(a);
+        // facing us or away, let it lean out to the side so the head doesn't hide it
+        float lean = f is Dir.Down or Dir.Up ? 0.32f * Math.Max(0, up) : 0;
+        // held out towards us it points down the screen instead of vanishing behind the hand
+        float toUs = Math.Max(0, ahead * aim.Y);
+        if (f == Dir.Down) lean += toUs * 0.22f;
+        var dir = new Vector2(ahead * aim.X + lean, ahead * aim.Y * 0.8f - up * (1 - 0.75f * toUs));
+        var mid = hand + dir * RodLen * 0.6f;
+        var tip = hand + dir * RodLen;
+        if (bend > 0.3f && State != "idle")
+        {
+            var pull = Bob - tip;
+            if (pull.LengthSquared() > 1) tip += Vector2.Normalize(pull) * bend;
+        }
+        return (hand, mid, tip, ahead * aim.Y < -0.12f || (State == "idle" && f is Dir.Left or Dir.Right));
+    }
+
+    Vector2 Tip() => Pose().tip;
+
+    public bool RodBehind => Pose().behind;
+
+    /// <summary>Draws the rod in the hands. Called before or after the player, depending on RodBehind.</summary>
+    public void DrawRod(float cx, float cy)
+    {
+        if (!S.RodSelected || S.Pl.Swimming || (S.InBoat && State == "idle")) return;
+        var (hand, mid, tip, _) = Pose();
+        var o = new Vector2(cx, cy);
+        hand -= o; mid -= o; tip -= o;
+        const int N = 7;
+        var pts = new Vector2[N + 1];
+        for (int i = 0; i <= N; i++)
+        {
+            float u = i / (float)N;
+            var p = Vector2.Lerp(Vector2.Lerp(hand, mid, u), Vector2.Lerp(mid, tip, u), u);
+            pts[i] = new Vector2(MathF.Floor(p.X) + 0.5f, MathF.Floor(p.Y) + 0.5f);
+        }
+        var col = Pal.Hex(Rod.Color);
+        for (int i = 0; i < N; i++)
+            foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (-1, 0) })
+                Raylib.DrawLineV(pts[i] + new Vector2(dx, dy), pts[i + 1] + new Vector2(dx, dy), Pal.Outline);
+        for (int i = 0; i < N; i++) Raylib.DrawLineV(pts[i], pts[i + 1], i < 2 ? Pal.Shade(col, 0.7f) : i == N - 1 ? Pal.Mix(col, Color.White, 0.35f) : col);
+        // the reel, spinning while you pull
+        var reel = Vector2.Lerp(pts[1], pts[2], 0.3f);
+        Raylib.DrawRectangle((int)reel.X - 1, (int)reel.Y, 3, 3, Pal.Outline);
+        Raylib.DrawRectangle((int)reel.X + (State == "reel" && (int)(S.Time * 16) % 2 == 0 ? -1 : 0), (int)reel.Y + 1, 2, 1, Pal.Hex("c8c8d4"));
+        if (State == "idle") Raylib.DrawLineV(pts[N], pts[2] + new Vector2(0, 1), Pal.A(Pal.Hex(Rod.LineA), 150));
     }
 
     public void Cancel(string msg = null)
@@ -86,6 +161,7 @@ public sealed class Fishing
         float tx = Math.Clamp(S.Pl.X + Aim.X * dist, 4, World.W * 16 - 4);
         float ty = Math.Clamp(S.Pl.Y - 4 + Aim.Y * dist, 4, World.H * 16 - 4);
         CastTo = new Vector2(tx, ty);
+        S.Learn("cast");
         State = "cast"; T = 0;
         Snd.PlayVar("cast", 0.06f);
         if (Rod.Id == "duck") Snd.PlayVar("quack", 0.1f, 0.5f);
@@ -99,7 +175,8 @@ public sealed class Fishing
         if (tile == 255)
         {
             Snd.Play("thud");
-            Cancel("Missed the water!");
+            Cancel();
+            S.FloatAt("?", Bob.X, Bob.Y - 8, Pal.White);
             return;
         }
         // can't land on your own boat
@@ -113,7 +190,7 @@ public sealed class Fishing
         {
             Snd.Play("snap");
             Splash(Bob, new Color(255, 140, 60, 255));
-            Cancel("Your line burned up! You need a heat-proof rod (Magma Rod).");
+            Cancel("The line burned! Cinder sells a heat-proof rod.");
             return;
         }
         Zone = S.W.ZoneAt(Bob.X, Bob.Y);
@@ -134,6 +211,7 @@ public sealed class Fishing
         if (Hotspot != null) m *= 1.6f;
         if (Perfect) m *= 1.15f;
         if (S.P.CoffeeHours > 0) m *= 1.2f;
+        if (S.P.FedHours > 0) m *= 1.1f;
         if (Rod.Ability == "Night Lure" && S.IsNight) m *= 1.5f;
         if (Rod.Ability == "Pressure Proof" && Zone is "deep" or "abyss") m *= 1.5f;
         var en = S.Enchant;
@@ -143,7 +221,7 @@ public sealed class Fishing
 
     public float Luck()
     {
-        float l = Rod.Luck;
+        float l = Rod.Luck + S.Perk("clover") + (S.P.FedHours > 0 ? S.P.FedLuck : 0);
         var b = S.Bait;
         if (b != null) l += b.Luck + (S.IsNight ? b.NightLuck : 0);
         if (Hotspot != null) l += 0.5f;
@@ -215,6 +293,7 @@ public sealed class Fishing
         float mult = mut != null ? Items.Mutations[mut].mult : 1f;
         var en = S.Enchant;
         if (en != null) { kg *= en.Weight_; mult *= en.Value; }
+        mult *= 1 + S.Perk("coin");
         int value = Math.Max(1, (int)MathF.Round(f.Value * (0.75f + 0.6f * wn) * mult));
         return new FishItem { Fid = f.Id, W = MathF.Round(kg * 100) / 100f, Mut = mut, Value = value };
     }
@@ -228,6 +307,7 @@ public sealed class Fishing
 
     void StartReel()
     {
+        S.Learn("hook");
         State = "reel";
         Snd.Play("hook");
         var f = FishData.ById[Catch.Fid];
@@ -240,7 +320,7 @@ public sealed class Fishing
         FishSpeed = (0.18f + sp * 0.075f) * (f.Rarity == "Secret" ? 1.25f : f.Rarity == "Exotic" ? 1.12f : 1f);
         FishRetarget = 0; Progress = 0.3f; TickT = 0; ReelT = 0;
         float wn = f.WMax > f.WMin ? Math.Clamp((Catch.W - f.WMin) / (f.WMax - f.WMin), 0, 1.5f) : 0;
-        Gain = 0.30f * (1.12f - 0.22f * wn) * (en?.Reel ?? 1f) * (f.Rarity == "Secret" ? 0.8f : f.Rarity == "Exotic" ? 0.88f : 1f);
+        Gain = 0.30f * (1.12f - 0.22f * wn) * (en?.Reel ?? 1f) * (1 + S.Perk("reel")) * (f.Rarity == "Secret" ? 0.8f : f.Rarity == "Exotic" ? 0.88f : 1f);
         Loss = 0.20f * Math.Max(0.15f, 1 - Rod.Resil - (en?.Resil ?? 0)) * (1 + sp * 0.05f);
         Freeze = Rod.Ability == "Freeze";
         SnapAt = Catch.W > S.MaxKg ? Util.Rand(0.9f, 1.7f) : -1;
@@ -259,6 +339,7 @@ public sealed class Fishing
     public void Update(float dt, bool holding)
     {
         zoneLabel = Math.Max(0, zoneLabel - dt);
+        UpdatePose(dt);
         for (int i = 0; i < ripples.Count; i++) ripples[i] = new Vector3(ripples[i].X, ripples[i].Y, ripples[i].Z + dt);
         ripples.RemoveAll(r => r.Z > 1.2f);
         switch (State)
@@ -298,7 +379,7 @@ public sealed class Fishing
                 if (T <= 0)
                 {
                     Snd.Play("escape");
-                    S.Toast("Too slow... it got away!", Pal.Paper);
+                    S.FloatAt("...", S.Pl.X, S.Pl.Y - 26, Pal.Paper);
                     State = "wait";
                     NewWait();
                 }
@@ -360,12 +441,14 @@ public sealed class Fishing
             var c = new CatchResult { Item = Catch, Zone = Zone };
             State = "idle";
             Catch = null;
+            S.Learn("reel");
             S.OnCatch(c);
         }
         else if (Progress <= 0)
         {
             Snd.Play("escape");
-            Cancel("The fish got away!");
+            Cancel();
+            S.FloatAt("Got away!", S.Pl.X, S.Pl.Y - 26, Pal.Paper);
         }
     }
 
@@ -401,25 +484,24 @@ public sealed class Fishing
     {
         if (State == "idle") return;
         var rod = Rod;
-        var hand = S.InBoat ? new Vector2(S.Pl.X + Aim.X * 4, S.Pl.Y - 8) : S.Pl.Hand;
         var tip = Tip();
-        float bend = 0;
-        if (State == "reel") bend = 3 + 2 * MathF.Sin(t * 20);
-        else if (State == "charge") tip -= new Vector2(Aim.X * Power * 5, 4 + Power * 5);
-        tip.Y += bend;
-        var rc = Pal.Hex(rod.Color);
-        Raylib.DrawLineEx(new Vector2(hand.X - cx, hand.Y - cy + 1), new Vector2(tip.X - cx, tip.Y - cy + 1), 2, Pal.Outline);
-        Raylib.DrawLineV(new Vector2(hand.X - cx, hand.Y - cy), new Vector2(tip.X - cx, tip.Y - cy), rc);
         var btex = BobberTex(rod);
         if (State == "cast")
         {
             float u = Math.Min(1, T / 0.45f);
             var b = Vector2.Lerp(CastFrom, CastTo, u);
             b.Y -= MathF.Sin(u * MathF.PI) * 26;
-            DrawLine(tip - new Vector2(cx, cy), b - new Vector2(cx, cy), 0, t);
+            DrawLine(tip - new Vector2(cx, cy), b - new Vector2(cx, cy), -5 * (1 - u), t);
             Raylib.DrawTexture(btex, (int)(b.X - cx) - 3, (int)(b.Y - cy) - 3, Color.White);
         }
-        else if (State != "charge")
+        else if (State == "charge")
+        {
+            // the bobber dangles from the tip while you wind up
+            var b = tip + new Vector2(MathF.Sin(t * 9) * 2 * Power, 6);
+            DrawLine(tip - new Vector2(cx, cy), b - new Vector2(cx, cy), 0, t);
+            Raylib.DrawTexture(btex, (int)(b.X - cx) - 3, (int)(b.Y - cy) - 2, Color.White);
+        }
+        else
         {
             var b = Bob;
             int dip = 0;
@@ -498,8 +580,7 @@ public sealed class Fishing
 
     public void DrawOverlay(float cx, float cy, float t)
     {
-        float px = S.Pl.X - cx, py = S.Pl.Y - cy;
-        if (S.InBoat) py -= 6;
+        float px = S.Body.X - cx, py = S.Body.Y - cy;
         if (State == "charge")
         {
             int w = 28;
@@ -516,7 +597,7 @@ public sealed class Fishing
         {
             float a = Math.Min(1, zoneLabel);
             string name = FishData.ZoneById[Zone].Name;
-            if (Hotspot != null) name += "  * HOTSPOT *";
+            if (Hotspot != null) name = "* " + name + " *";
             Text.DrawOutlined(name, Bob.X - cx, Bob.Y - cy - 20, Pal.A(Color.White, a), Pal.Outline, 1, Align.Center);
         }
     }
@@ -527,12 +608,17 @@ public sealed class Fishing
         const int W = 240;
         int x0 = (Game.VW - W) / 2, y0 = Game.VH - 104;
         int sx = (int)(MathF.Sin(t * 50) * ShakeT * 1.2f);
-        var panel = new Rectangle(x0 - 10 + sx, y0 - 18, W + 20, 54);
+        var panel = new Rectangle(x0 - 10 + sx, y0 - 9, W + 20, 45);
         Ui.Panel(panel);
         bool frozen = Freeze && ReelT < 3;
-        string hint = SnapAt > 0 ? "LINE STRAIN! TOO HEAVY!" : frozen ? "FROZEN!  HOLD TO REEL" : "HOLD SPACE / MOUSE TO REEL";
-        var hc = SnapAt > 0 ? Pal.A(Pal.Red, 0.6f + 0.4f * MathF.Sin(t * 12)) : frozen ? Pal.Hex("3a7ab0") : Pal.InkLight;
-        Text.Draw(hint, Game.VW / 2 + sx, y0 - 12, hc, 1, Align.Center);
+        if (SnapAt > 0) Pics.Icon("excl", Game.VW / 2 + sx, panel.Y - 10, (int)(t * 8) % 2 + 1);
+        else if (!S.Knows("reel", 3))
+        {
+            // hold to push the bar right, let go and it slides back: the key acts out what's needed
+            bool need = FishX > BarX + BarW / 2;
+            float kw = Pics.Key("SPACE", Game.VW / 2 - 18, panel.Y - 18, need);
+            Pics.Icon("up", Game.VW / 2 + (need ? 34 : -34), panel.Y - 11);
+        }
         // water track
         var track = new Rectangle(x0 + sx, y0, W, 16);
         Ui.RRect(track.Inflate(1), Pal.Outline);

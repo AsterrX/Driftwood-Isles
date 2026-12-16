@@ -10,8 +10,8 @@ public static class Composer
     static readonly int[] Lydian = { 0, 2, 4, 6, 7, 9, 11 };
     static readonly int[] PentaMaj = { 0, 2, 4, 7, 9 };
 
-    public static readonly string[] Tracks = { "title", "village", "night", "marsh", "coral", "frost", "ember", "starfall", "sailing" };
-    public static readonly string[] Ambience = { "waves", "rain", "wind", "lava", "birds", "crickets" };
+    public static readonly string[] Tracks = { "title", "village", "night", "marsh", "coral", "frost", "ember", "starfall", "sailing", "cave" };
+    public static readonly string[] Ambience = { "waves", "rain", "wind", "lava", "birds", "crickets", "drips", "frogs", "gulls" };
 
     public static float[] Build(string name) => name switch
     {
@@ -30,6 +30,10 @@ public static class Composer
         "lava" => Lava(),
         "birds" => Birds(),
         "crickets" => Crickets(),
+        "cave" => Cave(),
+        "drips" => Drips(),
+        "frogs" => Frogs(),
+        "gulls" => Gulls(),
         _ => new float[Synth.SR],
     };
 
@@ -475,6 +479,98 @@ public static class Composer
             }
         }
         Synth.Normalize(b, 0.45f);
+        return Loopify(b, 0.5f);
+    }
+
+    /// <summary>Slow glassy bells over a low drone, with lots of room around them.</summary>
+    static float[] Cave()
+    {
+        float bpm = 56, beat = 60 / bpm; int bars = 16;
+        var b = Synth.Buf(bars * 4 * beat);
+        var chords = new[] { Chord(45, "min7"), Chord(41, "maj7"), Chord(50, "min7"), Chord(40, "sus"), Chord(45, "min7"), Chord(48, "maj7"), Chord(41, "maj7"), Chord(40, "min7") };
+        var r = new Random(12);
+        for (int bar = 0; bar < bars; bar++)
+        {
+            float t0 = bar * 4 * beat;
+            var ch = chords[bar % chords.Length];
+            Synth.Pad(b, t0, M(ch[0]), beat * 4, 0.05f, true);
+            Synth.Pad(b, t0, M(ch[1] + 12), beat * 3.8f, 0.022f, true);
+            Synth.Tri(b, t0, M(ch[0] - 12), beat * 3.6f, 0.13f, 0.6f, true, 0.3f);
+            for (int e = 0; e < 8; e++)
+                if (r.NextDouble() < 0.42) Synth.Pluck(b, t0 + e * beat / 2 + 0.02f, M(ch[r.Next(ch.Length)] + 24 + 12 * r.Next(2)), 2.4f, 0.045f, 2.4f, new[] { 1f, 0, 0, 0.22f }, wrap: true);
+        }
+        foreach (var (bt, n, len) in Melody(88, 9, PentaMaj, chords, bars, 4, 0.18f, 5))
+            Synth.Pluck(b, bt * beat, M(n - 9 + 0), 2.6f, 0.06f, 1.8f, new[] { 1f, 0.3f, 0, 0.15f }, wrap: true);
+        return Finish(b, 0.5f, 0.45f, 0.62f);
+    }
+
+    static float[] Drips()
+    {
+        var b = Synth.Buf(13);
+        var r = new Random(21);
+        for (int k = 0; k < 11; k++)
+        {
+            float t0 = (float)r.NextDouble() * 12.2f, f0 = 900 + (float)r.NextDouble() * 900, a = 0.25f + (float)r.NextDouble() * 0.35f;
+            for (int echo = 0; echo < 4; echo++)
+            {
+                int n0 = (int)((t0 + echo * 0.19f) * Synth.SR);
+                float ph = 0;
+                for (int i = 0; i < (int)(0.12f * Synth.SR); i++)
+                {
+                    float t = i / (float)Synth.SR;
+                    ph += f0 * (1 + 2.2f * t) / Synth.SR;
+                    b[(n0 + i) % b.Length] += MathF.Sin(TAU * ph) * MathF.Exp(-38 * t) * a * MathF.Pow(0.42f, echo);
+                }
+            }
+        }
+        Synth.Normalize(b, 0.5f);
+        return Loopify(b, 0.4f);
+    }
+
+    static float[] Frogs()
+    {
+        var b = Synth.Buf(12);
+        var r = new Random(31);
+        for (int frog = 0; frog < 4; frog++)
+        {
+            float f = 170 + frog * 95;
+            for (float t0 = (float)r.NextDouble() * 2; t0 < 11; t0 += 1.1f + (float)r.NextDouble() * 2.6f)
+                for (int c = 0; c < 2 + frog % 2; c++)
+                {
+                    int n0 = (int)((t0 + c * 0.21f) * Synth.SR);
+                    for (int i = 0; i < (int)(0.15f * Synth.SR) && n0 + i < b.Length; i++)
+                    {
+                        float t = i / (float)Synth.SR, u = t / 0.15f;
+                        float buzz = MathF.Pow(MathF.Abs(MathF.Sin(TAU * 21 * t)), 0.6f);
+                        b[n0 + i] += (MathF.Sin(TAU * f * (1 + 0.35f * u) * t) + 0.4f * MathF.Sin(TAU * f * 2 * t)) * buzz * MathF.Sin(MathF.PI * u) * 0.16f;
+                    }
+                }
+        }
+        Synth.Normalize(b, 0.4f);
+        return Loopify(b, 0.5f);
+    }
+
+    static float[] Gulls()
+    {
+        var b = Synth.Buf(16);
+        var r = new Random(41);
+        for (int k = 0; k < 6; k++)
+        {
+            float t0 = k * 2.5f + (float)r.NextDouble() * 1.5f, p = 0.85f + (float)r.NextDouble() * 0.3f, a = 0.12f + (float)r.NextDouble() * 0.2f;
+            int n = r.Next(2, 5);
+            for (int c = 0; c < n; c++)
+            {
+                int n0 = (int)((t0 + c * 0.32f) * Synth.SR);
+                float ph = 0, d = 0.27f;
+                for (int i = 0; i < (int)(d * Synth.SR) && n0 + i < b.Length; i++)
+                {
+                    float u = i / (d * Synth.SR);
+                    ph += p * (1250 + 700 * MathF.Sin(MathF.PI * MathF.Pow(u, 0.6f)) - 350 * u) / Synth.SR;
+                    b[n0 + i] += (MathF.Sin(TAU * ph) + 0.45f * MathF.Sin(TAU * 2 * ph) + 0.2f * MathF.Sin(TAU * 3 * ph)) * MathF.Sin(MathF.PI * u) * a;
+                }
+            }
+        }
+        Synth.Normalize(b, 0.35f);
         return Loopify(b, 0.5f);
     }
 

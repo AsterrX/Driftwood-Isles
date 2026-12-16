@@ -59,6 +59,8 @@ public sealed partial class Session
     float hotspotTimer = 3, autosave = 60, footT;
     public float Shake;
     public bool InBoat => P.InBoat;
+    /// <summary>Where the player's feet are drawn: on the ground, in the air, or on the boat's bench.</summary>
+    public Vector2 Body => InBoat ? Boat.Seat(Time) : new Vector2(Pl.X, Pl.Y - Pl.Lift);
 
     public static readonly Dictionary<string, double> WeatherWeights = new() { ["clear"] = 48, ["cloudy"] = 24, ["rain"] = 20, ["fog"] = 6, ["starfall"] = 2 };
     public const float DayLength = 720f;
@@ -81,14 +83,17 @@ public sealed partial class Session
             P.BoatX = dock.Moor.X; P.BoatY = dock.Moor.Y; P.BoatVertical = dock.MoorVertical;
         }
         Pl.X = P.X; Pl.Y = P.Y;
-        if (W.Collides(Pl.Feet(Pl.X, Pl.Y)) && !P.InBoat) { Pl.X = 93 * World.TS + 8; Pl.Y = 113 * World.TS + 6; }
+        if (!P.InBoat && W.Collides(Pl.Feet(Pl.X, Pl.Y), true)) { Pl.X = 93 * World.TS + 8; Pl.Y = 113 * World.TS + 6; }
         Boat.X = P.BoatX; Boat.Y = P.BoatY; Boat.Vertical = P.BoatVertical; Boat.Id = P.Boat;
         Boat.Occupied = P.InBoat;
+        if (W.BoatBlocked(Boat.Hull(Boat.X, Boat.Y))) Unstick();
         if (P.InBoat) { Pl.X = Boat.X; Pl.Y = Boat.Y; }
         if (P.Bounties.Count < 3) for (int i = P.Bounties.Count; i < 3; i++) P.Bounties.Add(NewBounty());
         if (P.Quests.ContainsKey("fishing_derby") && !QuestComplete(Quests.ById["fishing_derby"])) P.Quests.Remove("fishing_derby");
         ValidateHotbar();
         ApplyWorldFlags();
+        LayCourses();
+        foreach (var b in W.Balls) b.Reset();
         CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - Game.VH / 2f;
         lastRegion = W.RegionAt((int)(Pl.X / 16), (int)(Pl.Y / 16));
         if (!P.Flag("intro") && !demo)
@@ -97,11 +102,8 @@ public sealed partial class Session
             AcceptQuest("first_cast", silent: true);
             Menu = new DialogueMenu(this, "tobias", new[]
             {
-                $"Welcome to Driftwood Isles, {P.Name}! I'm Old Tobias. Your cozy cottage is right here in Willowmere.",
-                "Hold SPACE near the water to cast. When you see '!', press SPACE to hook, then hold it to reel.",
-                "Sell fish to Marla, buy gear from Pip, and come find me on the dock. Your rowboat is tied up there too!",
-                "Not sure how something works? Open the GUIDE! Press ESC and pick Guide. It has pictures of everything on the isles.",
-                "Now go catch me 3 fish!",
+                $"Welcome to Driftwood Isles, {P.Name}! I'm Old Tobias. Catch three fish, then find me on the dock.",
+                "Stuck? There's a picture GUIDE. Press ESC to open it.",
             });
         }
     }
@@ -126,6 +128,7 @@ public sealed partial class Session
             }
         }
         ApplyQuestObjects();
+        RefreshGeodes();
     }
 
     // ------------------------------------------------------------------ helpers
@@ -173,7 +176,6 @@ public sealed partial class Session
             P.Xp -= FishData.XpToNext(P.Level);
             P.Level++;
             Snd.Play("levelup");
-            Toast($"LEVEL UP! You are now level {P.Level}.", Pal.Gold, "star");
             FloatAt("LEVEL UP!", Pl.X, Pl.Y - 36, Pal.Gold);
             Burst(Pl.X, Pl.Y - 10, Pal.Gold, 18);
         }
@@ -267,7 +269,7 @@ public sealed partial class Session
             if (q.Objectives.All(o => o.Type != "talk"))
             {
                 Snd.Play("quest_new");
-                Toast($"Quest ready! Return to {Npcs.Name(q.Giver)}.", Pal.Green, "check");
+                ;
             }
         }
     }
@@ -319,14 +321,14 @@ public sealed partial class Session
         if (AltarAwake && !altarWasAwake)
         {
             ApplyWorldFlags();
-            Toast("Somewhere in Willowmere, an old altar begins to hum...", Pal.Hex("c8b0ff"), "relic");
+            Toast("The old altar begins to hum...", Pal.Hex("c8b0ff"), "relic");
         }
         if (q.Coins > 0) { P.Coins += q.Coins; lines.Add($"+{q.Coins} coins"); }
         if (q.Xp > 0) lines.Add($"+{q.Xp} XP");
         foreach (var it in q.Items) lines.Add(GiveReward(it));
         AddXp(q.Xp);
         Snd.Play("quest");
-        Toast("Quest complete: " + q.Title, Pal.Gold, "check");
+        ;
         Burst(Pl.X, Pl.Y - 12, Pal.Gold, 20);
         if (P.TrackedQuest == id) P.TrackedQuest = P.Quests.Keys.FirstOrDefault(k => Quests.ById[k].Main) ?? P.Quests.Keys.FirstOrDefault();
         if (id == "the_lighthouse")
@@ -440,7 +442,7 @@ public sealed partial class Session
             if (bt.Fid == f.Id && bt.Have < bt.Need)
             {
                 bt.Have++;
-                if (bt.Have == bt.Need) Toast("Request ready! Visit Old Tobias.", Pal.Green, "check");
+                if (bt.Have == bt.Need) Toast("Order ready for Tobias!", Pal.Green, "check");
             }
         QuestEvent("catch", f.Id, 1, c.Zone, IsNight, c.Item.W, c.Item.Mut, f.Rarity);
         DerbyCatch(c.Item.W);
@@ -467,10 +469,10 @@ public sealed partial class Session
         }
         AddXp(xp);
         if (!f.Junk && !zoneWasDone && ZoneComplete(f.Zone))
-            Toast($"{FishData.ZoneById[f.Zone].Name} bestiary page complete! Claim your reward.", Pal.Gold, "trophy");
+            Toast($"{FishData.ZoneById[f.Zone].Name} complete!", Pal.Gold, "trophy");
         foreach (var r in Items.BestiaryRewards)
             if (r.Species > 0 && speciesBefore < r.Species && Species >= r.Species)
-                Toast($"Bestiary milestone: {r.Species} species! Claim it in your Bestiary.", Pal.Gold, "trophy");
+                Toast($"{r.Species} species!", Pal.Gold, "trophy");
     }
 
     public string OpenBottle(FishItem it)
