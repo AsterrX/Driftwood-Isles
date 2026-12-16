@@ -5,16 +5,16 @@ namespace Driftwood;
 
 public sealed partial class Session
 {
+    /// <summary>The game always advances in steps of this length, so it plays the same at any frame rate.</summary>
+    public const float Tick = 1 / 120f;
+    double tickLeft;
+    int moveX, moveY;
+    bool holding, boostHeld;
+
+    /// <summary>Once per drawn frame: reads the input, then runs as many fixed steps as time has passed.</summary>
     public void Update(float dt)
     {
-        Time += dt;
-        P.PlayTime += dt;
-        bool paused = Menu != null && Menu.PausesTime;
-        if (!paused) AdvanceTime(dt);
-        Fade = Math.Max(0, Fade - dt * 0.7f);
-        Shake = Math.Max(0, Shake - dt);
-
-        bool free = Menu == null && Result == null;
+        bool free = Menu == null && Result == null && !Busy;
         if (Result != null)
         {
             ResultT += dt;
@@ -25,30 +25,155 @@ public sealed partial class Session
                 Snd.Play("close");
             }
         }
-        if (free) HandleInput(dt);
+        moveX = moveY = 0;
+        boostHeld = free && Input.Down(KeyboardKey.LeftShift, KeyboardKey.RightShift);
+        if (free) HandleInput();
         else if (Fish.State is "charge") Fish.Release();
+        holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.Dragging && !Hud.OverUi(Input.Mouse)));
 
-        // NPCs
-        foreach (var n in W.Npcs)
+        tickLeft += dt;
+        while (tickLeft >= Tick - 1e-6)
         {
-            if (n.NightOnly) n.Visible = IsNight;
-            n.Update(Pl.X, Pl.Y);
+            tickLeft -= Tick;
+            RememberPositions();
+            FixedUpdate(Tick);
         }
-        foreach (var p in W.Props) if (p.NightOnly) p.Hidden = !IsNight;
 
-        bool holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.Dragging && !Hud.OverUi(Input.Mouse)));
-        Fish.Update(dt, holding);
-        Target = free && !Fish.Busy ? FindTarget() : null;
-        UpdateCamera(dt);
-        UpdateRegion();
-        UpdateHotspots(dt);
-        UpdateDerby(dt);
-        UpdateParticles(dt);
+        Target = Menu == null && Result == null && !Fish.Busy ? FindTarget() : null;
+        UpdateRegion(dt);
         UpdateAudio();
-
         autosave -= dt;
         if (autosave <= 0) { autosave = 60; Save(); }
     }
+
+    // ------------------------------------------------------------------ cave doors and hopping off ledges
+    Portal going;
+    float goT, pushT;
+    public bool Travelling => going != null;
+    /// <summary>Something is being played out that the player can't interrupt.</summary>
+    public bool Busy => going != null || Pl.HopT > 0;
+    public bool InCave => World.InCaves(Pl.Y);
+    /// <summary>How black the screen is while walking through a cave mouth.</summary>
+    public float TravelDark => going == null ? 0 : Math.Clamp(1.25f - MathF.Abs(goT - 0.35f) / 0.28f, 0, 1);
+
+    void Travel(float dt)
+    {
+        bool before = goT < 0.35f;
+        goT += dt;
+        Pl.Face = going.Face;
+        Pl.Moving = true;
+        Pl.Anim += dt * 7;
+        if (before) Pl.Y += (going.In ? -14 : 14) * dt;
+        if (before && goT >= 0.35f)
+        {
+            Pl.X = going.To.X; Pl.Y = going.To.Y;
+            CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - Game.VH / 2f;
+            ClampCamera();
+            Parts.Clear();
+            RememberPositions();
+            Snd.Play(going.In ? "cave_in" : "whoosh", going.In ? 1f : 0.8f, 0.6f);
+        }
+        if (goT >= 0.62f) { going = null; Pl.Moving = false; }
+    }
+
+    void EnterPortals()
+    {
+        foreach (var p in W.Portals)
+            if (p.Area.X <= Pl.X && Pl.X < p.Area.Right() && p.Area.Y <= Pl.Y && Pl.Y < p.Area.Bottom()) { going = p; goT = 0; return; }
+    }
+
+    void StartHop(Vector2 to)
+    {
+        Pl.HopFrom = new Vector2(Pl.X, Pl.Y); Pl.HopTo = to; Pl.HopT = Pl.HopLen = 0.36f;
+        Pl.Moving = false;
+        Snd.PlayVar("hop", 0.08f, 0.7f);
+    }
+
+    void UpdateHop(float dt)
+    {
+        Pl.HopT = Math.Max(0, Pl.HopT - dt);
+        float k = 1 - Pl.HopT / Pl.HopLen;
+        var p = Vector2.Lerp(Pl.HopFrom, Pl.HopTo, k);
+        Pl.X = p.X; Pl.Y = p.Y;
+        Pl.Lift = MathF.Sin(k * MathF.PI) * 13;
+        if (Pl.HopT > 0) return;
+        Pl.Lift = 0;
+        Pl.Squash = 0.14f;
+        if (Pl.HopDone != null) { var a = Pl.HopDone; Pl.HopDone = null; a(); return; }
+        if (W.SwimmablePx(Pl.X, Pl.Y - 2)) return;      // the splash comes from starting to swim
+        Footstep();
+        for (int i = 0; i < 6; i++) Parts.Add(new Particle { X = Pl.X + Util.Rand(-6, 6), Y = Pl.Y, Vx = Util.Rand(-22, 22), Vy = Util.Rand(-10, 0), Life = 0.35f, Max = 0.35f, C = new Color(230, 220, 200, 200), Kind = "dust", Size = 2 });
+    }
+
+    void FixedUpdate(float dt)
+    {
+        Time += dt;
+        P.PlayTime += dt;
+        if (Menu == null || !Menu.PausesTime) AdvanceTime(dt);
+        Fade = Math.Max(0, Fade - dt * 0.7f);
+        Shake = Math.Max(0, Shake - dt);
+        Pl.Squash = Math.Max(0, Pl.Squash - dt);
+        bool free = Menu == null && Result == null;
+        if (going != null) Travel(dt);
+        else if (Pl.HopT > 0) UpdateHop(dt);
+        else if (free)
+        {
+            bool still = Fish.Busy;
+            if (InBoat) MoveBoat(dt, still ? 0 : moveX, still ? 0 : moveY, !still && boostHeld);
+            else if (!still) MovePlayer(dt, moveX, moveY);
+            else Pl.Moving = false;
+        }
+        foreach (var n in W.Npcs)
+        {
+            if (n.NightOnly) n.Visible = IsNight;
+            n.Update(this, dt);
+        }
+        foreach (var c in W.Critters) c.Update(this, dt);
+        UpdateSea(dt);
+        foreach (var p in nightProps ??= W.Props.Where(q => q.NightOnly).ToList()) p.Hidden = !IsNight;
+        Fish.Update(dt, holding);
+        UpdateCamera(dt);
+        UpdateHotspots(dt);
+        UpdateDerby(dt);
+        UpdateFun(dt);
+        UpdateRace(dt);
+        if (!InBoat) Boat.UpdateWake(dt);
+        UpdateFlotsam(dt);
+        UpdateFoliage(dt);
+        UpdateParticles(dt);
+    }
+
+    // ------------------------------------------------------------------ smooth drawing between steps
+    List<Prop> nightProps;
+    struct Pos { public float PlX, PlY, BoatX, BoatY, CamX, CamY; }
+    Pos last, real;
+
+    Pos Now() => new() { PlX = Pl.X, PlY = Pl.Y, BoatX = Boat.X, BoatY = Boat.Y, CamX = CamX, CamY = CamY };
+    void Apply(Pos p) { Pl.X = p.PlX; Pl.Y = p.PlY; Boat.X = p.BoatX; Boat.Y = p.BoatY; CamX = p.CamX; CamY = p.CamY; }
+    void RememberPositions() => last = Now();
+
+    static float Between(float a, float b, float k) => Math.Abs(b - a) > 12 ? b : a + (b - a) * k;
+
+    /// <summary>Moves things to where they are right now, between two fixed steps, for drawing.</summary>
+    public void BeginView()
+    {
+        real = Now();
+        if (last.CamX == 0 && last.CamY == 0) last = real;
+        float k = Math.Clamp((float)(tickLeft / Tick), 0, 1);
+        var v = new Pos
+        {
+            PlX = Between(last.PlX, real.PlX, k), PlY = Between(last.PlY, real.PlY, k),
+            BoatX = Between(last.BoatX, real.BoatX, k), BoatY = Between(last.BoatY, real.BoatY, k),
+            CamX = Between(last.CamX, real.CamX, k), CamY = Between(last.CamY, real.CamY, k),
+        };
+        // lock the camera to the same pixel grid as whoever it follows, or they'd shake against each other
+        var (fx, fy) = InBoat ? (v.BoatX, v.BoatY) : (v.PlX, v.PlY);
+        v.CamX = MathF.Floor(fx) - MathF.Round(fx - v.CamX);
+        v.CamY = MathF.Floor(fy) - MathF.Round(fy - v.CamY);
+        Apply(v);
+    }
+
+    public void EndView() => Apply(real);
 
     void AdvanceTime(float dt)
     {
@@ -57,6 +182,8 @@ public sealed partial class Session
         if (P.Clock >= 24) { P.Clock -= 24; P.Day++; }
         P.LuckHours = Math.Max(0, P.LuckHours - hours);
         P.CoffeeHours = Math.Max(0, P.CoffeeHours - hours);
+        P.FedHours = Math.Max(0, P.FedHours - hours);
+        if (geodeDay != P.Day) RefreshGeodes();
         P.WeatherLeft -= hours;
         if (P.WeatherLeft <= 0)
         {
@@ -80,8 +207,15 @@ public sealed partial class Session
     }
 
     // ------------------------------------------------------------------ input
-    void HandleInput(float dt)
+    void HandleInput()
     {
+        if (UpdateWheel(Raylib.GetFrameTime()))
+        {
+            // you can keep walking with the wheel open
+            (moveX, moveY) = Steering();
+            return;
+        }
+        if (Input.Pressed(KeyboardKey.P) && !Input.Taken(KeyboardKey.P)) { Open(new PerkMenu(this)); return; }
         // hotbar & menus
         for (int i = 0; i < 10; i++)
             if (Input.Pressed(i < 9 ? KeyboardKey.One + i : KeyboardKey.Zero)) { SelectSlot(i); if (Menu != null) return; }
@@ -106,15 +240,14 @@ public sealed partial class Session
         }
         if (Input.Pressed(KeyboardKey.Q) && !Fish.Busy) CycleBait();
 
-        int mx = (Input.Down(KeyboardKey.D, KeyboardKey.Right) ? 1 : 0) - (Input.Down(KeyboardKey.A, KeyboardKey.Left) ? 1 : 0);
-        int my = (Input.Down(KeyboardKey.S, KeyboardKey.Down) ? 1 : 0) - (Input.Down(KeyboardKey.W, KeyboardKey.Up) ? 1 : 0);
-        if ((mx != 0 || my != 0) && Fish.State is "wait" or "bite") Fish.Cancel("Reeled in.");
+        var (mx, my) = Steering();
+        if ((mx != 0 || my != 0) && Fish.State is "wait" or "bite") Fish.Cancel();
 
         // fishing
         if (Input.Pressed(KeyboardKey.Space))
         {
             if (!RodSelected) UseSelected();
-            else if (Pl.Swimming && Fish.State == "idle") Toast("You can't fish while swimming!", Pal.Paper);
+            else if (Pl.Swimming && Fish.State == "idle") Toast("Not while swimming!", Pal.Paper);
             else if (InBoat && BoatSpeed() > 25 && Fish.State == "idle") Toast("Slow down to fish!", Pal.Paper);
             else Fish.Press(null);
         }
@@ -122,7 +255,7 @@ public sealed partial class Session
         if (Input.Click && !Input.ClickConsumed && !Hud.OverUi(Input.Mouse))
         {
             if (!RodSelected) { UseSelected(); Input.ClickConsumed = true; }
-            else if (Pl.Swimming) Toast("You can't fish while swimming!", Pal.Paper);
+            else if (Pl.Swimming) Toast("Not while swimming!", Pal.Paper);
             else if (!(InBoat && BoatSpeed() > 25 && Fish.State == "idle"))
             {
                 Fish.Press(Fish.State == "idle" ? new Vector2(Input.Mouse.X + CamX, Input.Mouse.Y + CamY) : null);
@@ -137,21 +270,17 @@ public sealed partial class Session
             else if (Target != null) DoInteract(Target);
         }
 
-        if (!Fish.Busy)
-        {
-            if (InBoat) MoveBoat(dt, mx, my);
-            else MovePlayer(dt, mx, my);
-        }
-        else
-        {
-            Pl.Moving = false;
-            if (InBoat) MoveBoat(dt, 0, 0);
-        }
+        moveX = mx; moveY = my;
     }
+
+    static (int, int) Steering() => (
+        (Input.Down(KeyboardKey.D, KeyboardKey.Right) ? 1 : 0) - (Input.Down(KeyboardKey.A, KeyboardKey.Left) ? 1 : 0),
+        (Input.Down(KeyboardKey.S, KeyboardKey.Down) ? 1 : 0) - (Input.Down(KeyboardKey.W, KeyboardKey.Up) ? 1 : 0));
 
     public void Open(Menu m)
     {
         if (Fish.State is "charge") Fish.Cancel();
+        WheelOpen = false;
         Menu = m;
         Input.BlockKeys();   // the key that opened the menu must not also close it this frame
         Snd.Play("open");
@@ -164,7 +293,8 @@ public sealed partial class Session
         int i = opts.IndexOf(Bait?.Id);
         P.Bait = opts[(i + 1) % opts.Count];
         Snd.Play("equip");
-        Toast("Bait: " + (Bait?.Name ?? "none"), Pal.Paper, "worm");
+        Learn("bait");
+        FloatAt(Bait?.Name ?? "No bait", Pl.X, Pl.Y - 26, Pal.Paper);
     }
 
     float SpeedMult => P.CoffeeHours > 0 ? 1.3f : 1f;
@@ -175,7 +305,7 @@ public sealed partial class Session
         if (mx != 0 || my != 0)
         {
             float l = MathF.Sqrt(mx * mx + my * my);
-            float sp = (Pl.Swimming ? 42 : 76) * SpeedMult;
+            float sp = (Pl.Swimming ? 42 : 76) * SpeedMult * (1 + Perk("boot"));
             float vx = mx / l * sp * dt, vy = my / l * sp * dt;
             Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
             if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y), true)) { Pl.X += vx; Pl.Moving = true; }
@@ -183,15 +313,20 @@ public sealed partial class Session
             else DeepWaterHint(Pl.X + vx * 4, Pl.Y);
             if (!W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true)) { Pl.Y += vy; Pl.Moving = true; }
             else DeepWaterHint(Pl.X, Pl.Y + vy * 4);
+            // lean against a ledge for a moment to hop down
+            pushT = my > 0 && !Pl.Swimming && W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true) ? pushT + dt : 0;
+            if (pushT > 0.16f && W.HopDown(new Vector2(Pl.X, Pl.Y), Pl.Feet) is Vector2 down) { pushT = 0; StartHop(down); return; }
         }
+        EnterPortals();
         bool wasSwimming = Pl.Swimming;
         Pl.Swimming = W.SwimmablePx(Pl.X, Pl.Y - 2);
         if (Pl.Swimming != wasSwimming)
         {
             Snd.PlayVar("splash", 0.1f, 0.6f);
             for (int i = 0; i < 8; i++) Parts.Add(new Particle { X = Pl.X + Util.Rand(-6, 6), Y = Pl.Y - 2, Vx = Util.Rand(-30, 30), Vy = Util.Rand(-50, -20), Life = 0.5f, Max = 0.5f, G = 150, C = new Color(235, 250, 255, 255), Kind = "drop" });
-            if (Pl.Swimming && !P.Flag("swim_tip")) { P.SetFlag("swim_tip"); Toast("You can swim in shallow water! Deep water needs a boat.", Pal.Paper, "boat"); }
+            if (Pl.Swimming) Learn("swim");
         }
+        if (Pl.Moving) Learn("move");
         int before = Pl.Frame;
         Pl.Anim = Pl.Moving ? Pl.Anim + dt * 7 * SpeedMult : 0;
         if (Pl.Moving && Pl.Frame != before && Pl.Frame != 0) Footstep();
@@ -206,7 +341,7 @@ public sealed partial class Session
         byte t = W.At(tx, ty);
         if (!Tl.Water(t)) return;
         deepHintT = Time + 4;
-        Toast(t == Tl.Lava ? "That's lava! Absolutely not." : t == Tl.FrostW ? "Brrr! Way too cold to swim." : t == Tl.StarPool ? "The starry water hums. Better not swim in it." : "Too deep to swim! Use your boat.", Pal.Paper);
+        Toast(t == Tl.Lava ? "HOT!" : t == Tl.FrostW ? "Brrr!" : t == Tl.StarPool ? "It hums..." : "Too deep!", Pal.Paper, t == Tl.Ocean ? "boat" : "x");
     }
 
     void Footstep()
@@ -224,97 +359,6 @@ public sealed partial class Session
         Snd.PlayVar(s, 0.12f);
     }
 
-    public float BoatSpeed() => MathF.Sqrt(Boat.Vx * Boat.Vx + Boat.Vy * Boat.Vy);
-
-    float paddleT;
-    void MoveBoat(float dt, int mx, int my)
-    {
-        float max = Items.BoatById[P.Boat].Speed * SpeedMult;
-        float acc = max * 1.6f;
-        if (mx != 0 || my != 0)
-        {
-            float l = MathF.Sqrt(mx * mx + my * my);
-            Boat.Vx += mx / l * acc * dt;
-            Boat.Vy += my / l * acc * dt;
-        }
-        float drag = MathF.Pow(0.25f, dt);
-        Boat.Vx *= drag; Boat.Vy *= drag;
-        float sp = BoatSpeed();
-        if (sp > max) { Boat.Vx *= max / sp; Boat.Vy *= max / sp; }
-        // orientation
-        if (sp > 12)
-        {
-            bool vert = MathF.Abs(Boat.Vy) > MathF.Abs(Boat.Vx) * 1.2f;
-            bool horiz = MathF.Abs(Boat.Vx) > MathF.Abs(Boat.Vy) * 1.2f;
-            bool newV = vert ? true : horiz ? false : Boat.Vertical;
-            if (newV != Boat.Vertical)
-            {
-                bool old = Boat.Vertical;
-                Boat.Vertical = newV;
-                if (W.BoatBlocked(Boat.Hull(Boat.X, Boat.Y))) Boat.Vertical = old;
-            }
-            if (!Boat.Vertical && MathF.Abs(Boat.Vx) > 5) Boat.FlipX = Boat.Vx < 0;
-            if (Boat.Vertical && MathF.Abs(Boat.Vy) > 5) Boat.FlipY = Boat.Vy > 0;
-        }
-        float nx = Boat.X + Boat.Vx * dt;
-        if (!W.BoatBlocked(Boat.Hull(nx, Boat.Y))) Boat.X = nx; else Boat.Vx *= -0.25f;
-        float ny = Boat.Y + Boat.Vy * dt;
-        if (!W.BoatBlocked(Boat.Hull(Boat.X, ny))) Boat.Y = ny; else Boat.Vy *= -0.25f;
-        Pl.X = Boat.X; Pl.Y = Boat.Y;
-        if (mx != 0 || my != 0) Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
-        paddleT -= dt;
-        if (sp > 30 && paddleT <= 0 && (mx != 0 || my != 0))
-        {
-            paddleT = P.Boat == "rowboat" ? 0.55f : 0.9f;
-            Snd.PlayVar(P.Boat == "rowboat" ? "paddle" : "whoosh", 0.1f, 0.7f);
-        }
-        if (sp > 40 && Util.Chance(dt * 10))
-            Parts.Add(new Particle { X = Boat.X + Util.Rand(-8, 8), Y = Boat.Y + 6, Vx = -Boat.Vx * 0.1f, Vy = Util.Rand(-5, 5), Life = 0.6f, Max = 0.6f, C = new Color(240, 250, 255, 200), Kind = "foam" });
-    }
-
-    public void Board()
-    {
-        if (Boat.Id != P.Boat) Boat.Id = P.Boat;
-        P.InBoat = true;
-        Boat.Occupied = true;
-        Pl.X = Boat.X; Pl.Y = Boat.Y;
-        Boat.Vx = Boat.Vy = 0;
-        Snd.Play("board");
-        if (!P.Flag("boat_tip")) { P.SetFlag("boat_tip"); Toast("Sail with WASD. Press E next to any shore to hop out.", Pal.Paper, "boat"); }
-    }
-
-    void TryDisembark()
-    {
-        Vector2 best = default; float bd = 9999;
-        for (int ty = (int)(Boat.Y / 16) - 3; ty <= (int)(Boat.Y / 16) + 3; ty++)
-            for (int tx = (int)(Boat.X / 16) - 3; tx <= (int)(Boat.X / 16) + 3; tx++)
-            {
-                if (!W.Walkable(tx, ty)) continue;
-                var c = new Vector2(tx * 16 + 8, ty * 16 + 10);
-                if (W.Collides(Pl.Feet(c.X, c.Y))) continue;
-                float d = Vector2.Distance(c, new Vector2(Boat.X, Boat.Y));
-                if (d < bd && d < 38) { bd = d; best = c; }
-            }
-        if (bd > 999) { Snd.Play("error"); Toast("Sail closer to the shore or a dock to hop out.", Pal.Paper); return; }
-        P.InBoat = false;
-        Boat.Occupied = false;
-        Boat.Vx = Boat.Vy = 0;
-        Pl.X = best.X; Pl.Y = best.Y;
-        Pl.Turn(best.X - Boat.X, best.Y - Boat.Y);
-        Snd.Play("board");
-    }
-
-    public void CallBoat(string region)
-    {
-        var d = W.Docks.First(k => k.Region == region);
-        Boat.Id = P.Boat;
-        Boat.X = d.Moor.X; Boat.Y = d.Moor.Y; Boat.Vertical = d.MoorVertical; Boat.Vx = Boat.Vy = 0;
-        Boat.FlipX = false; Boat.FlipY = d.MoorVertical && d.Moor.Y > d.PostPos.Y;
-        Snd.Play("whoosh");
-        Burst(Boat.X, Boat.Y, new Color(240, 250, 255, 255), 14, 30);
-        Toast($"Your {Items.BoatById[P.Boat].Name} sails over to the dock.", Pal.Paper, "boat");
-    }
-
     /// <summary>
     /// Calls the boat from anywhere (the Boats tab in the bag). It comes to the closest shore you can walk or
     /// swim to from where you stand; if that's a long way off, it waits at the nearest dock instead.
@@ -322,6 +366,7 @@ public sealed partial class Session
     public bool CallBoatHere()
     {
         if (InBoat) { Snd.Play("error"); Toast("You're already in your boat!", Pal.Paper, "boat"); return false; }
+        if (InCave) { Snd.Play("error"); Toast("No boat will fit in here!", Pal.Paper, "boat"); return false; }
         int sx = (int)(Pl.X / 16), sy = (int)((Pl.Y - 2) / 16);
         var steps = new Dictionary<(int, int), int> { [(sx, sy)] = 0 };
         var q = new Queue<(int x, int y)>();
@@ -335,7 +380,7 @@ public sealed partial class Session
             {
                 Boat.Id = P.Boat;
                 Boat.X = spot.X; Boat.Y = spot.Y; Boat.Vertical = vertical;
-                Boat.Vx = Boat.Vy = 0; Boat.FlipX = Boat.FlipY = false;
+                Boat.Vx = Boat.Vy = 0; Boat.Wake.Clear();
                 Snd.Play("whoosh");
                 Burst(Boat.X, Boat.Y, new Color(240, 250, 255, 255), 14, 30);
                 Toast(n <= 2 ? $"Your {Items.BoatById[P.Boat].Name} is right beside you!" : $"Your {Items.BoatById[P.Boat].Name} is waiting at the closest shore.", Pal.Paper, "boat");
@@ -345,7 +390,7 @@ public sealed partial class Session
             foreach (var (dx, dy) in new[] { (0, 1), (1, 0), (-1, 0), (0, -1) })
             {
                 var k = (x + dx, y + dy);
-                if (steps.ContainsKey(k) || W.Collides(Pl.Feet(k.Item1 * 16 + 8, k.Item2 * 16 + 10), true)) continue;
+                if (steps.ContainsKey(k) || W.Collides(Pl.Feet(k.Item1 * 16 + 8, k.Item2 * 16 + 10), true) || !W.CanStep(x, y, k.Item1, k.Item2)) continue;
                 steps[k] = n + 1;
                 q.Enqueue(k);
             }
@@ -362,11 +407,7 @@ public sealed partial class Session
             foreach (var dir in new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(-1, 0), new Vector2(0, -1) })
             {
                 var c = p + new Vector2(0, -4) + dir * d;
-                foreach (bool vertical in new[] { dir.X != 0, dir.X == 0 })
-                {
-                    var hull = Boat.Vertical == vertical ? Boat.Hull(c.X, c.Y) : vertical ? new Rectangle(c.X - 6, c.Y - 12, 12, 24) : new Rectangle(c.X - 13, c.Y - 6, 26, 12);
-                    if (!W.BoatBlocked(hull)) return (c, vertical);
-                }
+                if (!W.BoatBlocked(Boat.Hull(c.X, c.Y))) return (c, dir.X != 0);
             }
         return null;
     }
@@ -397,6 +438,14 @@ public sealed partial class Session
 
     void DoInteract(Entity e)
     {
+        if (e is Npc { Villager: true } v)
+        {
+            v.LookAt(Pl.X, Pl.Y);
+            v.Say(Util.Pick(Npcs.Hellos[v.Key]));
+            Snd.Play("blip", v.Key is "nib" or "kiki" ? 1.5f : 1f);
+            if (P.Stat("met_" + v.Key) != P.Day) { P.Stats["met_" + v.Key] = P.Day; AddXp(6); Hearts(v.X, v.Y - 14, 3); }
+            return;
+        }
         if (e is Npc n) { Open(new NpcMenu(this, n)); return; }
         if (e is Boat) { Board(); return; }
         if (e is not Prop p) return;
@@ -408,20 +457,22 @@ public sealed partial class Session
             case "chest":
                 OpenChest(p);
                 break;
+            case "geode":
+                CrackGeode(p);
+                break;
             case "gnome":
                 P.SetFlag(p.Key);
                 p.Hidden = true;
                 int count = P.Flags.Count(f => f.StartsWith("g_"));
                 Snd.Play("gnome");
                 Burst(p.X, p.Y - 6, Pal.Red, 12);
-                Toast($"You found a garden gnome! ({count}/6)", Pal.Gold, "gnome");
-                if (count == 6) Toast("All 6 gnomes found! Their king will want to hear about this, wherever he is...", Pal.Gold, "gnome");
+                Toast($"Gnome {count}/6", Pal.Gold, "gnome");
+                if (count == 6) Toast("All 6 gnomes! Their king must hear about this...", Pal.Gold, "gnome");
                 break;
             case "cat":
                 Snd.PlayVar("meow", 0.1f);
                 P.AddStat("pets");
-                for (int i = 0; i < 3; i++)
-                    Parts.Add(new Particle { X = p.X + Util.Rand(-6, 6), Y = p.Y - 8, Vx = Util.Rand(-6, 6), Vy = -18 - i * 6, Life = 1.3f, Max = 1.3f, Kind = "heart" });
+                Hearts(p.X, p.Y - 8, 3);
                 long pets = P.Stat("pets");
                 if (pets == 1) Toast("Biscuit purrs happily.", Pal.Paper, "heart");
                 if (pets == 10 && !P.Flag("cattreat"))
@@ -429,17 +480,14 @@ public sealed partial class Session
                     P.SetFlag("cattreat");
                     GiveReward("bait:cattreat:10");
                     Snd.Play("sparkle");
-                    Toast("Biscuit drops something at your feet... 10 Cat Treats! (secret bait)", Pal.Gold, "heart");
+                    Toast("+10 Cat Treats (secret bait!)", Pal.Gold, "heart");
                 }
                 break;
             case "campfire":
-                Open(new ChoiceMenu(this, "Rest by the warm fire?", new (string, Action)[]
-                {
-                    ("Rest until morning", () => RestUntil(7f)),
-                    ("Rest until evening", () => RestUntil(19.5f)),
-                    ("Rest until midnight", () => RestUntil(0f)),
-                    ("Not now", null),
-                }));
+                Open(new CampMenu(this));
+                break;
+            case "board":
+                Open(new BoardMenu(this));
                 break;
             case "mirror":
                 Open(new LookMenu(this));
@@ -456,7 +504,7 @@ public sealed partial class Session
                     P.SetFlag("duck_boat");
                     GiveReward("boat:duckboat");
                     Snd.Play("chest");
-                    Toast("The duck... gives you a BOAT?! You got the secret Duck Boat!", Pal.Gold, "boat");
+                    Toast("The duck gives you... a BOAT?!", Pal.Gold, "boat");
                 }
                 if (IsNight && !P.Flag("duck_rod")) P.AddStat("night_quacks");
                 if (P.Stat("night_quacks") >= 7 && !P.Flag("duck_rod"))
@@ -464,7 +512,7 @@ public sealed partial class Session
                     P.SetFlag("duck_rod");
                     GiveReward("rod:duck");
                     Snd.Play("chest");
-                    Toast("The duck... gives you a rod?! You got the Rubber Duck Rod!", Pal.Gold, "rod");
+                    Toast("The duck gives you... a ROD?!", Pal.Gold, "rod");
                 }
                 break;
             case "post":
@@ -509,12 +557,49 @@ public sealed partial class Session
             "ember_chest" => GiveReward("bait:magmagrub:5") + " and 1500c",
             "starfall_chest" => GiveReward("item:star_charm:1") + " and 3000c",
             "sandbar" => GiveReward("bait:golden:5") + " and 1000c (a swimmer's secret!)",
+            "cave_willow_chest" => GiveReward("bait:glow:8") + " and 500c",
+            "cave_frost_chest" => GiveReward("item:relic:1") + " and 2000c",
+            "cave_ember_chest" => GiveReward("bait:golden:8") + " and 3500c",
             _ => "Coins!",
         };
-        int coins = p.Key switch { "sandbar" => 1000, "marsh_chest" => 300, "coral_chest" => 800, "ember_chest" => 1500, "starfall_chest" => 3000, _ => 0 };
+        int coins = p.Key switch { "sandbar" => 1000, "marsh_chest" => 300, "coral_chest" => 800, "ember_chest" => 1500, "starfall_chest" => 3000, "cave_willow_chest" => 500, "cave_frost_chest" => 2000, "cave_ember_chest" => 3500, _ => 0 };
         if (coins > 0) P.Coins += coins;
         Toast("Treasure! " + msg, Pal.Gold, "chest");
         P.AddStat("chests");
+    }
+
+    /// <summary>Geodes in the caves: three knocks open one, and they grow back overnight.</summary>
+    void CrackGeode(Prop p)
+    {
+        if (P.Stat("geode_" + p.Key) == P.Day) return;
+        Shake = 0.08f;
+        Burst(p.X, p.Y - 6, Pal.Hex("c8c0d8"), 6, 45);
+        if (++p.Hits < 3) { Snd.PlayVar("crack", 0.12f, 0.6f + p.Hits * 0.15f); p.Nudge = p.Hits % 2 == 0 ? 2 : -2; return; }
+        p.Hits = 0;
+        P.Stats["geode_" + p.Key] = P.Day;
+        P.AddStat("geodes");
+        Snd.Play("pop"); Snd.Play("sparkle");
+        int tier = p.Key.StartsWith("cave_willow") ? 1 : p.Key.StartsWith("cave_frost") ? 3 : 5;
+        string got;
+        if (Util.Chance(0.02 * tier)) got = GiveReward("item:relic:1");
+        else if (Util.Chance(0.3)) got = GiveReward(tier == 1 ? "bait:glow:2" : tier == 3 ? "bait:frostgrub:2" : "bait:magmagrub:2");
+        else { int c = Util.RandI(25, 60) * tier; P.Coins += c; got = $"+{c}c"; Snd.Play("coin"); }
+        FloatAt(got, p.X, p.Y - 18, Pal.Gold);
+        Burst(p.X, p.Y - 8, p.LightList.Count > 0 ? p.LightList[0].C : Pal.Gold, 18, 70);
+        AddXp(8 * tier);
+        RefreshGeodes();
+    }
+
+    int geodeDay = -1;
+    void RefreshGeodes()
+    {
+        geodeDay = P.Day;
+        foreach (var p in W.Props.Where(q => q.Kind == "geode"))
+        {
+            bool open = P.Stat("geode_" + p.Key) == P.Day;
+            p.Tex = Art.T[open ? "geode_open" : "geode"];
+            p.Interact = open ? null : "geode";
+        }
     }
 
     string[] Mail()
@@ -543,16 +628,27 @@ public sealed partial class Session
     }
 
     // ------------------------------------------------------------------ world updates
+    Vector2 camLead;
     void UpdateCamera(float dt)
     {
-        float tx = Math.Clamp(Pl.X - Game.VW / 2f, 0, World.W * 16 - Game.VW);
-        float ty = Math.Clamp(Pl.Y - 10 - Game.VH / 2f, 0, World.H * 16 - Game.VH);
         float k = Math.Min(1, dt * 7);
-        CamX += (tx - CamX) * k;
-        CamY += (ty - CamY) * k;
+        // in a boat, look a little ahead of where you're going
+        var ahead = InBoat ? new Vector2(Boat.Vx, Boat.Vy) * 0.42f : Vector2.Zero;
+        camLead += (ahead - camLead) * Math.Min(1, dt * 1.6f);
+        CamX += (Pl.X + camLead.X - Game.VW / 2f - CamX) * k;
+        CamY += (Pl.Y - 10 + camLead.Y * 0.8f - Game.VH / 2f - CamY) * k;
+        ClampCamera();
     }
 
-    void UpdateRegion()
+    void ClampCamera()
+    {
+        // the sea and the caves share one big picture, so never let one show in the other
+        float y0 = InCave ? World.SeaH * 16 : 0, y1 = InCave ? World.H * 16 : World.SeaH * 16;
+        CamX = Math.Clamp(CamX, 0, Math.Max(0, World.W * 16 - Game.VW));
+        CamY = y1 - y0 > Game.VH ? Math.Clamp(CamY, y0, y1 - Game.VH) : (y0 + y1 - Game.VH) / 2;
+    }
+
+    void UpdateRegion(float dt)
     {
         string reg = Region;
         if (!string.IsNullOrEmpty(reg) && reg != lastRegion)
@@ -565,14 +661,14 @@ public sealed partial class Session
                 if (reg != "willow")
                 {
                     Snd.Play("sparkle");
-                    Toast($"Discovered {Banner}!", Pal.Gold, "map");
+                    Toast("+25 XP", Pal.Gold, "map");
                     AddXp(25);
                 }
             }
         }
         if (!string.IsNullOrEmpty(reg)) lastRegion = reg;
         else if (InBoat) lastRegion = "";
-        BannerT = Math.Max(0, BannerT - Raylib.GetFrameTime());
+        BannerT = Math.Max(0, BannerT - dt);
     }
 
     void UpdateHotspots(float dt)
@@ -605,13 +701,23 @@ public sealed partial class Session
     {
         foreach (var p in Parts)
         {
-            p.X += p.Vx * dt; p.Y += p.Vy * dt; p.Vy += p.G * dt; p.Life -= dt;
+            p.X += p.Vx * dt; p.Y += p.Vy * dt; p.Life -= dt;
+            if (p.Kind is not ("butterfly" or "firefly")) p.Vy += p.G * dt;
         }
         Parts.RemoveAll(p => p.Life <= 0);
         foreach (var t in Toasts) t.T -= dt;
         Toasts.RemoveAll(t => t.T <= 0);
         foreach (var f in Floats) { f.Y -= dt * 14; f.T -= dt; }
         Floats.RemoveAll(f => f.T <= 0);
+        if (InCave) return;
+        // fireflies over the grass on warm nights
+        string here = Region;
+        if (IsNight && P.Weather != "rain" && here is "willow" or "marsh" or "coral" or "gnome" && Parts.Count(p => p.Kind == "firefly") < 16 && Util.Chance(dt * 4))
+        {
+            float fx = CamX + Util.Rand(0, Game.VW), fy = CamY + Util.Rand(0, Game.VH);
+            if (W.IsLand((int)(fx / 16), (int)(fy / 16))) Parts.Add(new Particle { X = fx, Y = fy, Life = 9, Max = 9, G = Util.Rand(0, 6), C = new Color(220, 255, 130, 255), Kind = "firefly" });
+        }
+        foreach (var p in Parts.Where(p => p.Kind == "firefly")) { p.Vx = MathF.Sin(Time * 0.8f + p.G * 3) * 9; p.Vy = MathF.Cos(Time * 0.6f + p.G * 5) * 7; }
         // weather particles (world space, near the camera)
         string reg = W.RegionAt((int)((CamX + Game.VW / 2) / 16), (int)((CamY + Game.VH / 2) / 16));
         bool frosty = reg == "frost" || (CamX + Game.VW / 2 > 155 * 16 && CamX + Game.VW / 2 < 197 * 16 && CamY + Game.VH / 2 < 56 * 16);
@@ -632,11 +738,44 @@ public sealed partial class Session
         foreach (var p in Parts.Where(p => p.Kind == "snow")) p.Vx = MathF.Sin(Time + p.Y * 0.05f) * 8;
     }
 
+    /// <summary>Trees turn see-through when you walk behind them; grass and flowers get brushed aside.</summary>
+    readonly HashSet<Prop> stirred = new();
+    void UpdateFoliage(float dt)
+    {
+        foreach (var p in W.PropsNear(Pl.X, Pl.Y)) if (p.Fades || p.Sway > 0 || p.Nudge != 0) stirred.Add(p);
+        stirred.RemoveWhere(p => p.Fade >= 1 && MathF.Abs(p.Nudge) < 0.05f && (MathF.Abs(p.X - Pl.X) > 60 || MathF.Abs(p.Y - Pl.Y) > 110));
+        foreach (var p in stirred)
+        {
+            if (p.Fades)
+            {
+                bool hides = !InBoat && p.Sort > Pl.Y && Pl.Y > p.DrawY + 8 && MathF.Abs(Pl.X - p.X) < p.Width * 0.5f + 1;
+                p.Fade = Util.Approach(p.Fade, hides ? 0.42f : 1, dt * 4);
+            }
+            else
+            {
+                bool brushed = Pl.Moving && MathF.Abs(Pl.X - p.X) < 9 && MathF.Abs(Pl.Y - p.Y) < 7;
+                if (brushed && MathF.Abs(p.Nudge) < 1) { Snd.PlayVar("step_grass", 0.3f, 0.25f); }
+                p.Nudge = brushed ? MathF.Sign(p.X - Pl.X + 0.01f) * 3 : p.Nudge * MathF.Exp(-dt * 5);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ audio
     void UpdateAudio()
     {
         string reg = Region;
         string track;
+        if (InCave)
+        {
+            Snd.SetTrack("cave");
+            Snd.Ambient("drips", 0.8f);
+            Snd.Ambient("lava", reg == "cave_ember" ? 0.6f : 0);
+            foreach (var a in new[] { "waves", "rain", "wind", "birds", "crickets", "frogs", "gulls" }) Snd.Ambient(a, 0);
+            return;
+        }
+        Snd.Ambient("drips", 0);
+        Snd.Ambient("frogs", reg == "marsh" ? (IsNight ? 0.8f : 0.35f) : reg == "willow" && IsNight ? 0.2f : 0);
+        Snd.Ambient("gulls", !IsNight && P.Weather != "rain" && (InBoat && NearShore || !InBoat && NearestWater() < 5 && reg is "willow" or "coral") ? 0.4f : 0);
         if (InBoat && string.IsNullOrEmpty(reg)) track = "sailing";
         else if (reg == "starfall") track = "starfall";
         else if (IsNight) track = "night";
@@ -653,6 +792,8 @@ public sealed partial class Session
         Snd.Ambient("birds", island && !IsNight && P.Weather is "clear" or "cloudy" && reg is "willow" or "coral" or "marsh" or "gnome" ? 0.5f : 0);
         Snd.Ambient("crickets", island && IsNight && reg is "willow" or "marsh" or "coral" ? 0.45f : 0);
     }
+
+    bool NearShore { get { int x = (int)(Pl.X / 16), y = (int)(Pl.Y / 16); return W.In(x, y) && W.Depth[y * World.W + x] < 12; } }
 
     float NearestWater()
     {

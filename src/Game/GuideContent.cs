@@ -46,7 +46,8 @@ public static class GuideContent
             case "Bait": BaitPage(); break;
             case "Enchants": EnchantsPage(); break;
             case "Isles": Isles(); break;
-            case "Weather": WeatherPage(); break;
+            case "Sky": WeatherPage(); break;
+            case "Fun": FunPage(); break;
             case "Mutations": MutationsPage(); break;
             case "Boats": BoatsPage(); break;
             case "Bestiary": BestiaryPage(); break;
@@ -276,6 +277,24 @@ public static class GuideContent
                 int i = 0;
                 foreach (var ic in new[] { "bag", "book", "map", "quest" }) { Ui.Icon(Art.Icons[ic], r.X + 9 + i % 2 * 30, r.Y + 1 + i / 2 * 22, 2); i++; }
             }, "Change the keys in Settings > Controls."),
+            C("Where to go", "The arrow at the edge points to your quest. Hover the card up left to open it.", r =>
+            {
+                Grass(r);
+                float k = MathF.Sin(time * 4) * 2;
+                Raylib.DrawCircle((int)(r.CX() - 4), (int)r.CY(), 11, Pal.A(Pal.Outline, 210));
+                Pics.Head("tobias", r.CX() - 4, r.CY());
+                Raylib.DrawTriangle(new Vector2(r.CX() + 12 + k, r.CY() - 6), new Vector2(r.CX() + 12 + k, r.CY() + 6), new Vector2(r.CX() + 20 + k, r.CY()), Pal.Gold);
+            }),
+            C("Skills", "Every level gives a point. Press P or click your level badge to spend it.", r =>
+            {
+                string[] ics = { "reel", "clover", "muscle", "coin", "boot", "wheel" };
+                for (int i = 0; i < 6; i++) Ui.Icon(Art.Icons[ics[i]], r.X + 11 + i % 3 * 20, r.Y + 8 + i / 3 * 18);
+            }),
+            C("A bigger bag", "Open your Bag and click the green button, whenever you can pay.", r =>
+            {
+                Ui.Icon(Art.Icons["bag"], r.X + 10, r.CY() - 12, 2);
+                Ui.Icon(Art.Icons["up"], r.X + 46, r.CY() - 6 + MathF.Sin(time * 4) * 2);
+            }),
             C("Switch bait", "Q picks the next bait you own.", r => { Bait(r, "e08a9a", -14); Bait(r, "ffd040", 14); Ui.KeyCap("Q", r.CX() - 5, r.Bottom() - 14); }),
             C("Pause menu", "Guide, settings, save and quit. The game also saves by itself.", r => Keys(r, "ESC")),
         });
@@ -452,6 +471,74 @@ public static class GuideContent
         Para("Open your Map to see where you are. You can sail to any island right away, but bring a strong enough rod!");
     }
 
+    static void FunPage()
+    {
+        Cards(new[]
+        {
+            C("Boat races", "Sail between the flag buoys by a dock to start. Race your own ghost for medals!", r =>
+            {
+                Sea(r);
+                float k = time * 0.35f % 1;
+                Sprite(r, Art.T["boat_rowboat_h"], 1, -50 + k * 100 - 14, 2, new Color(190, 220, 255, 110));
+                Sprite(r, Art.T["boat_rowboat_h"], 1, -50 + k * 100, 2);
+                Ui.Icon(Art.Icons["flag"], r.CX() - 6, r.Y + 2); Ui.Icon(Art.Icons["flag"], r.CX() - 6, r.Bottom() - 14);
+            }),
+            C("Kick about", "Run into the beach ball. Keep it in the air, or score in the goal.", r =>
+            {
+                var b = S.W.Props.First(p => p.Kind == "goal");
+                Photo(r, b.X, b.Y - 4);
+                Ui.Icon(Art.Icons["ball"], r.CX() - 6 + MathF.Sin(time * 2) * 14, r.Bottom() - 17 - MathF.Abs(MathF.Sin(time * 4)) * 12);
+            }),
+            C("Show your feelings", "Press T, then 1-8. People nearby answer!", r =>
+            {
+                Grass(r);
+                Player(r.CX(), r.Bottom() - 6, Dir.Down);
+                Ui.IconBubble(r.CX(), r.Bottom() - 24, Session.Emotes[(int)time % Session.Emotes.Length]);
+            }),
+            C("Bonk!", "Hold up a fish from your Bag, then press SPACE next to somebody.", r =>
+            {
+                Grass(r);
+                bool hit = time % 1.4f > 0.9f;
+                Player(r.CX() - 14, r.CY() + 14, Dir.Right);
+                Fish(r, "sunny_snapper", null, 1, hit ? 6 : -8, hit ? 0 : -10);
+                Pics.Head("pip", r.CX() + 18, r.CY() + 4 + (hit ? 3 : 0));
+                if (hit) Pics.Icon("wow", r.CX() + 18, r.CY() - 12);
+            }),
+            C("Fireworks", "Buy a rocket, put it in your hotbar and press SPACE. Best at night.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("1a2050"));
+                for (int b = 0; b < 2; b++)
+                {
+                    float k = (time * 0.7f + b * 0.5f) % 1;
+                    for (int i = 0; i < 14; i++) { float a = i * 0.449f; Raylib.DrawRectangle((int)(r.CX() - 16 + b * 32 + MathF.Cos(a) * k * 20), (int)(r.CY() - 4 + b * 8 + MathF.Sin(a) * k * 20), 2, 2, Pal.A(Pal.HSV(i / 14f, 0.5f, 1), 1 - k)); }
+                }
+            }),
+            C("Cook a fish", "Campfires turn a fish into a lucky meal. Rarer fish, more luck.", r =>
+            {
+                var f = S.W.Props.First(p => p.Kind == "campfire");
+                Photo(r, f.X, f.Y - 8);
+                Ui.Icon(Art.Icons["pan"], r.X + 4, r.Y + 4);
+            }),
+            C("Caves", "Dark doorways in the cliffs lead to caves with their own fish.", r =>
+            {
+                var p = S.W.Portals.First(q => q.In);
+                Photo(r, p.Area.X + 9, p.Area.Y + 8);
+            }),
+            C("Geodes", "Crack them open in the caves. They grow back.", r =>
+            {
+                var g = S.W.Props.First(q => q.Kind == "geode");
+                Photo(r, g.X, g.Y - 4);
+                Ui.Bubble(r.CX(), r.CY() - 8 + MathF.Sin(time * 5) * 1.5f, "E");
+            }),
+            C("Fishing derby", "After his derby quest, Tobias lets you try again for a better medal.", r => { Sea(r); Ui.Icon(Art.Icons["clock"], r.X + 10, r.CY() - 12, 2); Ui.Icon(Art.Icons["trophy"], r.X + 40, r.CY() - 12, 2); }),
+            C("Your records", "The board by Willow Dock keeps your best of everything.", r =>
+            {
+                var b = S.W.Props.First(q => q.Kind == "board");
+                Photo(r, b.X, b.Y - 8);
+            }),
+        });
+    }
+
     static void WeatherPage()
     {
         var v = Tile(71, 88);
@@ -520,6 +607,21 @@ public static class GuideContent
                 float bx = MathF.Sin(time * 0.8f) * 8, by = MathF.Sin(time * 2);
                 Sprite(r, Art.T["boat_rowboat_h"], 1, bx, by + 4);
                 Raylib.DrawTextureRec(People.Sheet(S.Pl.Look), new Rectangle(0, (int)Dir.Right * 16, 16, 11), new Vector2((int)(r.CX() + bx - 8), (int)(r.CY() + by - 9)), Color.White);
+            }),
+            C("Catch the wind", "Hold SHIFT for a burst of speed. The wind comes back by itself.", r =>
+            {
+                Sea(r);
+                for (int i = 0; i < 5; i++) { float k = (time * 1.8f + i * 0.21f) % 1; Raylib.DrawRectangle((int)(r.Right() - k * r.Width), (int)r.Y + 5 + i * 9, 14, 1, Pal.A(Color.White, 0.7f)); }
+                Sprite(r, Art.T["boat_rowboat_h"], 1, MathF.Sin(time * 2) * 5, 3);
+                Ui.KeyCap("SHIFT", r.X + 4, r.Y + 3);
+            }),
+            C("Things at sea", "Sail over crates, barrels and bottles to scoop them up.", r =>
+            {
+                var t = Art.T["boat_rowboat_h"];
+                Sea(r);
+                float k = time * 0.4f % 1;
+                Sprite(r, t, 1, -18 + k * 26, 4);
+                if (k < 0.7f) Ui.Icon(Art.Icons["chest"], r.Right() - 22, r.CY() - 4 + MathF.Sin(time * 3)); else Text.DrawOutlined("+24c", r.Right() - 18, r.CY() - 8 - (k - 0.7f) * 20, Pal.Gold, Pal.Outline, 1, Align.Center);
             }),
             C("Lost your boat?", "Open your Bag, pick Boats and click 'Call boat here'. It works anywhere!", r =>
             {

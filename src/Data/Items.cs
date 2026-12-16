@@ -139,6 +139,7 @@ public static class Items
         new() { Id = "star_charm", Name = "Starfall Charm", Kind = "charm", Price = 2500, Shop = "moon", Weather = "starfall", Icon = "star", Desc = "Calls a shower of falling stars." },
         new() { Id = "luck_tea", Name = "Lucky Tea", Kind = "potion", Price = 200, Shop = "marla", Hours = 3, Icon = "tea", Desc = "+50% luck for 3 in-game hours." },
         new() { Id = "coffee", Name = "Sea Salt Coffee", Kind = "potion", Price = 120, Shop = "marla", Hours = 3, Icon = "coffee", Desc = "Walk 30% faster and fish bite 20% faster for 3 hours." },
+        new() { Id = "firework", Name = "Firework", Kind = "fun", Price = 60, Shop = "pip,nalu,orla", Icon = "rocket", Desc = "Whoosh... BANG! Best at night, with friends." },
         new() { Id = "shard", Name = "Lens Shard", Kind = "key", Price = 0, Icon = "shard", Desc = "A glowing piece of the lighthouse lens." },
         new() { Id = "relic", Name = "Enchantment Stone", Kind = "relic", Price = 4000, Shop = "moon,orla", Icon = "relic", Desc = "Use it at the Enchanting Altar in Willowmere to give your rod a random enchantment." },
     };
@@ -173,8 +174,8 @@ public static class Items
     };
     public static readonly Dictionary<string, EnchantDef> EnchantById = Enchants.ToDictionary(e => e.Id);
 
-    public static readonly int[] BagSizes = { 20, 35, 60, 100, 150 };
-    public static readonly int[] BagPrices = { 0, 400, 1800, 6000, 15000 };
+    public static readonly int[] BagSizes = { 20, 35, 60, 100, 150, 220 };
+    public static readonly int[] BagPrices = { 0, 400, 1800, 6000, 15000, 35000 };
 
     public static readonly List<HatDef> Hats = new()
     {
@@ -202,8 +203,10 @@ public static class Items
         new() { Id = "z_coast", Zone = "coast", Title = "Shallows Complete", Coins = 500, Item = "bait:shrimp:10" },
         new() { Id = "z_reef", Zone = "reef", Title = "Coral Lagoon Complete", Coins = 900, Item = "bait:reef:10" },
         new() { Id = "z_marsh", Zone = "marsh", Title = "Mossy Marsh Complete", Coins = 900, Item = "item:luck_tea:3" },
+        new() { Id = "z_cavern", Zone = "cavern", Title = "Echo Cavern Complete", Coins = 1200, Item = "bait:glow:15" },
         new() { Id = "z_ocean", Zone = "ocean", Title = "Open Sea Complete", Coins = 1500, Item = "bait:golden:5" },
         new() { Id = "z_frost", Zone = "frost", Title = "Frostpine Complete", Coins = 2000, Item = "bait:frostgrub:10" },
+        new() { Id = "z_crystal", Zone = "crystal", Title = "Crystal Grotto Complete", Coins = 4000, Item = "item:relic:2" },
         new() { Id = "z_deep", Zone = "deep", Title = "Deep Blue Complete", Coins = 3000, Item = "item:fog_charm:1" },
         new() { Id = "z_lava", Zone = "lava", Title = "Ember Caldera Complete", Coins = 5000, Item = "bait:magmagrub:10" },
         new() { Id = "z_abyss", Zone = "abyss", Title = "Abyss Trench Complete", Coins = 8000, Item = "item:star_charm:2" },

@@ -51,7 +51,7 @@ public sealed class TitleScreen : IScreen
         }
         if (settings)
         {
-            var r = Ui.Panel(new Rectangle(70, 14, Game.VW - 140, Game.VH - 28));
+            var r = Ui.Panel(Ui.Center(340, 242));
             Ui.Title(r, "SETTINGS");
             if (Ui.CloseButton(r) || (Input.Pressed(KeyboardKey.Escape) && !SettingsPanel.Listening)) { settings = false; Game.Settings.Save(); Snd.Play("close"); }
             SettingsPanel.Draw(new Rectangle(r.X + 12, r.Y + 34, r.Width - 24, r.Height - 40));
@@ -62,8 +62,8 @@ public sealed class TitleScreen : IScreen
         { Snd.Play("open"); Game.Screen = new SelectScreen(); return; }
         if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 21, 120, 16), "Settings")) { settings = true; }
         if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 42, 120, 16), "Quit")) Game.Running = false;
-        Text.DrawOutlined("WASD move  -  SPACE fish  -  E interact  -  1-6 hotbar  -  ESC menu & guide", Game.VW / 2, Game.VH - 16, Pal.Paper, Pal.Outline, 1, Align.Center);
-        Text.Draw("v1.0", Game.VW - 4, Game.VH - 10, Pal.A(Pal.White, 120), 1, Align.Right);
+        Text.DrawOutlined("", Game.VW / 2, Game.VH - 16, Pal.Paper, Pal.Outline, 1, Align.Center);
+        Text.Draw("v1.2", Game.VW - 4, Game.VH - 10, Pal.A(Pal.White, 120), 1, Align.Right);
     }
 }
 
@@ -160,7 +160,7 @@ public sealed class CreatorScreen : IScreen
         t += dt;
         Raylib.BeginTextureMode(Render.Final);
         Raylib.ClearBackground(Pal.Hex("2b3a5a"));
-        var r = Ui.Panel(new Rectangle(40, 14, Game.VW - 80, Game.VH - 28));
+        var r = Ui.Panel(Ui.Center(400, 242));
         Ui.Title(r, "NEW ANGLER");
         // name field
         Text.Draw("Name", r.X + 12, r.Y + 36, Pal.Ink);
@@ -196,9 +196,11 @@ public sealed class PlayScreen : IScreen
     {
         S.Update(dt);
         bool fancy = Game.Settings.Fancy;
+        S.BeginView();
         Render.DrawScene(S, fancy);
         Render.Composite(S, fancy);
         Hud.DrawWorldLabels(S);
+        S.EndView();
         Hud.Draw(S);
         S.Fish.DrawUi(S.Time);
         if (S.Menu != null)
@@ -206,6 +208,7 @@ public sealed class PlayScreen : IScreen
             if (S.Menu.DimWorld) Ui.Dim(110);
             S.Menu.Frame(dt);
         }
+        if (S.TravelDark > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(8, 6, 12, (int)(255 * S.TravelDark)));
         if (S.Fade > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(20, 16, 30, (int)(255 * Math.Min(1, S.Fade))));
         if (S.WantsQuit) { S.Save(); Game.Running = false; }
         if (S.WantsTitle) { S.Save(); Game.Screen = new TitleScreen(); }

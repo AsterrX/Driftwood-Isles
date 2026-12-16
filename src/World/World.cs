@@ -5,15 +5,16 @@ namespace Driftwood;
 
 public static class Tl
 {
-    public const byte Ocean = 0, Pond = 1, FrostW = 2, MarshW = 3, Lava = 4, StarPool = 5;
+    public const byte Ocean = 0, Pond = 1, FrostW = 2, MarshW = 3, Lava = 4, StarPool = 5, CaveW = 6, CrystalW = 7;
     public const byte Sand = 10, Grass = 11, WhiteSand = 12, StarSand = 13, Snow = 14, Ice = 15, Rock = 16, Mud = 17,
-        Path = 18, PlankH = 19, PlankV = 20, Moss = 21;
+        Path = 18, PlankH = 19, PlankV = 20, Moss = 21, CaveFloor = 22, CaveIce = 23, CaveAsh = 24, Void = 30;
     public static bool Water(byte t) => t < 10;
     public static bool Plank(byte t) => t == PlankH || t == PlankV;
     public static string Name(byte t) => t switch
     {
         Sand => "sand", Grass => "grass", WhiteSand => "whitesand", StarSand => "starsand", Snow => "snow", Ice => "ice",
-        Rock => "rock", Mud => "mud", Path => "path", PlankH => "plank_h", PlankV => "plank_v", Moss => "moss", _ => "grass",
+        Rock => "rock", Mud => "mud", Path => "path", PlankH => "plank_h", PlankV => "plank_v", Moss => "moss",
+        CaveFloor or Void => "cave", CaveIce => "caveice", CaveAsh => "caveash", _ => "grass",
     };
 }
 
@@ -33,9 +34,9 @@ public sealed class IslandDef
 }
 
 /// <summary>The archipelago: generation, baked ground texture, collisions and zones.</summary>
-public sealed class World
+public sealed partial class World
 {
-    public const int W = 280, H = 210, TS = 16;
+    public const int W = 280, H = 262, TS = 16;
     public readonly byte[] T = new byte[W * H];
     public readonly byte[] Reg = new byte[W * H];
     public readonly float[] Depth = new float[W * H];
@@ -48,15 +49,17 @@ public sealed class World
     readonly Dictionary<int, List<Rectangle>> solidGrid = new();
     public readonly List<(int x, int y)> HotspotSpots = new();
     public readonly List<Vector2> LavaLights = new();
+    public readonly List<Ball> Balls = new();
     public Vector2 LighthouseTop;
     public Texture2D Ground, DepthTex, TypeTex, FieldTex;
     public Canvas MapCanvas;
 
-    public static readonly string[] RegionIds = { "", "willow", "marsh", "coral", "frost", "ember", "starfall", "gnome", "duck" };
+    public static readonly string[] RegionIds = { "", "willow", "marsh", "coral", "frost", "ember", "starfall", "gnome", "duck", "cave_willow", "cave_frost", "cave_ember" };
     public static readonly Dictionary<string, string> RegionNames = new()
     {
         ["willow"] = "Willowmere", ["marsh"] = "Mossy Marsh", ["coral"] = "Coral Cay", ["frost"] = "Frostpine",
         ["ember"] = "Ember Rock", ["starfall"] = "Starfall Atoll", ["gnome"] = "Gnome Isle", ["duck"] = "Duck Islet",
+        ["cave_willow"] = "Echo Cavern", ["cave_frost"] = "Crystal Grotto", ["cave_ember"] = "Magma Tunnels",
     };
 
     public static readonly List<IslandDef> Islands = new()
@@ -78,7 +81,7 @@ public sealed class World
     public byte At(int x, int y) => In(x, y) ? T[I(x, y)] : Tl.Ocean;
     public string RegionAt(int x, int y) => In(x, y) ? RegionIds[Reg[I(x, y)]] : "";
     public bool IsLand(int x, int y) => In(x, y) && !Tl.Water(T[I(x, y)]) && !Tl.Plank(T[I(x, y)]);
-    public bool Walkable(int x, int y) => In(x, y) && !Tl.Water(T[I(x, y)]);
+    public bool Walkable(int x, int y) => In(x, y) && !Tl.Water(T[I(x, y)]) && T[I(x, y)] != Tl.Void;
 
     // ------------------------------------------------------------------ smooth coastlines
     static float Noise(float x, float y)
@@ -125,7 +128,7 @@ public sealed class World
     /// <summary>The water type at a pixel, or 255 if it's land or a dock.</summary>
     public byte WaterTypePx(float px, float py)
     {
-        if (LandAtPx(px, py) || PlankAtPx(px, py)) return 255;
+        if (LandAtPx(px, py) || PlankAtPx(px, py) || LevelAtPx(px, py) == OnFace) return 255;
         int i = WaterTileAt(px, py);
         return i < 0 ? Tl.Ocean : T[i];
     }
@@ -143,7 +146,7 @@ public sealed class World
     {
         if (!In(x, y)) return false;
         byte t = T[I(x, y)];
-        if (t == Tl.Pond || t == Tl.MarshW) return true;
+        if (t is Tl.Pond or Tl.MarshW or Tl.CaveW) return true;
         return t == Tl.Ocean && Depth[I(x, y)] <= 3 && !InTrench(x + 0.5f, y + 0.5f);
     }
 
@@ -151,12 +154,19 @@ public sealed class World
     {
         GenLand();
         GenDetails();
+        GenHills();
         Place();
-        PlaceNature();
         Relocate();
+        GenCaves();
+        MarkCliffs();
+        FurnishCaves();
+        PlaceBallFields();
+        PlaceNature();
         ComputeDepth();
         foreach (var p in Props) AddSolid(p);
+        FileProps();
         FindHotspots();
+        PlaceCritters();
     }
 
     // ------------------------------------------------------------------ spreading the islands
@@ -184,6 +194,7 @@ public sealed class World
         var t2 = new byte[W * H];
         var r2 = new byte[W * H];
         var l2 = new bool[W * H];
+        var h2 = new byte[W * H];
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
@@ -195,10 +206,14 @@ public sealed class World
                 t2[I(nx, ny)] = T[i];
                 r2[I(nx, ny)] = Reg[i];
                 l2[I(nx, ny)] = Landing[i];
+                h2[I(nx, ny)] = Hgt[i];
             }
         Array.Copy(t2, T, T.Length);
         Array.Copy(r2, Reg, Reg.Length);
         Array.Copy(l2, Landing, Landing.Length);
+        Array.Copy(h2, Hgt, Hgt.Length);
+        foreach (var s in Stairs) { var (dx, dy) = MoveFor(s.X, s.Y); s.X += dx; s.Y += dy; }
+        for (int i = 0; i < mouths.Count; i++) { var (c, x, y) = mouths[i]; var (dx, dy) = MoveFor(x, y); mouths[i] = (c, x + dx, y + dy); }
         var res = Reserved.Select(i => { var (dx, dy) = MoveFor(i % W, i / W); return I(Math.Clamp(i % W + dx, 0, W - 1), Math.Clamp(i / W + dy, 0, H - 1)); }).ToList();
         Reserved.Clear(); foreach (var i in res) Reserved.Add(i);
         Vector2 Shift(Vector2 p) { var (dx, dy) = MoveFor(p.X / TS, p.Y / TS); return p + new Vector2(dx * TS, dy * TS); }
@@ -213,7 +228,7 @@ public sealed class World
         foreach (var n in Npcs)
         {
             var (dx, dy) = MoveFor(n.X / TS, n.Y / TS);
-            n.X += dx * TS; n.Y += dy * TS;
+            n.X += dx * TS; n.Y += dy * TS; n.HomeX = n.X; n.HomeY = n.Y;
         }
         foreach (var d in Docks)
         {
@@ -223,6 +238,7 @@ public sealed class World
         }
         for (int i = 0; i < LavaLights.Count; i++) LavaLights[i] = Shift(LavaLights[i]);
         LighthouseTop = Shift(LighthouseTop);
+        for (int i = 0; i < Falls.Count; i++) Falls[i] = (Shift(Falls[i].top), Falls[i].w, Falls[i].kind);
     }
 
     // ------------------------------------------------------------------ generation
@@ -282,6 +298,13 @@ public sealed class World
         Blob(124, 30, 18, 11, Tl.Snow, RegionIndex("frost"), 0.12f, seed: 2);
         Blob(170, 96, 15, 12, Tl.Rock, RegionIndex("ember"), 0.14f, seed: 3);
         Blob(32, 30, 14, 10, Tl.StarSand, RegionIndex("starfall"), 0.06f, seed: 12);
+        // the high north of every island
+        Blob(71, 60, 18, 9.5f, Tl.Grass, RegionIndex("willow"), 0.09f, seed: 51);
+        Blob(24, 106, 12, 6.5f, Tl.Mud, RegionIndex("marsh"), 0.12f, seed: 52);
+        Blob(123, 121.5f, 9, 7, Tl.Grass, RegionIndex("coral"), 0.08f, seed: 53);
+        Blob(122, 17, 18, 8.8f, Tl.Snow, RegionIndex("frost"), 0.1f, seed: 54);
+        Blob(176, 85, 12, 7, Tl.Rock, RegionIndex("ember"), 0.1f, seed: 55);
+        Blob(32, 18, 13, 7, Tl.StarSand, RegionIndex("starfall"), 0.08f, seed: 56);
         Blob(187, 16, 3.6f, 2.6f, Tl.Grass, RegionIndex("gnome"), 0.05f, seed: 13);
         Blob(100, 64, 2.8f, 2.2f, Tl.Sand, RegionIndex("duck"), 0.05f, seed: 14);
         Blob(112.5f, 137.5f, 1.4f, 1.0f, Tl.Sand, 0, 0.0f, seed: 17);   // secret sandbar, reachable by swimming
@@ -301,6 +324,8 @@ public sealed class World
     {
         // Willowmere
         Blob(62, 71, 4.4f, 2.8f, Tl.Pond, 0, 0.1f, new[] { Tl.Grass }, 5);
+        Blob(61.5f, 66.5f, 2.0f, 2.6f, Tl.Pond, 0, 0.05f, new[] { Tl.Grass }, 57);
+        Blob(61.5f, 60, 3.0f, 1.9f, Tl.Pond, 0, 0.1f, new[] { Tl.Grass }, 58);     // the highland spring
         byte[] land = { Tl.Grass, Tl.Sand };
         Fill(55, 80, 85, 81, Tl.Path, land);          // main street
         Fill(72, 82, 73, 92, Tl.Path, land);          // to the dock
@@ -379,6 +404,7 @@ public sealed class World
         for (int i = 0; i < W * H; i++)
         {
             byte t = T[i];
+            if (i >= W * SeaH) { Depth[i] = 0; Near[i] = Reg[i]; src[i] = -1; continue; }
             if (t != Tl.Ocean && !Tl.Plank(t)) { Depth[i] = 0; src[i] = i; q.Enqueue(i); Near[i] = Reg[i]; }
             else { Depth[i] = 999; src[i] = -1; }
         }
@@ -416,7 +442,7 @@ public sealed class World
         for (int k = 0; k < 4; k++)
         {
             byte t = ts[k];
-            if (Tl.Water(t) || Tl.Plank(t)) continue;
+            if (Tl.Water(t) || Tl.Plank(t) || t == Tl.Void) continue;
             float w = 0;
             for (int m = 0; m < 4; m++) if (ts[m] == t) w += ws[m];
             w += (Noise(px * 0.13f + t * 7.3f, py * 0.13f - t * 3.1f) - 0.5f) * 0.35f;
@@ -446,6 +472,8 @@ public sealed class World
             case Tl.MarshW: return "marsh";
             case Tl.Lava: return "lava";
             case Tl.StarPool: return "starfall";
+            case Tl.CaveW: return "cavern";
+            case Tl.CrystalW: return "crystal";
             case Tl.Ocean:
                 if (InTrench(x + 0.5f, y + 0.5f)) return "abyss";
                 float d = Depth[I(x, y)];
@@ -475,7 +503,7 @@ public sealed class World
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
                     int x = tx + dx, y = ty + dy;
-                    if (IsLand(x, y) && IsLand(x, y - 1) && !occupied.Contains(I(x, y))) return (x, y);
+                    if (IsLand(x, y) && IsLand(x, y - 1) && Flat(x, y) && !occupied.Contains(I(x, y))) return (x, y);
                 }
         return (tx, ty);
     }
@@ -555,11 +583,11 @@ public sealed class World
 
     Prop AddTree(string kind, int x, int y)
     {
-        var tex = Art.T["tree_" + kind];
+        var tex = Art.T["tree_" + kind + "0"];
         var p = new Prop
         {
             Tex = tex, X = x * TS + 8, Y = y * TS + 14, DrawX = x * TS + 8 - tex.Width / 2, DrawY = y * TS + 15 - tex.Height, Sort = y * TS + 14,
-            Solid = new Rectangle(x * TS + 4, y * TS + 9, 8, 6), Kind = "tree", ShadowW = 9,
+            Solid = new Rectangle(x * TS + 4, y * TS + 9, 8, 6), Kind = "tree", ShadowW = 12, Sway = 1.2f,
         };
         Props.Add(p);
         return p;
@@ -568,7 +596,7 @@ public sealed class World
     /// <summary>A spot near (tx,ty) that is covered by the crown of a tree planted just in front of it.</summary>
     Vector2 BehindTree(string tree, int tx, int ty)
     {
-        bool Free(int x, int y) => IsLand(x, y) && !Reserved.Contains(I(x, y)) && !occupied.Contains(I(x, y));
+        bool Free(int x, int y) => IsLand(x, y) && Flat(x, y) && !Reserved.Contains(I(x, y)) && !occupied.Contains(I(x, y));
         for (int r = 0; r < 10; r++)
             for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
@@ -723,6 +751,18 @@ public sealed class World
         var (dxx, dyy) = FreeSpot(100, 64);
         var duck = AddSmall("duck_statue", dxx * TS + 8, dyy * TS + 14, 22, 8, "duck", "duck", "Say hello to the duck", shadow: 14);
 
+        // ---------------- villagers: no shops, no quests, just neighbours
+        NpcNear("nib", 69, 79); NpcNear("wren", 67, 72); NpcNear("bram", 81, 84);
+        NpcNear("moss", 31, 118); NpcNear("kiki", 108, 126); NpcNear("sven", 131, 34);
+        NpcNear("ash", 168, 103); NpcNear("lumi", 27, 35);
+        var (ex, ey) = FreeSpot(66, 71);
+        AddSmall("easel", ex * TS + 8, ey * TS + 13, 8, 4, "deco", shadow: 5);
+
+        // the notice board by Willow Dock
+        {
+            var dk = Docks[0];
+            SmallNear("board", (int)(dk.PostPos.X / TS) - 3, (int)(dk.PostPos.Y / TS) - 3, 22, 4, "board", "board", "Records", shadow: 11);
+        }
         // dock call-posts
         foreach (var d in Docks)
         {
@@ -730,82 +770,37 @@ public sealed class World
         }
     }
 
-    void PlaceNature()
+    /// <summary>Finds an open bit of grass or sand on Willowmere and Coral Cay for a goal and a ball.</summary>
+    void PlaceBallFields()
     {
-        var r = new Random(77);
-        var trees = new HashSet<int>();
-        for (int y = 2; y < H - 2; y++)
-            for (int x = 2; x < W - 2; x++)
+        foreach (var (reg, cx, cy) in new[] { ("willow", 92, 116), ("coral", 154, 180) })
+        {
+            const int FW = 6, FH = 6;
+            (int x, int y)? best = null; float bd = 1e9f;
+            for (int y = cy - 14; y < cy + 12; y++)
+                for (int x = cx - 18; x < cx + 18; x++)
+                {
+                    bool ok = true;
+                    for (int dy = 0; dy < FH && ok; dy++)
+                        for (int dx = 0; dx < FW && ok; dx++)
+                            ok = IsLand(x + dx, y + dy) && Flat(x + dx, y + dy) && T[I(x + dx, y + dy)] != Tl.Path && !Reserved.Contains(I(x + dx, y + dy)) && !occupied.Contains(I(x + dx, y + dy));
+                    if (!ok) continue;
+                    var area = new Rectangle(x * TS, y * TS, FW * TS, FH * TS);
+                    if (Props.Any(p => p.Solid is Rectangle s && Raylib.CheckCollisionRecs(s, area)) || Npcs.Any(n => Raylib.CheckCollisionPointRec(new(n.X, n.Y), area))) continue;
+                    float d = (x + 3 - cx) * (x + 3 - cx) + (y + 3 - cy) * (y + 3 - cy);
+                    if (d < bd) { bd = d; best = (x, y); }
+                }
+            if (best is not var (bx, by)) continue;
+            for (int dy = 0; dy < FH; dy++) for (int dx = 0; dx < FW; dx++) Reserved.Add(I(bx + dx, by + dy));
+            float gx = (bx + FW / 2f) * TS, gy = by * TS + 20;
+            var t = Art.T["goal"];
+            Props.Add(new Prop
             {
-                int i = I(x, y);
-                byte t = T[i];
-                if (Reserved.Contains(i) || occupied.Contains(i)) continue;
-                if (!IsLand(x, y)) continue;
-                bool nearWater = false;
-                for (int dy = -2; dy <= 1 && !nearWater; dy++)
-                    for (int dx = -2; dx <= 2; dx++)
-                        if (!IsLand(x + dx, y + dy) || T[I(x + dx, y + dy)] == Tl.Path) { nearWater = true; break; }
-                bool nearTree = false;
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (trees.Contains(I(x + dx, y + dy))) nearTree = true;
-                double roll = r.NextDouble();
-                string region = RegionAt(x, y);
-                string kind = null;
-                if (!nearWater && !nearTree)
-                {
-                    if (t == Tl.Grass && region == "willow" && roll < 0.11) kind = new[] { "oak", "oak", "blossom", "apple", "blossom" }[r.Next(5)];
-                    else if (t == Tl.Grass && region == "coral" && roll < 0.10) kind = "palm";
-                    else if (t == Tl.Grass && region == "gnome" && roll < 0.3) kind = "apple";
-                    else if (t == Tl.Snow && roll < 0.13) kind = r.NextDouble() < 0.85 ? "snowpine" : "pine";
-                    else if (t == Tl.Rock && roll < 0.045) kind = "dead";
-                    else if ((t == Tl.Mud || t == Tl.Moss) && roll < 0.08) kind = "willow";
-                    else if (t == Tl.StarSand && roll < 0.06) kind = "starpalm";
-                }
-                if (kind != null)
-                {
-                    AddTree(kind, x, y);
-                    trees.Add(i);
-                    continue;
-                }
-                if (nearTree) continue;
-                // small decorations / boulders
-                string deco = null;
-                bool solid = true;
-                if (roll > 0.988)
-                    deco = t switch
-                    {
-                        Tl.Grass => "boulder_grey", Tl.Sand => "boulder_sand", Tl.WhiteSand => "shell", Tl.Snow => "boulder_snow",
-                        Tl.Rock => "boulder_dark", Tl.Mud => "boulder_moss", Tl.Moss => "boulder_moss", Tl.StarSand => "boulder_star", _ => null,
-                    };
-                else if (roll > 0.96 && (t == Tl.Grass) && region == "willow") { deco = r.NextDouble() < 0.5 ? "bush" : "bush_berry"; }
-                else if (roll > 0.965 && t == Tl.Snow) deco = "bush_snow";
-                else if (roll > 0.95 && t == Tl.Grass && region == "coral") deco = "bush";
-                else if (roll > 0.95 && t == Tl.WhiteSand) { deco = "shell"; solid = false; }
-                if (deco == "shell") solid = false;
-                if (deco != null)
-                {
-                    var tex = Art.T[deco];
-                    Props.Add(new Prop
-                    {
-                        Tex = tex, X = x * TS + 8, Y = y * TS + 13, DrawX = x * TS + 8 - tex.Width / 2, DrawY = y * TS + 14 - tex.Height, Sort = y * TS + 13,
-                        Solid = solid ? new Rectangle(x * TS + 2, y * TS + 8, 12, 6) : null, Kind = deco.StartsWith("boulder") ? "boulder" : "deco",
-                        ShadowW = solid ? 7 : 0,
-                    });
-                    trees.Add(i);
-                }
-            }
-        // reeds around marsh pools (non-solid)
-        for (int y = 1; y < H - 1; y++)
-            for (int x = 1; x < W - 1; x++)
-            {
-                if (!(T[I(x, y)] == Tl.Mud || T[I(x, y)] == Tl.Moss) || Reserved.Contains(I(x, y)) || trees.Contains(I(x, y))) continue;
-                bool nearPool = false;
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (T[I(x + dx, y + dy)] == Tl.MarshW) nearPool = true;
-                if (nearPool && r.NextDouble() < 0.35)
-                {
-                    var tex = Art.T["reeds"];
-                    Props.Add(new Prop { Tex = tex, X = x * TS + 8, Y = y * TS + 14, DrawX = x * TS + 1, DrawY = y * TS - 1, Sort = y * TS + 14, Kind = "deco" });
-                }
-            }
+                Tex = t, X = gx, Y = gy, DrawX = gx - t.Width / 2, DrawY = gy - t.Height + 1, Sort = gy - 6, Kind = "goal", Key = reg,
+                Solid = new Rectangle(gx - 18, gy - 11, 36, 4), InteractPos = new Vector2(gx, gy),
+            });
+            Balls.Add(new Ball(gx, gy + 48, new Vector2(gx, gy), reg));
+        }
     }
 
     void AddSolid(Prop p)
@@ -833,7 +828,7 @@ public sealed class World
     }
 
     // ------------------------------------------------------------------ collision
-    public bool Collides(Rectangle r, bool swim = false)
+    public bool Collides(Rectangle r, bool swim = false, Npc self = null)
     {
         // the ground: sample the smooth coastline at the corners and centre of the feet
         Span<Vector2> pts = stackalloc Vector2[] {
@@ -847,13 +842,14 @@ public sealed class World
             if (swim && SwimmablePx(p.X, p.Y)) continue;
             return true;
         }
+        if (CliffBlocks(r)) return true;
         for (int ty = (int)r.Y / TS; ty <= (int)(r.Y + r.Height - 1) / TS; ty++)
             for (int tx = (int)r.X / TS; tx <= (int)(r.X + r.Width - 1) / TS; tx++)
             {
                 if (solidGrid.TryGetValue(I(tx, ty), out var l))
                     foreach (var s in l) if (Raylib.CheckCollisionRecs(r, s)) return true;
             }
-        foreach (var n in Npcs) if (n.Visible && Raylib.CheckCollisionRecs(r, n.Solid)) return true;
+        foreach (var n in Npcs) if (n != self && n.Visible && Raylib.CheckCollisionRecs(r, n.Solid)) return true;
         return false;
     }
 
@@ -919,6 +915,8 @@ public sealed class World
             }
             case Tl.Pond: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "6ac4b6" : "5fb3a6");
             case Tl.FrostW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "a0d8f0" : "7ec6e2");
+            case Tl.CaveW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "4a9aa8" : "2f7688");
+            case Tl.CrystalW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "a0c8ff" : Util.Hash01(px / 3, py / 3, 3) < 0.1f ? "5a7ae0" : "4a62c8");
             case Tl.MarshW: return Pal.Hex(Util.Hash01(px, py) < 0.06f ? "4a7058" : "55806a");
             case Tl.Lava:
             {
@@ -1018,6 +1016,7 @@ public sealed class World
                             g.P[idx] = Pal.Mix(g.P[idx], Color.White, 0.35f);
                     }
             }
+        BakeCliffs(g);
         // 3) piers: boards, edges, a soft shadow on the water and wooden support posts
         var edgeDark = Pal.Hex("5a3a24");
         var edgeLight = Pal.Hex("8a5a34");
@@ -1087,6 +1086,7 @@ public sealed class World
                 for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
                     if (In(tx + dx, ty + dy) && Tl.Water(T[I(tx + dx, ty + dy)]) != Tl.Water(t)) edgeTile = true;
                 if (edgeTile && t != Tl.Ocean && t != Tl.Mud && t != Tl.Moss) continue;
+                if (cliffNear[I(tx, ty)]) continue;
                 if (t == Tl.Grass && r < 0.14 && !Reserved.Contains(I(tx, ty)))
                 {
                     var c = Pal.Hex(flowers[rng.Next(flowers.Length)]);
@@ -1153,7 +1153,7 @@ public sealed class World
                 if (Tl.Water(T[I(x, y)]) && T[I(x, y)] != Tl.Ocean) d = Math.Min(sd[I(x, y)], 6);
                 dc.Set(x, y, new Color((int)(d / 40f * 255), 0, 0, 255));
                 byte t = T[I(x, y)];
-                int TypeOf(byte tt, int xx, int yy) => tt switch { Tl.Ocean => InTrench(xx + 0.5f, yy + 0.5f) ? 7 : 1, Tl.Pond => 2, Tl.FrostW => 3, Tl.MarshW => 4, Tl.Lava => 5, Tl.StarPool => 6, _ => 0 };
+                int TypeOf(byte tt, int xx, int yy) => tt switch { Tl.Ocean => InTrench(xx + 0.5f, yy + 0.5f) ? 7 : 1, Tl.Pond => 2, Tl.FrostW => 3, Tl.MarshW => 4, Tl.Lava => 5, Tl.StarPool => 6, Tl.CaveW => 2, Tl.CrystalW => 6, _ => 0 };
                 int type = TypeOf(t, x, y);
                 if (type == 0)   // land / docks next to water borrow the water's type (for smooth shores)
                     foreach (var (ddx, ddy) in new[] { (0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1) })
@@ -1170,7 +1170,7 @@ public sealed class World
             {
                 float px = x * 2 + 1, py = y * 2 + 1;
                 float f = Math.Clamp(Field(px, py), 0, 1);
-                fc.P[y * fc.W + x] = new Color((int)(f * 255), PlankAtPx(px, py) ? 255 : 0, 0, 255);
+                fc.P[y * fc.W + x] = new Color((int)(f * 255), PlankAtPx(px, py) || (f < 0.6f && LevelAtPx(px, py) == OnFace) ? 255 : 0, 0, 255);
             }
         FieldTex = fc.ToTexture();
         Raylib.SetTextureFilter(FieldTex, TextureFilter.Bilinear);
@@ -1184,6 +1184,19 @@ public sealed class World
     {
         int x = (int)(px / TS), y = (int)(py / TS);
         return In(x, y) ? RegionIds[Near[I(x, y)]] : "";
+    }
+
+    readonly Dictionary<string, Rectangle> landBoxes = new();
+
+    /// <summary>The box around all the land of an island.</summary>
+    public Rectangle LandBox(string id)
+    {
+        if (landBoxes.TryGetValue(id, out var box)) return box;
+        int x0 = W, y0 = H, x1 = 0, y1 = 0;
+        for (int y = 0; y < SeaH; y++)
+            for (int x = 0; x < W; x++)
+                if (IsLand(x, y) && RegionAt(x, y) == id) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x + 1); y1 = Math.Max(y1, y + 1); }
+        return landBoxes[id] = new Rectangle(x0 * TS, y0 * TS, (x1 - x0) * TS, (y1 - y0) * TS);
     }
 
     Texture2D mapTex;
@@ -1215,8 +1228,8 @@ public sealed class World
     /// <summary>The whole archipelago at 2px per tile.</summary>
     Canvas DrawMap()
     {
-        var map = new Canvas(W * 2, H * 2);
-        for (int my = 0; my < H * 2; my++)
+        var map = new Canvas(W * 2, SeaH * 2);
+        for (int my = 0; my < SeaH * 2; my++)
             for (int mx = 0; mx < W * 2; mx++)
             {
                 float px = mx * 8 + 4, py = my * 8 + 4;
@@ -1237,6 +1250,8 @@ public sealed class World
                     int wi = WaterTileAt(px, py);
                     c = WaterColor(wi >= 0 ? T[wi] : Tl.Ocean, (int)px, (int)py, wi >= 0 ? wi % W : tx, wi >= 0 ? wi / W : ty);
                 }
+                int lv = LevelAtPx(px, py);
+                c = lv == OnFace ? CliffPal(NearReg(tx, ty)).lo : Lift(c, lv * 2);
                 map.Set(mx, my, c);
             }
         foreach (var p in Props)
@@ -1252,10 +1267,36 @@ public sealed class World
         return map;
     }
 
+    // things are filed by 128-pixel squares, so drawing and brushing past them never has to look at the whole world
+    const int Sq = 128;
+    readonly Dictionary<int, List<Prop>> propGrid = new();
+
+    void FileProps()
+    {
+        propGrid.Clear();
+        foreach (var p in Props)
+        {
+            int k = (int)(p.Y / Sq) * 4096 + (int)(p.X / Sq);
+            if (!propGrid.TryGetValue(k, out var l)) propGrid[k] = l = new();
+            l.Add(p);
+        }
+    }
+
+    /// <summary>Props standing in (or close to) an area.</summary>
+    public IEnumerable<Prop> PropsIn(float x0, float y0, float x1, float y1)
+    {
+        for (int gy = (int)MathF.Floor(y0 / Sq); gy <= (int)MathF.Floor(y1 / Sq); gy++)
+            for (int gx = (int)MathF.Floor(x0 / Sq); gx <= (int)MathF.Floor(x1 / Sq); gx++)
+                if (gx >= 0 && gy >= 0 && propGrid.TryGetValue(gy * 4096 + gx, out var l))
+                    foreach (var p in l) yield return p;
+    }
+
+    public IEnumerable<Prop> PropsNear(float x, float y) => PropsIn(x - 48, y - 32, x + 48, y + 96);
+
     public IEnumerable<Entity> Visible(float cx, float cy, int vw, int vh, bool night)
     {
         var view = new Rectangle(cx - 64, cy - 48, vw + 128, vh + 140);
-        foreach (var p in Props)
+        foreach (var p in PropsIn(cx - 64, cy - 48, cx + vw + 64, cy + vh + 92))
         {
             if (p.Hidden && !(p.NightOnly && night)) continue;
             if (Raylib.CheckCollisionRecs(view, new Rectangle(p.DrawX, p.DrawY, p.Width, p.Height))) yield return p;
@@ -1265,5 +1306,7 @@ public sealed class World
             if (!n.Visible) continue;
             if (Raylib.CheckCollisionPointRec(new Vector2(n.X, n.Y), view)) yield return n;
         }
+        foreach (var c in Critters)
+            if (!c.Gone && Raylib.CheckCollisionPointRec(new Vector2(c.X, c.Y), view)) yield return c;
     }
 }

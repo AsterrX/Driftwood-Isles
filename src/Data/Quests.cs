@@ -70,8 +70,7 @@ public static class Quests
                 "The lighthouse lens shattered into four glowing shards. One of them fell into my marsh.",
                 "I'm sure a Wisp Fish swallowed it! They only come out at night. Catch one for me?" },
             Done = new[] {
-                "There! Inside the fish! A Lens Shard, glowing just like the old stories said.",
-                "The other three must be on Coral Cay, Frostpine and Ember Rock. Bring all four to the keeper on Starfall Atoll." },
+                "A Lens Shard! Three more: Coral Cay, Frostpine, Ember Rock. Then see the keeper on Starfall Atoll." },
             Objectives = new[] { new Objective { Type = "catch_species", Target = "wisp_fish" } },
             Coins = 300, Xp = 120, Items = new[] { "item:shard:1" } },
 
@@ -268,6 +267,38 @@ public static class Quests
         ById = All.ToDictionary(q => q.Id);
     }
 
+    /// <summary>The quest in one breath: what its giver says when offering it.</summary>
+    public static readonly Dictionary<string, string> Pitch = new()
+    {
+        ["first_cast"] = "New here? Catch me three fish and we'll talk.",
+        ["gear_up"] = "Cute twig! Fetch yourself a real rod.",
+        ["market_day"] = "I buy anything that swims. Sell me some!",
+        ["set_sail"] = "Take the rowboat to my friend Fen, south-west of here.",
+        ["marsh_light"] = "A wisp fish swallowed a piece of the lighthouse. It bites at night.",
+        ["reef_song"] = "These two guard a glowing shard in our lagoon.",
+        ["frozen_glow"] = "The aurora salmon sleep beside a shard. They rise at night.",
+        ["ember_heart"] = "The crabs in the lava carry a shard. You'll need a heat-proof rod.",
+        ["the_lighthouse"] = "Bring me all four shards and we'll light it again.",
+        ["starfall"] = "The Starfall Koi is back! It only rises at night.",
+        ["pond_life"] = "The Lily Pond is full of cuties. Catch five!",
+        ["big_one"] = "My customers want a BIG one.",
+        ["odd_request"] = "Don't ask. I need old boots.",
+        ["night_crawlers"] = "The marsh wakes up after dark.",
+        ["reef_census"] = "Help me count the reef fish?",
+        ["ice_fisher"] = "Ice fishing is the best fishing.",
+        ["hot_streak"] = "Show me what that rod can do!",
+        ["deep_thoughts"] = "Something stirs in the trench, far east.",
+        ["rod_whisperer"] = "The old altar is humming! Take my stone to it.",
+        ["special_delivery"] = "The inn is hungry. Bring these in your bag!",
+        ["fishing_derby"] = "Three minutes, as many kilos as you can. Ready?",
+        ["lost_necklace"] = "Grandma's necklace washed up on our beach somewhere!",
+        ["marsh_lights"] = "Light the three old lamps for me, at night.",
+        ["frozen_treasure"] = "I collect fish that shimmer. Find me one!",
+        ["fuel_forge"] = "My forge is going cold. These burn hotter than coal.",
+        ["stargazing"] = "Three stones glow at night. Read them all.",
+        ["rare_hunt"] = "Now find something truly rare.",
+    };
+
     public static string ObjectiveText(Objective o)
     {
         switch (o.Type)
@@ -308,7 +339,21 @@ public static class Npcs
         "orla" => "Orla",
         "moon" => "Moon Merchant",
         "gnomeking" => "Gnome King",
+        "nib" => "Nib", "wren" => "Wren", "bram" => "Bram", "moss" => "Moss", "kiki" => "Kiki", "sven" => "Sven", "ash" => "Ash", "lumi" => "Lumi",
         _ => key,
+    };
+
+    /// <summary>What villagers call out when you stop by. Short, so it fits in a bubble.</summary>
+    public static readonly Dictionary<string, string[]> Hellos = new()
+    {
+        ["nib"] = new[] { "Race you to the dock!", "I saw a HUGE fish!", "Biscuit likes me best.", "Kick the ball!" },
+        ["wren"] = new[] { "Hold still... got it!", "What a light today.", "I only paint ponds." },
+        ["bram"] = new[] { "Mind the hens.", "Nice breeze, eh?", "There's a cave up the hill." },
+        ["moss"] = new[] { "Frogs everywhere!", "The knoll has a fine view.", "Cattails make good tea." },
+        ["kiki"] = new[] { "Catch me if you can!", "The crabs are fast!", "Goal!" },
+        ["sven"] = new[] { "The penguins want your fish.", "Brr. Cocoa?", "The grotto glows blue." },
+        ["ash"] = new[] { "Geodes! Knock thrice.", "Hot rocks, cool loot.", "Careful near the fall." },
+        ["lumi"] = new[] { "Make a wish!", "Look, the Koi star.", "Fireworks would be nice." },
     };
 
     public static readonly Dictionary<string, string[]> Chatter = new()

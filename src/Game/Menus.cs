@@ -26,7 +26,7 @@ public abstract class Menu
         Snd.Play("close");
     }
 
-    protected static Rectangle Big => new(14, 10, Game.VW - 28, Game.VH - 20);
+    protected static Rectangle Big => Ui.Center(452, 250);
 
     protected bool Esc() => Input.Pressed(KeyboardKey.Escape);
 }
@@ -82,7 +82,7 @@ public class DialogueMenu : Menu
 
 public static class DialogueBox
 {
-    public static Rectangle Box => new(8, Game.VH - 72, Game.VW - 16, 64);
+    public static Rectangle Box => new((Game.VW - Math.Min(560, Game.VW - 16)) / 2, Game.VH - 72, Math.Min(560, Game.VW - 16), 64);
 
     public static void Draw(string npc, string title, string line, float chars, float t, bool arrow = true)
     {
@@ -150,12 +150,14 @@ public class ChoiceMenu : Menu
 // =====================================================================================
 public class NpcMenu : Menu
 {
+    sealed class Choice { public string Icon, Caption, Tip; public Action Act; public Color? Col; public Action<float, float> Draw; public string Mark; }
+
     readonly Npc npc;
     readonly Queue<string> queue = new();
-    string line;
+    string line;            // what they're saying
     float chars, blipT;
-    Action afterLines;
-    List<(string label, Action act, Color? col)> choices;
+    List<Choice> choices;
+    QuestDef offer, done;   // the quest card on show: one being offered, or one just finished
     public override bool DimWorld => false;
 
     static readonly Dictionary<string, string[]> Greet = new()
@@ -175,150 +177,176 @@ public class NpcMenu : Menu
     public NpcMenu(Session s, Npc n) : base(s)
     {
         npc = n;
-        // talk objectives
         S.QuestEvent("talk", n.Key);
+        var g = Greet.TryGetValue(n.Key, out var arr) ? arr : new[] { "Hello!" };
+        line = string.Format(Util.Pick(g), S.P.Name);
         foreach (var id in S.P.Quests.Keys.ToList())
         {
             var q = Quests.ById[id];
-            if (q.Objectives.Any(o => o.Type == "talk") && S.QuestComplete(q))
-            {
-                var rewards = S.CompleteQuest(id);
-                queue.Enqueue($"(Quest complete: {q.Title}! {string.Join(", ", rewards)})");
-            }
+            if (q.Objectives.Any(o => o.Type == "talk") && S.QuestComplete(q)) { S.CompleteQuest(id); done = q; }
         }
-        if (n.Key == "gnomeking") { GnomeKing(); return; }
-        var g = Greet.TryGetValue(n.Key, out var arr) ? arr : new[] { "Hello!" };
-        queue.Enqueue(string.Format(Util.Pick(g), S.P.Name));
-        Next();
+        if (n.Key == "gnomeking") GnomeKing();
+        BuildChoices();
     }
 
-    public void SkipLines() { queue.Clear(); afterLines = null; line = null; BuildChoices(); }
+    public void SkipLines() { queue.Clear(); chars = 999; offer = done = null; BuildChoices(); }
+
+    void Say(string l) { line = l; chars = 0; }
 
     void GnomeKing()
     {
         int count = S.P.Flags.Count(f => f.StartsWith("g_"));
-        if (S.P.Flag("gnome_reward")) queue.Enqueue("My loyal gnomes are home. You have my eternal gratitude, angler. Mostly.");
-        else if (count < 6)
-        {
-            queue.Enqueue("My six garden gnomes have wandered off to the six big islands! Shameful!");
-            queue.Enqueue($"You've found {count} of them. Find all six and you shall be rewarded handsomely.");
-        }
+        if (S.P.Flag("gnome_reward")) line = "My gnomes are home. You have my eternal gratitude. Mostly.";
+        else if (count < 6) line = $"My six gnomes ran off to the six big islands! You've found {count}.";
         else
         {
-            queue.Enqueue("You found ALL my gnomes! They're back in my garden, giggling away.");
-            queue.Enqueue("As promised: the legendary Gnome Rod, and a hat fit for a gnome!");
+            line = "ALL my gnomes are back! As promised: a rod and a hat fit for a gnome!";
             S.P.SetFlag("gnome_reward");
             S.GiveReward("rod:gnome");
             S.GiveReward("hat:gnome");
             Snd.Play("chest");
-            S.Toast("You got the Gnome Rod and the Gnome Hat!", Pal.Gold, "gnome");
+            S.Toast("Gnome Rod + Gnome Hat!", Pal.Gold, "gnome");
         }
-        Next();
-    }
-
-    void Next()
-    {
-        if (queue.Count > 0) { line = queue.Dequeue(); chars = 0; choices = null; }
-        else
-        {
-            line = null;
-            if (afterLines != null) { var a = afterLines; afterLines = null; a(); }
-            else BuildChoices();
-        }
-    }
-
-    void Say(IEnumerable<string> lines, Action after = null)
-    {
-        foreach (var l in lines) if (!string.IsNullOrEmpty(l)) queue.Enqueue(l);
-        afterLines = after;
-        Next();
     }
 
     void BuildChoices()
     {
         choices = new();
         var k = npc.Key;
+        Action<float, float> Pic(QuestDef q) => (x, y) => Pics.Objective(q.Objectives[0], x, y);
         foreach (var q in Quests.All.Where(q => q.Giver == k && S.P.Quests.ContainsKey(q.Id) && S.QuestComplete(q) && q.Objectives.All(o => o.Type != "talk")))
-            choices.Add(("Turn in: " + q.Title, () => TurnIn(q), Pal.Accent));
+            choices.Add(new() { Draw = Pic(q), Caption = "Done!", Tip = q.Title, Act = () => TurnIn(q), Col = Pal.Accent, Mark = "check" });
         foreach (var q in Quests.All.Where(q => q.Giver == k && S.QuestAvailable(q)))
-            choices.Add(((q.Main ? "* " : "! ") + q.Title, () => Offer(q), Pal.Select));
-        foreach (var q in Quests.All.Where(q => q.Giver == k && S.P.Quests.ContainsKey(q.Id) && !S.QuestComplete(q)))
-            choices.Add(("About: " + q.Title, () => Say(new[] { q.Summary }), null));
-        string shop = k switch { "pip" => "pip", "nalu" => "nalu", "yuki" => "yuki", "cinder" => "cinder", "orla" => "orla", "moon" => "moon", "marla" => "marla", "tobias" => "tobias", _ => null };
-        if (shop != null) choices.Add((k == "tobias" ? "Boats" : "Shop", () => { Close(); S.Open(new ShopMenu(S, shop, npc.Name)); }, null));
+            choices.Add(new() { Draw = Pic(q), Caption = q.Main ? "Story" : "Help", Tip = q.Title, Act = () => { offer = q; Say(Quests.Pitch[q.Id]); }, Col = Pal.Select, Mark = "excl" });
+        string shop = k is "pip" or "nalu" or "yuki" or "cinder" or "orla" or "moon" or "marla" or "tobias" ? k : null;
+        if (shop != null) choices.Add(new() { Icon = k == "tobias" ? "boat" : k == "marla" ? "tea" : "rod", Caption = k == "tobias" ? "Boats" : "Shop", Act = () => { Close(); S.Open(new ShopMenu(S, shop, npc.Name)); } });
         if (k is "marla" or "nalu" or "yuki" or "cinder" or "orla")
-            choices.Add(("Sell fish", () => { Close(); S.Open(new SellMenu(S, npc.Name)); }, null));
+            choices.Add(new() { Icon = "coin", Caption = "Sell", Tip = "Sell your fish", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name)); } });
         if (k == "tobias")
         {
             int ready = S.P.Bounties.Count(b => b.Have >= b.Need);
-            choices.Add((ready > 0 ? $"Requests ({ready} ready!)" : "Requests", () => { Close(); S.Open(new RequestsMenu(S)); }, ready > 0 ? Pal.Accent : null));
+            choices.Add(new() { Icon = "quest", Caption = "Orders", Tip = "Small catches wanted, good pay", Act = () => { Close(); S.Open(new RequestsMenu(S)); }, Mark = ready > 0 ? "check" : null });
+            if (S.P.QuestsDone.Contains("fishing_derby") && !S.DerbyOn)
+                choices.Add(new() { Icon = "clock", Caption = "Derby", Tip = $"3 minutes! {string.Join(" / ", Session.DerbyMedals)} kg for bronze, silver, gold", Act = () => { Close(); S.StartDerby(true); } });
         }
-        if (Npcs.Chatter.ContainsKey(k)) choices.Add(("Chat", () => Say(new[] { Util.Pick(Npcs.Chatter[k]) }), null));
-        choices.Add(("Bye", Close, null));
-    }
-
-    void Offer(QuestDef q)
-    {
-        Say(q.Offer, () =>
-        {
-            choices = new()
-            {
-                ("Accept quest", () => { S.AcceptQuest(q.Id); Say(new[] { "Wonderful! " + q.Summary }); }, Pal.Accent),
-                ("Not right now", () => { line = null; BuildChoices(); }, null),
-            };
-        });
+        if (Npcs.Chatter.ContainsKey(k)) choices.Add(new() { Icon = "dots", Caption = "Chat", Act = () => Say(Util.Pick(Npcs.Chatter[k])) });
+        choices.Add(new() { Icon = "door", Caption = "Bye", Act = Close });
     }
 
     void TurnIn(QuestDef q)
     {
-        var rewards = S.CompleteQuest(q.Id);
-        var lines = q.Done.ToList();
-        lines.Add("Rewards: " + string.Join(", ", rewards) + ".");
-        if (q.Id == "starfall")
-            lines.Add("~ THE END ~  ...but the isles are still full of fish. Thank you for playing! Keep fishing, legend.");
-        Say(lines);
+        S.CompleteQuest(q.Id);
+        done = q;
+        Say(q.Done[0]);
+        npc.Feel("heart", 2, true);
+        if (q.Id == "starfall") queue.Enqueue("~ THE END ~   The isles are still full of fish, though. Keep fishing, legend.");
     }
 
     protected override void Draw(float dt)
     {
-        if (line != null)
+        int before = (int)chars;
+        chars += dt * 70;
+        blipT -= dt;
+        if ((int)chars > before && (int)chars <= line.Length && blipT <= 0 && line[Math.Min(line.Length - 1, (int)chars - 1)] != ' ')
         {
-            int before = (int)chars;
-            chars += dt * 60;
-            blipT -= dt;
-            if ((int)chars > before && (int)chars <= line.Length && blipT <= 0 && line[Math.Min(line.Length - 1, (int)chars - 1)] != ' ')
-            {
-                Snd.Play("blip", DialogueMenu.Pitch(npc.Key) + Util.Rand(-0.05f, 0.05f));
-                blipT = 0.06f;
-            }
-            DialogueBox.Draw(npc.Key, npc.Name, line, chars, T);
-            if (Input.Ok || (Input.Click && !Input.ClickConsumed))
-            {
-                Input.ClickConsumed = true;
-                if (chars < line.Length) chars = line.Length;
-                else { Snd.Play("click"); Next(); }
-            }
-            else if (Esc()) Close();
-            return;
+            Snd.Play("blip", DialogueMenu.Pitch(npc.Key) + Util.Rand(-0.05f, 0.05f));
+            blipT = 0.06f;
         }
-        if (choices == null) BuildChoices();
-        DialogueBox.Draw(npc.Key, npc.Name, "What would you like to do?", 999, T, false);
-        int w = 168;
-        int h = choices.Count * 16 + 8;
-        var r = Ui.Panel(new Rectangle(Game.VW - w - 10, DialogueBox.Box.Y - h - 6, w, h));
+        if (done != null) { DoneCard(); return; }
+        if (offer != null) { OfferCard(); return; }
+        // face and words on the left, things to do on the right
+        const int TW = 42;
+        int tiles = choices.Count * (TW + 5), tw = Math.Max(150, Math.Min(230, Game.VW - 40 - tiles - 50));
+        bool stacked = 60 + 150 + tiles > Game.VW - 12;
+        var r = Ui.Panel(stacked ? new Rectangle(Game.VW / 2 - Math.Max(tiles + 12, 330) / 2, Game.VH - 104, Math.Max(tiles + 12, 330), 98) : new Rectangle((Game.VW - (62 + tw + tiles)) / 2, Game.VH - 64, 62 + tw + tiles, 58));
+        Face(r);
+        Words(r.X + 56, r.Y + 18, stacked ? (int)r.Width - 66 : tw - 8);
+        float x = stacked ? r.CX() - tiles / 2f + 2 : r.Right() - tiles - 1, y = stacked ? r.Bottom() - 49 : r.Y + 6;
         for (int i = 0; i < choices.Count; i++)
         {
-            var (label, act, col) = choices[i];
-            var br = new Rectangle(r.X + 5, r.Y + 5 + i * 16, w - 10, 13);
-            bool key = Input.Pressed(KeyboardKey.One + i);
-            if (Ui.Button(br, $"{i + 1}. {label}", true, false, col) || key)
-            {
-                if (key) Snd.Play("click");
-                act();
-                return;
-            }
+            var c = choices[i];
+            var br = new Rectangle(x + i * (TW + 5), y, TW, 43);
+            bool hit = Ui.Tile(br, c.Icon, (i + 1).ToString(), c.Tip, c.Caption, c.Col, true, c.Draw);
+            if (c.Mark != null) Pics.Icon(c.Mark, br.Right() - 3, br.Y + 2 + (int)(MathF.Sin(T * 5) * 1.5f));
+            if (hit || Input.Pressed(KeyboardKey.One + i)) { if (!hit) Snd.Play("click"); c.Act(); return; }
         }
         if (Esc()) Close();
+    }
+
+    void Face(Rectangle r)
+    {
+        var pr = new Rectangle(r.X + 6, r.Y + 7, 44, 44);
+        Ui.RRect(pr, Pal.PaperDark);
+        var look = People.NpcLooks.TryGetValue(npc.Key, out var lk) ? lk : new Look();
+        bool talking = chars < line.Length && (int)(T * 9) % 2 == 0;
+        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 16, 14), new Rectangle(pr.X + 1, pr.Y + (talking ? 0 : 2), 42, 42 * 14 / 16f + 4), Vector2.Zero, 0, Color.White);
+    }
+
+    void Words(float x, float y, int width)
+    {
+        Text.Draw(npc.Name, x, y - 11, Pal.Hex("b07818"));
+        int left = Math.Min(line.Length, (int)chars);
+        foreach (var ln in Text.Wrap(line, width).Take(3))
+        {
+            if (left <= 0) break;
+            Text.Draw(left >= ln.Length ? ln : ln[..left], x, y, Pal.Ink);
+            y += 11; left -= ln.Length + 1;
+        }
+    }
+
+    Rectangle Card(QuestDef q, string head)
+    {
+        var r = Ui.Panel(new Rectangle(Game.VW / 2 - 150, Game.VH - 142, 300, 136));
+        Face(r);
+        Words(r.X + 56, r.Y + 18, 232);
+        Ui.Rect(r.X + 8, r.Y + 56, r.Width - 16, 1, Pal.PaperDark);
+        // what they want ...
+        if (head == "offer")
+        {
+            float w = q.Objectives.Sum(o => 34 + (o.Count > 1 ? o.Count <= 6 ? o.Count * 8 : 46 : 0)), x = r.CX() - w / 2;
+            foreach (var o in q.Objectives)
+            {
+                Pics.Objective(o, x + 14, r.Y + 70);
+                if (Input.Hover(new Rectangle(x, r.Y + 60, 30, 20))) Ui.Tooltip(Quests.ObjectiveText(o));
+                x += 31 + Pics.Progress(o, 0, x + 31, r.Y + 71, Pal.Ink) + 3;
+            }
+        }
+        else Text.Draw(q.Title, r.CX(), r.Y + 66, Pal.Hex("4a9a4a"), 1, Align.Center);
+        return r;
+    }
+
+    void Pay(QuestDef q, Rectangle r, float y)
+    {
+        var items = q.Items.Concat(offer != null ? q.StartItems : Array.Empty<string>()).ToList();
+        float w = (q.Coins > 0 ? 19 + Text.Width(q.Coins.ToString()) : 0) + (q.Xp > 0 ? 19 + Text.Width(q.Xp.ToString()) : 0) + items.Sum(i => 24);
+        Ui.RRect(new Rectangle(r.CX() - w / 2 - 8, y - 9, w + 16, 18), Pal.PaperDark);
+        Pics.Rewards(q.Coins, q.Xp, items, r.CX() - w / 2, y, Pal.Ink);
+    }
+
+    void OfferCard()
+    {
+        var q = offer;
+        var r = Card(q, "offer");
+        Pay(q, r, r.Y + 94);
+        bool yes = Ui.Button(new Rectangle(r.CX() - 84, r.Bottom() - 24, 80, 17), "Sure!", true, false, Pal.Accent) || Input.Pressed(KeyboardKey.One, KeyboardKey.Enter) || chars > line.Length && Input.Pressed(KeyboardKey.E, KeyboardKey.Space);
+        bool no = Ui.Button(new Rectangle(r.CX() + 4, r.Bottom() - 24, 80, 17), "Later") || Input.Pressed(KeyboardKey.Two) || Esc();
+        if (yes) { S.AcceptQuest(q.Id, true); Snd.Play("quest_new"); npc.Feel("smile", 2, true); offer = null; Close(); }
+        else if (no) { offer = null; Say(Util.Pick(new[] { "No rush.", "Another time, then.", "I'll be here." })); BuildChoices(); }
+        else if (Input.Ok) chars = 999;
+    }
+
+    void DoneCard()
+    {
+        var r = Card(done, "done");
+        Pay(done, r, r.Y + 92 + (int)(MathF.Abs(MathF.Sin(Math.Min(T * 5, 3.14f))) * -4));
+        bool ok = Ui.Button(new Rectangle(r.CX() - 40, r.Bottom() - 24, 80, 17), "Thanks!", true, false, Pal.Accent) || Input.Ok || Esc();
+        if (!ok) return;
+        if (chars < line.Length) { chars = 999; return; }
+        Snd.Play("click");
+        if (queue.Count > 0) { Say(queue.Dequeue()); return; }
+        done = null;
+        BuildChoices();
+        Say(choices.Any(c => c.Mark == "excl") ? "One more thing..." : "Safe waters!");
     }
 }
 
@@ -355,7 +383,7 @@ public class SettingsMenu : Menu
 
     protected override void Draw(float dt)
     {
-        var r = Ui.Panel(new Rectangle(70, 14, Game.VW - 140, Game.VH - 28));
+        var r = Ui.Panel(Ui.Center(340, 242));
         Ui.Title(r, "SETTINGS");
         if (Ui.CloseButton(r) || (Esc() && !SettingsPanel.Listening)) { Game.Settings.Save(); S.Menu = new PauseMenu(S); Snd.Play("close"); return; }
         SettingsPanel.Draw(new Rectangle(r.X + 12, r.Y + 34, r.Width - 24, r.Height - 40));
@@ -392,6 +420,30 @@ public static class SettingsPanel
             bool fs = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.Fullscreen, "Fullscreen (F11)");
             if (fs != s.Fullscreen) { s.Fullscreen = fs; Game.ApplyFullscreen(); }
             y += 18;
+            // window size (fullscreen always uses the screen's own)
+            var sizes = Game.FittingSizes();
+            int si = sizes.FindIndex(z => z.w == s.WinW && z.h == s.WinH);
+            string size = s.Fullscreen ? $"{Raylib.GetScreenWidth()} x {Raylib.GetScreenHeight()}" : s.WinW == 0 ? "Auto" : $"{s.WinW} x {s.WinH}";
+            int d = Ui.Cycle(new Rectangle(r.X, y, r.Width, 12), "Resolution", size, 130, !s.Fullscreen);
+            if (d != 0)
+            {
+                si = s.WinW == 0 ? -1 : si;
+                si = (si + 1 + d + sizes.Count + 1) % (sizes.Count + 1) - 1;
+                (s.WinW, s.WinH) = si < 0 ? (0, 0) : sizes[si];
+                Game.ApplyWindowSize();
+            }
+            y += 18;
+            d = Ui.Cycle(new Rectangle(r.X, y, r.Width, 12), "Camera", new[] { "Close", "Far", "Very far" }[Math.Clamp(s.ViewZoom, 0, 2)], 130);
+            if (d != 0) s.ViewZoom = (s.ViewZoom + d + 3) % 3;
+            y += 18;
+            bool vs = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.VSync, "VSync");
+            if (vs != s.VSync) { s.VSync = vs; Game.ApplyFrameRate(); }
+            y += 18;
+            int[] caps = { 0, 30, 60, 75, 90, 120, 144, 165, 240, -1 };
+            int ci = Math.Max(0, Array.IndexOf(caps, s.FpsCap));
+            d = Ui.Cycle(new Rectangle(r.X, y, r.Width, 12), "Frame rate", s.FpsCap == 0 ? $"Display ({Game.RefreshRate})" : s.FpsCap < 0 ? "No limit" : $"{s.FpsCap} FPS", 130);
+            if (d != 0) { s.FpsCap = caps[(ci + d + caps.Length) % caps.Length]; Game.ApplyFrameRate(); }
+            y += 18;
             s.ScreenShake = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.ScreenShake, "Screen shake");
             y += 18;
             s.ShowFps = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.ShowFps, "Show FPS");
@@ -404,8 +456,8 @@ public static class SettingsPanel
     static void Controls(Rectangle r, float y)
     {
         var s = Game.Settings;
-        Text.DrawWrapped("Extra quick keys for the Bag, Bestiary, Map and Quests (they're also in your hotbar). Click, then press a key (BACKSPACE = none).", r.X, y, (int)r.Width, Pal.InkLight);
-        y += 26;
+        Text.DrawWrapped("Click a key to change it. BACKSPACE clears it.", r.X, y, (int)r.Width, Pal.InkLight);
+        y += 18;
         var rows = new (string id, string label, Func<int> get, Action<int> set)[]
         {
             ("bag", "Open Bag", () => s.KeyBag, v => s.KeyBag = v),
@@ -442,7 +494,7 @@ public static class SettingsPanel
         }
         y += 4;
         if (message != null) Text.Draw(message, r.X, y, Pal.Red);
-        else Text.Draw("Movement, E, Q, SPACE, ESC and 1-9, 0 can't be rebound.", r.X, y, Pal.InkLight);
+        else Text.Draw("Everything else is in the Guide.", r.X, y, Pal.InkLight);
     }
 }
 
@@ -544,7 +596,7 @@ public class LookMenu : Menu
 
     protected override void Draw(float dt)
     {
-        var r = Ui.Panel(new Rectangle(40, 22, Game.VW - 80, Game.VH - 44));
+        var r = Ui.Panel(Ui.Center(400, 226));
         Ui.Title(r, "WARDROBE MIRROR");
         if (Ui.CloseButton(r) || Esc()) { S.Pl.Look = original; S.P.Look = original; Close(); return; }
         LookEditor.Draw(new Rectangle(r.X + 12, r.Y + 34, r.Width - 24, 140), S.Pl.Look, S.P.Hats, dt);

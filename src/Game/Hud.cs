@@ -23,7 +23,6 @@ public static class Hud
     };
 
     public static Rectangle SlotRect(int i) => new(HotbarX + i * (SlotW + Gap), HotbarY, SlotW, SlotW);
-    static Rectangle InfoRect => new(Game.VW - 138, 39, 134, 38);
     static int MenuIndex(string e) => e switch { "menu:bag" => 0, "menu:bestiary" => 1, "menu:map" => 2, _ => 3 };
 
     static string MenuKeyLabel(int i) => Input.KeyName(i switch { 0 => Game.Settings.KeyBag, 1 => Game.Settings.KeyBestiary, 2 => Game.Settings.KeyMap, _ => Game.Settings.KeyQuests });
@@ -31,8 +30,8 @@ public static class Hud
     public static bool OverUi(Vector2 m)
     {
         var bar = new Rectangle(HotbarX - 4, HotbarY - 6, HotbarRight - HotbarX + 8, SlotW + 10);
-        return Raylib.CheckCollisionPointRec(m, bar) || Raylib.CheckCollisionPointRec(m, InfoRect.Inflate(3))
-            || m.Y < 40 && (m.X < 130 || m.X > Game.VW - 130);
+        return Raylib.CheckCollisionPointRec(m, bar) || Raylib.CheckCollisionPointRec(m, BaitRect.Inflate(3))
+            || Raylib.CheckCollisionPointRec(m, DialRect.Inflate(2)) || Raylib.CheckCollisionPointRec(m, LevelRect.Inflate(2));
     }
 
     public static string EntryName(Session s, string e)
@@ -58,77 +57,222 @@ public static class Hud
         return e;
     }
 
+    // ------------------------------------------------------------------ level, coins
+    public static Rectangle LevelRect => new(4, 4, 27, 27);
+
+    /// <summary>A round badge: the number is your level, the ring around it fills up with experience.</summary>
+    public static void LevelBadge(float cx, float cy, Session s, int r = 13)
+    {
+        var c = new Vector2((int)cx, (int)cy);
+        Raylib.DrawCircleV(c, r + 1, Pal.Outline);
+        Raylib.DrawCircleV(c, r, Pal.Hex("3c3248"));
+        float f = s.P.Xp / (float)FishData.XpToNext(s.P.Level);
+        Raylib.DrawRing(c, r - 4, r, -90, -90 + 360 * Math.Clamp(f, 0.001f, 1), 40, s.PerkPoints > 0 ? Pal.Gold : Pal.Hex("7ac0e8"));
+        Raylib.DrawCircleV(c, r - 4, Pal.Outline);
+        Raylib.DrawCircleV(c, r - 5, Pal.Paper);
+        Text.Draw(s.P.Level.ToString(), cx + 1, cy - 3, Pal.Ink, 1, Align.Center);
+    }
+
+    static Rectangle DialRect => new(Game.VW - 52, 4, 48, 24);
+
+    static readonly (float h, string top)[] Sky = { (0, "1c2250"), (5, "2a3068"), (6.2f, "e8a08a"), (8, "8ad0f0"), (16.5f, "8ad0f0"), (18.6f, "f09a6a"), (20.2f, "5a4a8a"), (21.5f, "1c2250"), (24, "1c2250") };
+
+    /// <summary>A little window on the sky: the sun and moon cross it as the day goes by.</summary>
+    static void DrawDial(Session s)
+    {
+        var P = s.P;
+        var r = DialRect;
+        Ui.Shadow(r);
+        Ui.RRect(r.Inflate(1), Pal.Outline);
+        Ui.RRect(r, Pal.WoodDark);
+        var w = r.Inflate(-2);
+        float h = P.Clock;
+        var sky = Pal.Hex(Sky[0].top);
+        for (int i = 0; i + 1 < Sky.Length; i++) if (h >= Sky[i].h && h <= Sky[i + 1].h) sky = Pal.Mix(Pal.Hex(Sky[i].top), Pal.Hex(Sky[i + 1].top), (h - Sky[i].h) / (Sky[i + 1].h - Sky[i].h));
+        if (P.Weather is "rain" or "fog" or "cloudy") sky = Pal.Mix(sky, Pal.Hex(s.IsNight ? "2a3040" : "a8b4c0"), P.Weather == "cloudy" ? 0.35f : 0.65f);
+        Raylib.BeginScissorMode((int)w.X, (int)w.Y, (int)w.Width, (int)w.Height);
+        Raylib.DrawRectangleRec(w, sky);
+        if (s.IsNight) for (int i = 0; i < 8; i++) Raylib.DrawRectangle((int)w.X + 3 + (i * 17) % 42, (int)w.Y + 2 + (i * 7) % 11, 1, 1, Pal.A(Color.White, 0.5f + 0.5f * MathF.Sin(s.Time * 2 + i)));
+        float k = s.IsNight ? ((h + 4) % 24) / 10f : (h - 6) / 14f;
+        Pics.Icon(s.IsNight ? "moon" : "sun", w.X + 2 + k * (w.Width - 4), w.Bottom() - 4 - MathF.Sin(k * MathF.PI) * 11);
+        if (P.Weather is "cloudy" or "rain" or "fog") { float dx = MathF.Sin(s.Time * 0.4f) * 3; Pics.Icon(P.Weather == "cloudy" ? "cloud" : P.Weather, w.X + 12 + dx, w.Y + 7); Pics.Icon(P.Weather == "cloudy" ? "cloud" : P.Weather, w.X + 31 - dx, w.Y + 9); }
+        if (P.Weather == "starfall") Pics.Icon("starfall", w.X + 14, w.Y + 7);
+        // hills along the bottom
+        for (int x = 0; x < (int)w.Width; x++) { int hh = 3 + (int)(MathF.Sin(x * 0.22f) * 1.4f + 0.5f); Raylib.DrawRectangle((int)w.X + x, (int)w.Bottom() - hh, 1, hh, s.IsNight ? Pal.Hex("2a4a48") : Pal.Hex("5aa05a")); }
+        Raylib.EndScissorMode();
+        int hr = (int)h, m = (int)((h - hr) * 60) / 10 * 10;
+        if (Input.Hover(r)) Ui.Tooltip($"Day {P.Day}   {hr:00}:{m:00}   {P.Weather switch { "clear" => "Clear", "cloudy" => "Cloudy", "rain" => "Rain: faster bites", "fog" => "Fog", _ => "Starfall" }}");
+        // what you've eaten and drunk
+        float bx = r.X - 20;
+        void Buff(string icon, float left, float full, string tip)
+        {
+            if (left <= 0) return;
+            var b = new Rectangle(bx, 5, 16, 16);
+            Ui.Panel(b, Style.Dark, false);
+            Pics.Icon(icon, b.CX(), b.CY());
+            Raylib.DrawRectangle((int)b.X, (int)b.Bottom() + 2, 16, 2, Pal.Outline);
+            Raylib.DrawRectangle((int)b.X, (int)b.Bottom() + 2, (int)(16 * Math.Clamp(left / full, 0, 1)), 2, left < 0.7f ? Pal.Red : Pal.Green);
+            if (Input.Hover(b)) Ui.Tooltip(tip);
+            bx -= 21;
+        }
+        Buff("tea", P.LuckHours, 3, $"+50% luck   {P.LuckHours:0.0}h");
+        Buff("coffee", P.CoffeeHours, 3, $"Faster feet & bites   {P.CoffeeHours:0.0}h");
+        Buff("pan", P.FedHours, 8, $"+{P.FedLuck * 100:0}% luck, faster bites   {P.FedHours:0.0}h");
+    }
+
+    // ------------------------------------------------------------------ the quest you're following
+    static string trackKey;
+    static float trackT;
+
+    static float DrawTracker(Session s, float ty)
+    {
+        var (q, step, ready, npc) = s.Goal();
+        if (q == null) return ty;
+        var o = step >= 0 && !ready ? q.Objectives[step] : null;
+        int have = o != null ? s.ObjProgress(q, step) : 0;
+        // a fresh quest or some progress opens the card for a moment; after that the picture says enough
+        string key = $"{q.Id}{step}{ready}{have}";
+        if (key != trackKey) { trackKey = key; trackT = 6; }
+        trackT = Math.Max(0, trackT - Raylib.GetFrameTime());
+        var pic = new Rectangle(4, ty, 30, 24);
+        string line = ready || o == null ? $"Talk to {Npcs.Name(npc)}" : Quests.ObjectiveText(o);
+        bool open = trackT > 0 || Input.Hover(pic);
+        int w = open ? Math.Clamp(Math.Max(Text.Width(q.Title), Text.Width(line)) + 42, 60, 230) : 34 + (o == null ? 0 : o.Type == "catch_heavy" ? 36 : o.Count == 1 ? 0 : o.Count <= 6 ? o.Count * 8 + 2 : 50);
+        var r = new Rectangle(4, ty, w, open ? (o != null && o.Count > 1 && o.Type != "catch_heavy" ? 34 : 25) : 24);
+        Ui.Panel(r, Style.Dark, false);
+        if (o == null) { Pics.Head(npc, r.X + 14, r.Y + 12); Pics.Icon(ready ? "check" : "excl", r.X + 25, r.Y + 8 + (int)(MathF.Sin(s.Time * 4) * 1.5f)); }
+        else Pics.Objective(o, r.X + 16, r.Y + 12);
+        if (open)
+        {
+            Text.Draw(Text.Fit(q.Title, w - 40), r.X + 34, r.Y + 4, Pal.Hex("f0dca0"));
+            Text.Draw(Text.Fit(line, w - 40), r.X + 34, r.Y + 14, ready ? Pal.Hex("a8e0a0") : Pal.White);
+            if (o != null && o.Count > 1 && o.Type != "catch_heavy")
+            {
+                if (o.Count <= 6) Pics.Progress(o, have, r.X + 34, r.Y + 28, Pal.White);
+                else Ui.Bar(new Rectangle(r.X + 35, r.Y + 27, w - 42, 3), have / (float)o.Count, Pal.Green);
+            }
+        }
+        else if (o != null) Pics.Progress(o, have, r.X + 33, r.Y + 12, Pal.White);
+        return ty + r.Height + 5;
+    }
+
+    /// <summary>A small arrow at the edge of the screen towards something out of sight.</summary>
+    static void Pointer(Session s, Vector2 to, Action<float, float> pic, Color c)
+    {
+        float x = to.X - s.CamX, y = to.Y - s.CamY;
+        var view = new Rectangle(14, 14, Game.VW - 28, Game.VH - 58);
+        if (Raylib.CheckCollisionPointRec(new Vector2(x, y), view)) return;
+        var mid = new Vector2(s.Body.X - s.CamX, s.Body.Y - s.CamY);
+        var d = Vector2.Normalize(new Vector2(x, y) - mid);
+        var box = new Rectangle(44, 66, Game.VW - 88, Game.VH - 136);
+        float k = 1e9f;
+        if (d.X > 0.001f) k = Math.Min(k, (box.Right() - mid.X) / d.X); if (d.X < -0.001f) k = Math.Min(k, (box.X - mid.X) / d.X);
+        if (d.Y > 0.001f) k = Math.Min(k, (box.Bottom() - mid.Y) / d.Y); if (d.Y < -0.001f) k = Math.Min(k, (box.Y - mid.Y) / d.Y);
+        var p = mid + d * (Math.Max(30, k) + MathF.Sin(s.Time * 4) * 2);
+        Raylib.DrawCircleV(p, 12, Pal.A(Pal.Outline, 170));
+        Raylib.DrawCircleV(p, 11, Pal.A(Pal.Hex("3c3248"), 170));
+        var tip = p + d * 19; var n = new Vector2(-d.Y, d.X);
+        Raylib.DrawTriangle(tip + d * 2, p + d * 11 - n * 7, p + d * 11 + n * 7, Pal.Outline);
+        Raylib.DrawTriangle(tip, p + d * 12 - n * 5, p + d * 12 + n * 5, c);
+        pic(p.X, p.Y);
+    }
+
+    static Rectangle BaitRect => new(HotbarX - 31, HotbarY, SlotW, SlotW);
+
+    static void DrawBait(Session s)
+    {
+        var r = BaitRect;
+        var b = s.Bait;
+        bool hov = Input.Hover(r);
+        Raylib.DrawCircle((int)r.CX(), (int)r.CY(), 12, Pal.Outline);
+        Raylib.DrawCircle((int)r.CX(), (int)r.CY(), 11, hov ? Pal.PaperLight : Pal.PaperDark);
+        if (b != null)
+        {
+            Pics.Bait(b.Id, r.CX(), r.CY() - 2);
+            Text.DrawOutlined(s.P.Baits[b.Id].ToString(), r.Right() + 1, r.Bottom() - 7, Pal.White, Pal.Outline, 1, Align.Right);
+        }
+        else Pics.Icon("worm", r.CX(), r.CY(), 1, new Color(255, 255, 255, 70));
+        if (s.P.Baits.Count > 1 && !s.Knows("bait", 3, false)) Pics.Key("Q", r.CX() - 5, r.Y - 17, s.Time % 1 < 0.3f);
+        if (!hov) return;
+        Ui.Tooltip(b != null ? $"{b.Name}: {b.Desc}" : "No bait");
+        if (Input.Clicked(r) && s.Menu == null && s.Result == null && !s.Fish.Busy) s.CycleBait();
+    }
+
     public static void Draw(Session s)
     {
         var P = s.P;
-        // ---------------- coins & level
-        Ui.Panel(new Rectangle(4, 4, 122, 31));
-        Ui.Icon(Art.Icons["coin"], 8, 7);
-        Text.Draw(Util.Coins(P.Coins), 23, 9, Pal.Ink);
-        Text.Draw($"LV {P.Level}", 9, 21, Pal.Ink);
-        Ui.Bar(new Rectangle(42, 23, 78, 4), P.Xp / (float)FishData.XpToNext(P.Level), Pal.Hex("7aa8c8"));
-
-        // ---------------- clock & weather
-        int h = (int)P.Clock, m = (int)((P.Clock - h) * 60) / 10 * 10;
-        var cr = Ui.Panel(new Rectangle(Game.VW - 106, 4, 102, 31));
-        Ui.Icon(Art.Icons[s.IsNight ? "moon" : "sun"], cr.X + 4, cr.Y + 3);
-        Text.Draw($"{h:00}:{m:00}", cr.X + 19, cr.Y + 5, Pal.Ink);
-        string wi = P.Weather switch { "cloudy" => "cloud", "rain" => "rain", "fog" => "fog", "starfall" => "starfall", _ => null };
-        if (wi != null) Ui.Icon(Art.Icons[wi], cr.Right() - 17, cr.Y + 3);
-        Text.Draw($"DAY {P.Day}  {P.Weather.ToUpper()}", cr.X + 5, cr.Y + 18, Pal.InkLight);
-        float bx = cr.X - 16;
-        if (P.LuckHours > 0) { Ui.Icon(Art.Icons["tea"], bx, cr.Y + 2); if (Input.Hover(new Rectangle(bx, cr.Y + 2, 12, 12))) Ui.Tooltip($"Lucky Tea: +50% luck ({P.LuckHours:0.0}h left)"); bx -= 14; }
-        if (P.CoffeeHours > 0) { Ui.Icon(Art.Icons["coffee"], bx, cr.Y + 2); if (Input.Hover(new Rectangle(bx, cr.Y + 2, 12, 12))) Ui.Tooltip($"Sea Salt Coffee: faster walking & bites ({P.CoffeeHours:0.0}h left)"); }
-
-        // ---------------- quest tracker & derby
-        float ty = 40;
-        var (title, line, ready) = s.Tracker();
-        if (title != null)
+        bool play = s.Menu == null && s.Result == null;
+        // ---------------- level & coins
+        string coins = Util.Coins(P.Coins);
+        var cr = new Rectangle(24, 9, Text.Width(coins) + 32, 17);
+        Ui.Panel(cr, Style.Paper);
+        Pics.Icon("coin", cr.X + 18, cr.CY());
+        Text.Draw(coins, cr.X + 27, cr.Y + 5, Pal.Ink);
+        LevelBadge(17, 17, s);
+        if (s.PerkPoints > 0) Pics.Icon("up", 28, 27 + (int)(MathF.Abs(MathF.Sin(s.Time * 4)) * -3));
+        if (Input.Hover(LevelRect))
         {
-            int w = Math.Min(Math.Max(Text.Width(title), Text.Width(line)) + 22, 210);
-            var qr = new Rectangle(4, ty, w, 25);
-            Ui.Panel(qr, Style.Dark, false);
-            Ui.Icon(Art.Icons[ready ? "check" : "star"], qr.X + 3, qr.Y + 2);
-            Text.Draw(Text.Fit(title, w - 20), qr.X + 17, qr.Y + 3, Pal.Hex("f0dca0"));
-            Text.Draw(Text.Fit(line, w - 8), qr.X + 5, qr.Y + 14, ready ? Pal.Hex("a8e0a0") : Pal.White);
-            ty += 29;
+            Ui.Tooltip($"Level {P.Level}   {P.Xp}/{FishData.XpToNext(P.Level)} XP" + (s.PerkPoints > 0 ? $"   {s.PerkPoints} to spend!" : "") + "  [P]");
+            if (play && Input.Clicked(LevelRect)) s.Open(new PerkMenu(s));
         }
+        DrawDial(s);
+
+        float ty = DrawTracker(s, 36);
         if (s.DerbyOn)
         {
-            var dr = new Rectangle(4, ty, 120, 25);
+            var dr = new Rectangle(4, ty, 92, 24);
             Ui.Panel(dr, Style.Dark, false);
             int sec = (int)Math.Ceiling(s.DerbyT);
-            Ui.Icon(Art.Icons["clock"], dr.X + 3, dr.Y + 2);
-            Text.Draw($"DERBY  {sec / 60}:{sec % 60:00}", dr.X + 17, dr.Y + 3, sec < 30 ? Pal.Hex("ff9a8a") : Pal.Hex("f0dca0"));
-            int goal = Quests.ById["fishing_derby"].Objectives[0].Count;
-            Ui.Bar(new Rectangle(dr.X + 5, dr.Y + 16, 52, 4), s.DerbyKg / goal, Pal.Hex("7ab87a"));
-            Text.Draw($"{s.DerbyKg:0.0}/{goal}kg", dr.Right() - 4, dr.Y + 14, Pal.White, 1, Align.Right);
+            Pics.Icon("clock", dr.X + 10, dr.Y + 8);
+            Text.Draw($"{sec / 60}:{sec % 60:00}", dr.X + 19, dr.Y + 5, sec < 30 ? Pal.Hex("ff9a8a") : Pal.Hex("f0dca0"));
+            Text.Draw($"{s.DerbyKg:0.0} kg", dr.Right() - 4, dr.Y + 5, Pal.White, 1, Align.Right);
+            Ui.Bar(new Rectangle(dr.X + 5, dr.Y + 17, 82, 3), s.DerbyKg / s.DerbyGoal, Pal.Hex("7ab87a"));
         }
-
-        DrawHotbar(s);
-
-        // ---------------- rod, enchant & bait
-        var ir = Ui.Panel(InfoRect);
-        Text.Draw(Text.Fit(s.Rod.Name, 76), ir.X + 5, ir.Y + 4, Pal.Ink);
-        Text.Draw(s.MaxKg >= 99999 ? "ANY KG" : $"{s.MaxKg:0} KG", ir.Right() - 5, ir.Y + 4, Pal.InkLight, 1, Align.Right);
-        var en = s.Enchant;
-        if (en != null)
+        if (s.Race != null) DrawRaceUi(s);
+        if (play)
         {
-            Raylib.DrawRectangle((int)ir.X + 6, (int)ir.Y + 16, 4, 4, Pal.Hex(en.Color));
-            Text.Draw(en.Name, ir.X + 14, ir.Y + 14, Pal.Shade(Pal.Hex(en.Color), 0.7f));
+            if (s.Race != null) { var rc = s.Race; Pointer(s, rc.Course.Gates[rc.Next % rc.Course.Gates.Count], (x, y) => Pics.Icon("flag", x, y), Pal.Hex("ffb030")); }
+            else if (!s.Fish.Busy && s.GoalSpot() is Vector2 spot)
+            {
+                var (q, step, ready, npc) = s.Goal();
+                Pointer(s, s.WayTo(spot), (x, y) => { if (npc != null) Pics.Head(npc, x, y); else if (q.Objectives[step].Type.StartsWith("catch") || q.Objectives[step].Type == "deliver") Pics.Icon("fish", x, y); else Pics.Objective(q.Objectives[step], x, y); }, ready ? Pal.Green : Pal.Gold);
+            }
         }
-        else Text.Draw("No enchant", ir.X + 6, ir.Y + 14, Pal.A(Pal.InkLight, 160));
-        Ui.Icon(Art.Icons["worm"], ir.X + 3, ir.Y + 23);
-        var bait = s.Bait;
-        Text.Draw(bait != null ? Text.Fit($"{bait.Name} x{P.Baits[bait.Id]}", 92) : "No bait", ir.X + 17, ir.Y + 25, bait != null ? Pal.Ink : Pal.InkLight);
-        Ui.KeyCap("Q", ir.Right() - 16, ir.Y + 24);
-        if (Input.Hover(ir)) Ui.Tooltip((s.Rod.Ability != null ? $"{s.Rod.Name}: {s.Rod.AbilityDesc}" : s.Rod.Desc) + (en != null ? $"  Enchant {en.Name}: {en.Desc}" : ""));
-        if (Input.Clicked(new Rectangle(ir.Right() - 18, ir.Y + 22, 16, 14))) s.CycleBait();
 
-        DrawPrompt(s);
+        DrawBait(s);
+        DrawHotbar(s);
+        if (s.WheelOpen && play) DrawWheel(s);
         DrawBanner(s);
         DrawToasts(s);
         if (s.Result != null) DrawResult(s);
+    }
+
+    static void DrawRaceUi(Session s)
+    {
+        var r = s.Race;
+        var p = new Rectangle(Game.VW / 2 - 52, 5, 104, 25);
+        Ui.Panel(p, Style.Dark, false);
+        int live = r.Course.Medal(r.T);
+        BoardMenu.Medal(p.X + 13, p.Y + 14, live);
+        Text.Draw($"{r.T:0.0}", p.CX() + 6, p.Y + 4, r.PassT > 0 ? Pal.Gold : Pal.White, 1, Align.Center);
+        Text.Draw($"{r.Next - 1}/{r.Course.Gates.Count}", p.Right() - 5, p.Y + 4, Pal.Hex("f0dca0"), 1, Align.Right);
+        if (live > 0) Ui.Bar(new Rectangle(p.X + 27, p.Y + 17, 71, 3), 1 - (r.T - (live < 3 ? r.Course.Par(live + 1) : 0)) / (r.Course.Par(live) - (live < 3 ? r.Course.Par(live + 1) : 0)), live == 3 ? Pal.Gold : live == 2 ? Pal.Hex("d0d8e4") : Pal.Hex("d08a50"));
+    }
+
+    static void DrawWheel(Session s)
+    {
+        var c = s.WheelCentre;
+        var m = Input.Mouse - c;
+        int hover = m.Length() is > 18 and < 62 ? (int)MathF.Round((MathF.Atan2(m.Y, m.X) + MathF.PI / 2) / (MathF.PI / 4) + 8) % 8 : -1;
+        for (int i = 0; i < 8; i++)
+        {
+            var p = c + s.WheelSpot(i);
+            bool h = i == hover;
+            Raylib.DrawCircleV(p, h ? 15 : 13, Pal.Outline);
+            Raylib.DrawCircleV(p, h ? 14 : 12, h ? Pal.White : Pal.Paper);
+            Pics.Icon(Session.Emotes[i], p.X, p.Y);
+            Text.DrawOutlined((i + 1).ToString(), p.X + 11, p.Y + 4, Pal.Paper, Pal.Outline, 1, Align.Center);
+        }
     }
 
     static void DrawHotbar(Session s)
@@ -153,7 +297,7 @@ public static class Hud
             Text.Draw(((i + 1) % 10).ToString(), sr.X + 2, sr.Y + 1, e == "" ? Pal.A(Pal.InkLight, 150) : Pal.InkLight);
             if (hov)
             {
-                if (!dragMoved) Ui.Tooltip(EntryName(s, e) + (e == "" ? "  (add things from your Bag)" : "  (drag: move, right-click: remove)"));
+                if (!dragMoved) Ui.Tooltip(EntryName(s, e) + (e == "" ? "" : "   (drag to move)"));
                 if (Input.Click && active) { Input.ClickConsumed = true; dragFrom = i; dragStart = Input.Mouse; dragMoved = false; }
                 if (Input.RClick && e != "" && active && !Dragging) s.RemoveFromHotbar(e);
             }
@@ -216,8 +360,6 @@ public static class Hud
             int mi = MenuIndex(e);
             Ui.RRect(sr.Inflate(-2), Pal.Mix(Pal.PaperDark, Pal.Hex("c8d4c0"), 0.4f));
             Ui.Icon(Art.Icons[MenuButtons[mi].icon], sr.X + 5, sr.Y + 6);
-            string kl = MenuKeyLabel(mi);
-            if (kl.Length <= 2) Text.Draw(kl, sr.Right() - 2, sr.Bottom() - 9, Pal.InkLight, 1, Align.Right);
             if ((mi == 1 && s.RewardsReady > 0) || (mi == 3 && P.Quests.Keys.Any(k => s.QuestComplete(Quests.ById[k])))) Badge(sr);
         }
         else if (e.StartsWith("item:"))
@@ -235,34 +377,45 @@ public static class Hud
         Text.Draw("!", sr.Right() - 2, sr.Y - 3, Pal.White);
     }
 
-    static void DrawPrompt(Session s)
+    /// <summary>
+    /// Shows a control as a moving picture at the moment it's useful, right by the player.
+    /// After it has been used a few times it never comes back.
+    /// </summary>
+    static void DrawHints(Session s, float cx, float cy)
     {
-        var parts = new List<(string k, string v)>();
-        if (s.Menu == null && s.Result == null)
+        if (s.Menu != null || s.Result != null || s.Busy || s.WheelOpen) return;
+        float x = s.Body.X - cx, y = s.Body.Y - cy + 8, t = s.Time;
+        void Row(float yy, params (string key, string icon, bool down)[] items)
         {
-            var f = s.Fish.State;
-            if (f == "wait") parts.Add(("SPACE", "Reel in"));
-            else if (f == "bite") parts.Add(("SPACE", "HOOK IT!"));
-            else if (f == "charge") parts.Add(("RELEASE", "Cast"));
-            else if (f == "idle")
+            float w = items.Sum(i => (i.key != null ? Math.Max(11, Text.Width(i.key) + 6) + 3 : 0) + (i.icon != null ? 15 : 0));
+            float xx = x - w / 2;
+            foreach (var (key, icon, down) in items)
             {
-                if (s.InBoat) parts.Add(("E", "Hop out"));
-                else if (s.Target != null) parts.Add(("E", s.Target.Prompt));
-                var e = s.SelEntry;
-                if (s.RodSelected) { if (!s.Pl.Swimming) parts.Add(("SPACE", "Cast")); }
-                else if (e.StartsWith("fish:")) parts.Add(("SPACE", "Show off"));
-                else if (e.StartsWith("item:")) parts.Add(("SPACE", "Use"));
+                if (key != null) xx += Pics.Key(key, xx, yy, down);
+                if (icon != null) { Pics.Icon(icon, xx + 6, yy + 6); xx += 15; }
             }
         }
-        float maxW = HotbarX - 8;
-        float y = Game.VH - 15;
-        foreach (var (k, v) in parts.AsEnumerable().Reverse())
+        void Arrows(float yy)
         {
-            float x = 6;
-            x += Ui.KeyCap(k, x, y);
-            Text.DrawOutlined(Text.Fit(v, (int)(maxW - x)), x + 1, y + 1, Pal.White, Pal.Outline);
-            y -= 15;
+            int on = (int)(t * 2) % 4;
+            Pics.Key("W", x - 5, yy, on == 0); Pics.Key("A", x - 19, yy + 15, on == 1); Pics.Key("S", x - 5, yy + 15, on == 2); Pics.Key("D", x + 9, yy + 15, on == 3);
         }
+        string f = s.Fish.State;
+        if (f == "charge") { if (!s.Knows("cast", 2)) Row(y, ("SPACE", s.Fish.Power > 0.85f ? "up" : null, s.Fish.Power <= 0.85f)); return; }
+        if (f == "bite") { if (!s.Knows("hook", 3)) Row(y, ("SPACE", null, t * 5 % 1 < 0.5f)); return; }
+        if (s.Fish.Busy) return;
+        if (s.InBoat)
+        {
+            if (!s.Knows("sail", 300)) Arrows(y + 10);
+            else if (!s.Knows("boost", 2, false) && s.Boat.Speed > 60) Row(y + 10, ("SHIFT", "wind", t % 1.4f < 0.9f));
+            return;
+        }
+        if (!s.Knows("move", 220)) { Arrows(y); return; }
+        if (s.RodSelected && !s.Pl.Swimming && s.Target == null && !s.Knows("cast", 2) && s.WaterAhead()) { Row(y, ("SPACE", "fish", t % 1.6f < 1.1f)); return; }
+        if (s.SelEntry.StartsWith("fish:") && !s.Knows("bonk", 2, false)) { Row(y, ("SPACE", "wow", t % 1 < 0.3f)); return; }
+        if (s.SelEntry.StartsWith("item:") && s.SelEntry != "item:relic" && !s.Knows("use", 2, false)) { Row(y, ("SPACE", Items.ItemById[s.SelEntry[5..]].Icon, t % 1 < 0.3f)); return; }
+        if (s.PerkPoints > 0 && !s.Knows("perks", 1, false)) { Row(y, ("P", "up", t % 1 < 0.3f)); return; }
+        if (s.P.Level >= 2 && !s.Knows("emote", 1, false) && s.W.Npcs.Any(n => n.Visible && n.Villager && Vector2.Distance(new(n.X, n.Y), new(s.Pl.X, s.Pl.Y)) < 60)) Row(y, ("T", "smile", t % 1 < 0.3f));
     }
 
     static void DrawBanner(Session s)
@@ -270,11 +423,11 @@ public static class Hud
         if (s.BannerT <= 0 || s.Banner == null) return;
         float t = s.BannerT;
         float a = Math.Clamp(Math.Min(t / 0.5f, (3.2f - t) / 0.5f), 0, 1);
-        string txt = "~ " + s.Banner + " ~";
+        string txt = s.Banner;
         int w = Text.Width(txt, 2) + 24;
-        var r = new Rectangle(Game.VW / 2 - w / 2, 42, w, 24);
-        Ui.RRect(r, new Color(30, 22, 44, (int)(170 * a)));
-        Text.Draw(txt, Game.VW / 2, r.Y + 5, Pal.A(Pal.White, a), 2, Align.Center, Pal.A(Pal.Outline, a));
+        Text.DrawOutlined(txt, Game.VW / 2, 44 - (1 - a) * 6, Pal.A(Pal.White, a), Pal.A(Pal.Outline, a), 2, Align.Center);
+        int ln = (int)(w * 0.36f * a);
+        Raylib.DrawRectangle(Game.VW / 2 - ln, 62, ln * 2, 1, Pal.A(Pal.Gold, a));
     }
 
     static void DrawToasts(Session s)
@@ -324,7 +477,7 @@ public static class Hud
         Ui.Panel(r);
         var rc = c.Snapped ? Pal.Red : Pal.Rarity(f.Rarity);
         Raylib.DrawRectangle((int)r.X + 4, (int)r.Y + 4, W - 8, 3, rc);
-        Text.Draw(c.Snapped ? "LINE SNAPPED!" : top ? $"~ {f.Rarity.ToUpper()} CATCH ~" : "YOU CAUGHT", r.CX(), r.Y + 10, c.Snapped ? Pal.Red : top ? Pal.OnPaper(rc) : Pal.InkLight, 1, Align.Center);
+        Text.Draw(c.Snapped ? "SNAP!" : f.Junk ? "" : f.Rarity.ToUpper(), r.CX(), r.Y + 10, c.Snapped ? Pal.Red : Pal.OnPaper(rc), 1, Align.Center);
         float cx = r.CX(), cy = r.Y + 50;
         for (int i = 0; i < 3; i++) Raylib.DrawCircle((int)cx, (int)cy, 30 - i * 7, Pal.Mix(Pal.Paper, rc, 0.12f + i * 0.1f));
         int scale = c.Item.Mut == "Giant" ? 4 : 3;
@@ -344,25 +497,40 @@ public static class Hud
             }
         if (c.Snapped)
         {
-            Text.Draw($"A ~{Util.Kg(c.Item.W)} fish was too heavy!", r.CX(), r.Y + 84, Pal.Ink, 1, Align.Center);
-            Text.Draw($"Your rod holds up to {c.MaxKg:0} kg.", r.CX(), r.Y + 96, Pal.InkLight, 1, Align.Center);
-            Text.Draw(s.AltarAwake ? "Upgrade or enchant your rod (Strong)!" : "Upgrade your rod to catch it!", r.CX(), r.Y + 108, Pal.Red, 1, Align.Center);
+            // the fish against what the line can take, and what to do about it
+            float by = r.Y + 94;
+            Pics.Icon("fish", r.CX() - 62, by); Text.Draw(Util.Kg(c.Item.W), r.CX() - 52, by - 4, Pal.Red);
+            Text.Draw(">", r.CX(), by - 4, Pal.Ink, 1, Align.Center);
+            Pics.Rod(s.P.Rod, r.CX() + 20, by); Text.Draw($"{c.MaxKg:0} kg", r.CX() + 32, by - 4, Pal.Ink);
+            Pics.Head("pip", r.CX() - 20, r.Y + 116); Pics.Icon("rod", r.CX(), r.Y + 116); Pics.Icon("up", r.CX() + 18, r.Y + 116 - (int)(MathF.Abs(MathF.Sin(t * 4)) * 3));
         }
         else
         {
             string name = (c.Item.Mut != null ? c.Item.Mut + " " : "") + f.Name;
             Text.Draw(Text.Fit(name, W - 16), r.CX(), r.Y + 82, Pal.OnPaper(rc), 1, Align.Center);
-            Text.Draw($"{f.Rarity.ToUpper()}  |  {Util.Kg(c.Item.W)}  |  {c.Item.Value}c", r.CX(), r.Y + 95, Pal.Ink, 1, Align.Center);
-            string note = c.Kept ? $"+{c.Xp} XP" + (c.New ? "   (first catch bonus!)" : "") : "Bag full! Released. Sell fish to make room.";
-            Text.Draw(note, r.CX(), r.Y + 107, c.Kept ? Pal.InkLight : Pal.Red, 1, Align.Center);
-            if (c.Note2 != null) Text.Draw(c.Note2, r.CX(), r.Y + 118, Pal.Hex("a07020"), 1, Align.Center);
+            // how rare, how heavy, how much
+            int tier = Array.IndexOf(FishData.Rarities, f.Rarity);
+            if (tier >= 0)
+                for (int i = 0; i <= tier; i++) Raylib.DrawPoly(new Vector2((int)r.CX() - tier * 4 + i * 8, r.Y + 96), 4, t * 3 > i ? 3.5f : 1, 0, Pal.OnPaper(rc));
+            float by = r.Y + 109;
+            string kg = Util.Kg(c.Item.W), val = c.Item.Value.ToString(), xp = "+" + c.Xp;
+            float x = r.CX() - (Text.Width(kg) + Text.Width(val) + Text.Width(xp) + 3 * 13 + 24) / 2f;
+            Pics.Icon("anchor", x + 5, by); Text.Draw(kg, x + 13, by - 4, c.Record ? Pal.Hex("b07818") : Pal.Ink); x += Text.Width(kg) + 25;
+            Pics.Icon("coin", x + 5, by); Text.Draw(val, x + 13, by - 4, Pal.Ink); x += Text.Width(val) + 25;
+            Pics.Icon("star", x + 5, by); Text.Draw(xp, x + 13, by - 4, Pal.Ink);
+            if (!c.Kept)
+            {
+                Pics.Icon("full", r.CX() - 22, r.Y + 123); Pics.Icon("x", r.CX() - 8, r.Y + 123);
+                Text.Draw("Bag full!", r.CX() + 2, r.Y + 119, Pal.Red);
+            }
+            else if (c.Note2 != null) Text.Draw(c.Note2, r.CX(), r.Y + 119, Pal.Hex("a07020"), 1, Align.Center);
             if (c.New)
             {
                 var nb = new Rectangle(r.Right() - 42, r.Y - 6, 40, 13);
                 Ui.RRect(nb.Inflate(1), Pal.Outline); Ui.RRect(nb, Pal.Hex("c85a50"));
                 Text.Draw("NEW!", nb.CX(), nb.Y + 3, Pal.White, 1, Align.Center);
             }
-            if (c.Record && !top) Text.Draw("* RECORD *", r.X + 8, r.Y + 10, Pal.Hex("a07020"));
+            if (c.Record) Pics.Icon("trophy", r.X + 16, r.Y + 18 + (int)(MathF.Sin(t * 5) * 1.5f), 2);
         }
         if (t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.Right() - 7, r.Bottom() - 12, Pal.InkLight, 1, Align.Right);
     }
@@ -383,25 +551,39 @@ public static class Hud
                 _ => tgt.Y - 20,
             };
             int bob = (int)(MathF.Sin(s.Time * 5) * 1.5f);
-            Ui.Bubble(ip.X - cx, top - cy + bob, "E");
+            if (tgt is not Npc { EmoteT: > 0, Words: not null } && s.Knows("move", 220)) Ui.Bubble(ip.X - cx, top - cy + bob, "E");
+        }
+        // stepping ashore: the key floats over the spot you'd land on
+        if (s.InBoat && s.Menu == null && s.Result == null && !s.Fish.Busy && s.Race == null && s.Boat.Speed < 60 && s.LandingSpot() is Vector2 land)
+        {
+            float k = s.Time * 1.6f % 1;
+            Raylib.DrawEllipseLines((int)(land.X - cx), (int)(land.Y - cy), 3 + k * 6, 1.5f + k * 3, Pal.A(Color.White, 1 - k));
+            Ui.Bubble(land.X - cx, land.Y - cy - 4 + (int)(MathF.Sin(s.Time * 5) * 1.5f), "E");
         }
         foreach (var n in s.W.Npcs)
         {
             if (!n.Visible) continue;
             float d2 = (n.X - s.Pl.X) * (n.X - s.Pl.X) + (n.Y - s.Pl.Y) * (n.Y - s.Pl.Y);
             string mark = null;
-            Color mc = Pal.Hex("f0d890");
-            if (Quests.All.Any(q => q.Giver == n.Key && s.P.Quests.ContainsKey(q.Id) && s.QuestComplete(q) && q.Objectives.All(o => o.Type != "talk"))) { mark = "?"; mc = Pal.Hex("a8e0a0"); }
+            if (Quests.All.Any(q => q.Giver == n.Key && s.P.Quests.ContainsKey(q.Id) && s.QuestComplete(q) && q.Objectives.All(o => o.Type != "talk"))) mark = "?";
             else if (Quests.All.Any(q => q.Giver == n.Key && s.QuestAvailable(q))) mark = "!";
-            if (d2 > 70 * 70)
+            bool targeted = tgt == n && s.Menu == null;
+            float nx = n.X - cx, ny = n.Y - cy - 17 - n.Lift;
+            if (n.EmoteT > 0 && (n.Words != null || n.Emote != null) && d2 < 260 * 260 && !(targeted && n.Words == null))
             {
-                if (mark != null) Text.DrawOutlined(mark, n.X - cx, n.Y - cy - 30 + MathF.Sin(s.Time * 4) * 1.5f, mc, Pal.Outline, 1, Align.Center);
+                if (n.Words != null) Ui.Bubble(nx, ny, n.Words);
+                else Ui.IconBubble(nx, ny, n.Emote, Math.Min(1, n.EmoteT * 5));
                 continue;
             }
-            bool targeted = tgt == n;
-            float ny = n.Y - cy - (targeted ? 46 : 30);
-            Text.DrawOutlined(n.Name, n.X - cx, ny, Pal.White, Pal.Outline, 1, Align.Center);
-            if (mark != null) Text.DrawOutlined(mark, n.X - cx, ny - 11 + MathF.Sin(s.Time * 4) * 1.5f, mc, Pal.Outline, 1, Align.Center);
+            if (mark != null && !targeted) Pics.Icon(mark == "!" ? "excl" : "check", nx, ny - 8 + MathF.Sin(s.Time * 4) * 1.5f);
+            if (targeted) Text.DrawOutlined(n.Name, nx, ny - 29, Pal.White, Pal.Outline, 1, Align.Center);
+        }
+        if (s.EmoteT > 0 && s.Emote != null) Ui.IconBubble(s.Body.X - cx, s.Body.Y - cy - 17, s.Emote, Math.Min(1, Math.Min(s.EmoteT * 5, (2.2f - s.EmoteT) * 8 + 0.3f)));
+        // what's left in the sails
+        if (s.InBoat && (s.Boat.Wind < 0.99f))
+        {
+            var wr = new Rectangle((int)(s.Boat.X - cx) - 14, (int)(s.Boat.Y - cy) + 15, 28, 3);
+            Ui.Bar(wr, s.Boat.Wind, s.Boat.Boosting ? Pal.Gold : Pal.Hex("8ad8f0"));
         }
         foreach (var f in s.Floats)
             Text.DrawOutlined(f.Text, f.X - cx, f.Y - cy, Pal.A(f.Color, Math.Min(1, f.T * 2)), Pal.Outline, 1, Align.Center);
@@ -409,8 +591,9 @@ public static class Hud
         if (held != null && !s.Fish.Busy && !s.Pl.Swimming)
         {
             int scale = held.W >= 100 ? 3 : held.W >= 5 ? 2 : 1;
-            Text.DrawOutlined(Util.Kg(held.W), s.Pl.X - cx, s.Pl.Y - cy - 22 - 13 * scale + (s.InBoat ? -4 : 0), Pal.White, Pal.Outline, 1, Align.Center);
+            Text.DrawOutlined(Util.Kg(held.W), s.Body.X - cx, s.Body.Y - cy - 22 - 13 * scale, Pal.White, Pal.Outline, 1, Align.Center);
         }
         s.Fish.DrawOverlay(cx, cy, s.Time);
+        DrawHints(s, cx, cy);
     }
 }

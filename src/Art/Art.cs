@@ -3,7 +3,7 @@ using Raylib_cs;
 namespace Driftwood;
 
 /// <summary>All non-character, non-fish pixel art. Built once at start-up.</summary>
-public static class Art
+public static partial class Art
 {
     public static readonly Dictionary<string, Canvas[]> Tiles = new();
     public static readonly Dictionary<string, Texture2D> T = new();
@@ -83,14 +83,16 @@ public static class Art
         T["star_stone"] = StarStone(false).ToTexture();
         T["star_stone_on"] = StarStone(true).ToTexture();
         T["necklace"] = Necklace().ToTexture();
+        BuildNature();
         Anim["campfire"] = CampfireFrames().Select(c => c.ToTexture()).ToArray();
         Anim["cat"] = CatFrames().Select(c => c.ToTexture()).ToArray();
         foreach (var b in Items.Boats)
         {
-            T["boat_" + b.Id + "_h"] = Boat(b.Id, false).ToTexture();
-            T["boat_" + b.Id + "_v"] = Boat(b.Id, true).ToTexture();
+            T["boat_" + b.Id + "_h"] = BoatArt.Picture(b.Id, false).ToTexture();
+            T["boat_" + b.Id + "_v"] = BoatArt.Picture(b.Id, true).ToTexture();
         }
         BuildIcons();
+        BuildCritters();
         Light = LightTex(64).ToTexture();
         Raylib.SetTextureFilter(Light, TextureFilter.Bilinear);
         Beam = BeamTex().ToTexture();
@@ -99,7 +101,7 @@ public static class Art
     }
 
     // ------------------------------------------------------------------ tiles
-    public static readonly string[] TileNames = { "grass", "sand", "whitesand", "starsand", "snow", "ice", "rock", "mud", "path", "plank_h", "plank_v", "moss" };
+    public static readonly string[] TileNames = { "grass", "sand", "whitesand", "starsand", "snow", "ice", "rock", "mud", "path", "plank_h", "plank_v", "moss", "cave", "caveice", "caveash" };
 
     static void Speckle(Canvas c, Random r, Color[] cols, int n)
     {
@@ -166,6 +168,20 @@ public static class Art
                         c.Fill(Pal.Hex("6f7c48"));
                         Speckle(c, r, new[] { Pal.Hex("5f6c3e"), Pal.Hex("808e58"), Pal.Hex("7a6a40") }, 28);
                         break;
+                    case "cave":
+                    case "caveice":
+                    case "caveash":
+                    {
+                        var (fb, fd, fl) = name == "cave" ? ("7a6c68", "6a5c5a", "887a74") : name == "caveice" ? ("8ea8cc", "7c96bc", "a6c0e0") : ("564448", "48383c", "665054");
+                        c.Fill(Pal.Hex(fb));
+                        Speckle(c, r, new[] { Pal.Hex(fd), Pal.Hex(fl) }, 20);
+                        if (v > 1)
+                        {
+                            int x = r.Next(1, 11), y = r.Next(3, 13);
+                            c.Set(x, y, Pal.Hex(fd)); c.Set(x + 1, y + 1, Pal.Hex(fd)); c.Set(x + 2, y + 1, Pal.Hex(fd)); c.Set(x + 3, y + 2, Pal.Hex(fd));
+                        }
+                        break;
+                    }
                     case "path":
                         c.Fill(Pal.Hex("d8b88a"));
                         Speckle(c, r, new[] { Pal.Hex("c8a476"), Pal.Hex("e6cca0") }, 24);
@@ -794,84 +810,6 @@ public static class Art
     {
         return Canvas.FromRows(new[] { "..k...", ".kwk..", "kwwwk.", "krrrk.", ".krk..", "..k..." },
             new() { ['k'] = Pal.Outline, ['w'] = Pal.Hex("fffaf0"), ['r'] = Pal.Hex(col) });
-    }
-
-    static Canvas Boat(string id, bool vertical)
-    {
-        // drawn facing right on a 36x22 canvas; vertical = rotated to face up
-        var s = new Canvas(36, 22);
-        string hullHex = id switch
-        {
-            "swan" => "f8f8f8", "sailboat" => "5a7ac0", "kayak" => "e8603a", "skiff" => "f0f0e8", "icebreaker" => "c83a3a",
-            "gondola" => "2a2440", "duckboat" => "ffd830", _ => "a8784a",
-        };
-        var hull = Pal.Hex(hullHex);
-        var hullD = Pal.Shade(hull, 0.72f);
-        var inner = id switch
-        {
-            "swan" => Pal.Hex("e8e0f0"), "kayak" => Pal.Hex("3a3a4a"), "skiff" => Pal.Hex("a8c8e0"), "icebreaker" => Pal.Hex("d8d8e0"),
-            "gondola" => Pal.Hex("8a2a4a"), "duckboat" => Pal.Hex("fff0a0"), _ => Pal.Hex("c89a62"),
-        };
-        if (id == "kayak")
-        {
-            s.Poly(new[] { (1f, 11f), (8f, 8f), (28f, 8f), (35f, 11f), (28f, 14f), (8f, 14f) }, hull);
-            s.Poly(new[] { (1f, 11f), (35f, 11f), (28f, 14f), (8f, 14f) }, hullD);
-            s.Ellipse(18, 11, 4, 2, inner);
-            s.Line(18, 3, 18, 19, Pal.Hex("e8d8b0"));
-            s.Rect(17, 2, 3, 3, Pal.Hex("5ab0e0")); s.Rect(17, 17, 3, 3, Pal.Hex("5ab0e0"));
-        }
-        else if (id == "gondola")
-        {
-            s.Poly(new[] { (1f, 9f), (6f, 7f), (28f, 7f), (34f, 3f), (35f, 5f), (30f, 11f), (28f, 15f), (6f, 15f) }, hull);
-            s.Poly(new[] { (6f, 12f), (28f, 12f), (28f, 15f), (6f, 15f) }, hullD);
-            s.Rect(8, 8, 18, 4, inner);
-            for (int x = 6; x < 29; x += 2) s.Set(x, 7, Pal.Hex("ffd050"));
-            s.Rect(33, 1, 2, 2, Pal.Hex("fff4b0"));
-            s.Set(4, 6, Pal.Hex("ffd050")); s.Set(4, 5, Pal.Hex("ffd050"));
-        }
-        else
-        {
-            s.Poly(new[] { (3f, 6f), (26f, 5f), (34f, 11f), (26f, 17f), (3f, 16f), (1f, 11f) }, hull);
-            s.Poly(new[] { (3f, 13f), (26f, 14f), (34f, 11f), (26f, 17f), (3f, 16f) }, hullD);
-            s.Poly(new[] { (5f, 8f), (24f, 7.5f), (29f, 11f), (24f, 14.5f), (5f, 14f), (4f, 11f) }, inner);
-        }
-        if (id is "rowboat" or "sailboat")
-            foreach (int x in new[] { 10, 18 }) s.Rect(x, 7, 2, 8, hullD);
-        if (id == "sailboat") s.Rect(15, 0, 1, 12, Pal.Hex("5a3a24"));
-        if (id is "swan" or "duckboat")
-        {
-            var neck = id == "swan" ? Pal.Hex("f8f8f8") : Pal.Hex("ffd830");
-            s.Rect(28, 2, 3, 9, neck);
-            s.Rect(29, 1, 4, 3, neck);
-            s.Rect(33, 2, 2, 2, Pal.Hex("ff8a20"));
-            s.Set(30, 2, Pal.Outline);
-            s.Ellipse(8, 9, 4, 3, id == "swan" ? Pal.Hex("f0f0f8") : Pal.Hex("ffe060"));
-        }
-        if (id == "skiff")
-        {
-            s.Rect(5, 7, 9, 8, Pal.Hex("5a7ac0"));      // cabin
-            s.Rect(6, 8, 7, 3, Pal.Hex("bfe3f2"));      // window
-            s.Rect(0, 9, 3, 5, Pal.Hex("4a4a52"));      // outboard motor
-            s.Rect(26, 10, 4, 2, Pal.Hex("e8603a"));    // stripe
-        }
-        if (id == "icebreaker")
-        {
-            s.Rect(6, 7, 12, 8, Pal.Hex("f4f4f8"));
-            s.Rect(8, 8, 3, 2, Pal.Hex("5ab0e0")); s.Rect(13, 8, 3, 2, Pal.Hex("5ab0e0"));
-            s.Rect(9, 3, 3, 5, Pal.Hex("2a2a3a"));      // funnel
-            s.Line(3, 15, 32, 13, Pal.Hex("2a2a3a"));
-        }
-        var c = s.Outlined(Pal.Outline);
-        if (vertical) c = c.Rot90().Rot90().Rot90();
-        return c;
-    }
-
-    public static Canvas Sail()
-    {
-        var s = new Canvas(16, 18);
-        s.Poly(new[] { (1f, 1f), (14f, 15f), (1f, 15f) }, Pal.Hex("fffaf0"));
-        s.Line(1, 8, 8, 8, Pal.Hex("e0d8c8"));
-        return s.Outlined(Pal.Outline);
     }
 
     // ------------------------------------------------------------------ icons

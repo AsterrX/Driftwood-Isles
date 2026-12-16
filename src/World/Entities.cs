@@ -39,6 +39,11 @@ public sealed class Prop : Entity
     public bool Hidden;
     public float ShadowW;
     public bool NightOnly;
+    public float Sway;              // how far the top moves in the wind, in pixels
+    public bool Flip;
+    public bool Fades;              // turns see-through when it hides the player
+    public float Fade = 1, Nudge;   // Nudge: brushed by someone walking through
+    public int Hits;
     public float Reach = 21;        // how close you must stand to interact
 
     public override float SortY => Sort;
@@ -58,8 +63,23 @@ public sealed class Prop : Entity
     {
         if (Hidden) return;
         var tex = Current(t);
-        Raylib.DrawTexture(tex, (int)(DrawX - cx), (int)(DrawY - cy), Color.White);
+        int x = (int)(DrawX - cx), y = (int)(DrawY - cy), w = Flip ? -tex.Width : tex.Width;
+        var tint = Fade < 1 ? Pal.A(Color.White, Fade) : Color.White;
+        float bend = Sway == 0 ? 0 : Sway * Wind(X, Y, t) + Nudge;
+        int top = (int)MathF.Round(bend), mid = (int)MathF.Round(bend * 0.45f);
+        if (top == 0 && mid == 0) { Raylib.DrawTextureRec(tex, new Rectangle(0, 0, w, tex.Height), new Vector2(x, y), tint); return; }
+        // bend in three slices: the foot stays put
+        int h1 = tex.Height * 2 / 5, h2 = tex.Height / 3, h3 = tex.Height - h1 - h2;
+        Raylib.DrawTextureRec(tex, new Rectangle(0, h1 + h2, w, h3), new Vector2(x, y + h1 + h2), tint);
+        Raylib.DrawTextureRec(tex, new Rectangle(0, h1, w, h2), new Vector2(x + mid, y + h1), tint);
+        Raylib.DrawTextureRec(tex, new Rectangle(0, 0, w, h1), new Vector2(x + top, y), tint);
     }
+
+    public static float WindForce = 1;
+
+    /// <summary>Gusts that roll over the island from west to east.</summary>
+    public static float Wind(float x, float y, float t) =>
+        WindForce * (MathF.Sin(t * 1.7f - x * 0.018f + y * 0.007f) * 0.75f + MathF.Max(0, MathF.Sin(t * 0.55f - x * 0.006f)) * MathF.Sin(t * 4.1f - x * 0.05f) * 0.55f);
 
     public override IEnumerable<(float x, float y, float r, Color c)> Lights(float t)
     {
@@ -72,102 +92,124 @@ public sealed class Prop : Entity
     }
 }
 
-public sealed class Npc : Entity
-{
-    public string Key, Name;
-    public Look Look;
-    public Dir Face = Dir.Down, Home = Dir.Down;
-    public Rectangle Solid => new((int)X - 5, (int)Y - 4, 10, 5);
-    public bool NightOnly;
-    public bool Visible = true;
-    public float Bob;
-
-    public Npc(string key, float x, float y, Dir face = Dir.Down)
-    {
-        Key = key; Name = Npcs.Name(key); X = x; Y = y; Face = Home = face;
-        Look = People.NpcLooks.TryGetValue(key, out var l) ? l : new Look();
-        Interact = "npc";
-        Prompt = "Talk to " + Name;
-    }
-
-    public override Vector2 IPos => new(X, Y - 4);
-
-    public void Update(float px, float py)
-    {
-        float dx = px - X, dy = py - Y;
-        if (dx * dx + dy * dy < 48 * 48)
-            Face = Math.Abs(dx) > Math.Abs(dy) ? (dx > 0 ? Dir.Right : Dir.Left) : (dy > 0 ? Dir.Down : Dir.Up);
-        else Face = Home;
-    }
-
-    public override void DrawShadow(float cx, float cy)
-    {
-        if (!Visible) return;
-        Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 6, 2, new Color(20, 30, 40, 70));
-    }
-
-    public override void Draw(float cx, float cy, float t)
-    {
-        if (!Visible) return;
-        var sheet = People.Sheet(Look);
-        int bob = ((t * 1.2f + X * 0.01f) % 2) < 0.25f ? 1 : 0;
-        Raylib.DrawTextureRec(sheet, new Rectangle(0, (int)Face * 16, 16, 16), new Vector2((int)(X - 8 - cx), (int)(Y - 15 - cy + bob)), Color.White);
-    }
-}
-
 public sealed class Boat : Entity
 {
     public string Id = "rowboat";
     public float Vx, Vy;
-    public bool Vertical;      // facing up/down
-    public bool FlipX, FlipY;
+    public float Heading;          // radians: 0 = east, a quarter turn = south
+    public float Turning;          // -1..1, how hard it's turning
     public bool Occupied;
-    public float Rock;
+    public float Row;              // rowing stroke phase
+    public float Wind = 1;         // what's left for a burst of speed
+    public bool Boosting;
+    public readonly List<(float x, float y, float hx, float hy, float age, float w)> Wake = new();
+    public Action<float, float> DrawSailor;   // draws whoever sits in it
 
-    public Boat() { Interact = "boat"; Prompt = "Board boat"; }
+    public Boat() { Interact = "boat"; Prompt = "Sail"; }
 
-    public Rectangle Hull(float x, float y) => Vertical
-        ? new Rectangle(x - 6, y - 12, 12, 24)
-        : new Rectangle(x - 13, y - 6, 26, 12);
+    /// <summary>Only used to park it: lying north-south or east-west.</summary>
+    public bool Vertical
+    {
+        get => MathF.Abs(MathF.Sin(Heading)) > 0.71f;
+        set { if (value != Vertical) Heading = value ? -MathF.PI / 2 : 0; }
+    }
+
+    public float Speed => MathF.Sqrt(Vx * Vx + Vy * Vy);
+
+    /// <summary>The same box whatever way it points, so turning never gets it stuck.</summary>
+    public Rectangle Hull(float x, float y) => new(x - 8, y - 6, 16, 12);
 
     public override Vector2 IPos => new(X, Y);
-    public override float SortY => Y + 6;
+    public override float SortY => Y + 5;
 
-    public override void DrawShadow(float cx, float cy) { }
+    public float Bob(float t) => MathF.Sin(t * 2.2f + X * 0.02f) * (Occupied ? 0.9f : 0.6f) - Math.Min(1.4f, Speed * 0.008f);
+
+    public Vector2 Seat(float t) => new Vector2(X, Y + Bob(t)) + BoatArt.Seat(Id, Heading);
+
+    public void UpdateWake(float dt)
+    {
+        for (int i = 0; i < Wake.Count; i++) { var w = Wake[i]; w.age += dt; Wake[i] = w; }
+        Wake.RemoveAll(w => w.age > 1.7f);
+        float sp = Speed;
+        if (sp < 16) return;
+        float hx = MathF.Cos(Heading), hy = MathF.Sin(Heading), L = BoatArt.Length(Id);
+        float sx = X - hx * L * 0.7f, sy = Y - hy * L * 0.55f;
+        if (Wake.Count > 0 && Vector2.DistanceSquared(new(Wake[^1].x, Wake[^1].y), new(sx, sy)) < 16) return;
+        Wake.Add((sx, sy, hx, hy, 0, Math.Min(1.5f, sp / 110)));
+    }
+
+    public override void DrawShadow(float cx, float cy)
+    {
+        // the wake: two lines of foam that drift apart behind the boat, and churned water between them
+        for (int i = 0; i < Wake.Count; i++)
+        {
+            var (x, y, hx, hy, age, w) = Wake[i];
+            float k = age / 1.7f;
+            int a = (int)(170 * (1 - k) * Math.Min(1, w));
+            var c = new Color(240, 250, 255, a);
+            Vector2 Side((float x, float y, float hx, float hy, float age, float w) q, int d)
+            {
+                float side = 4 + q.age * 13 * q.w;
+                return new(MathF.Floor(q.x - q.hy * side * d - cx), MathF.Floor(q.y + q.hx * side * 0.74f * d - cy) + 2);
+            }
+            if (i + 1 < Wake.Count && Vector2.DistanceSquared(new(x, y), new(Wake[i + 1].x, Wake[i + 1].y)) < 400)
+                for (int d = -1; d <= 1; d += 2)
+                {
+                    Raylib.DrawLineV(Side(Wake[i], d), Side(Wake[i + 1], d), c);
+                    if (age < 0.5f) Raylib.DrawLineV(Side(Wake[i], d) + new Vector2(0, 1), Side(Wake[i + 1], d) + new Vector2(0, 1), Pal.A(c, a / 2));
+                }
+            if (age < 0.8f) Raylib.DrawRectangle((int)(x - cx + MathF.Sin(x * 3 + age * 9) * 3), (int)(y - cy + MathF.Cos(y * 5) * 2) + 2, 2, 1, Pal.A(c, (int)(a * 0.8f)));
+        }
+        // a dark patch of water under the hull
+        float L = BoatArt.Length(Id);
+        for (int i = -2; i <= 2; i++)
+            Raylib.DrawEllipse((int)(X + MathF.Cos(Heading) * L * 0.36f * i - cx), (int)(Y + MathF.Sin(Heading) * L * 0.27f * i - cy) + 2, 8, 4.5f, new Color(16, 40, 70, 34));
+    }
 
     public override void Draw(float cx, float cy, float t)
     {
-        var tex = Art.T["boat_" + Id + (Vertical ? "_v" : "_h")];
-        float bob = MathF.Sin(t * 2.2f + X * 0.05f) * (Occupied ? 0.8f : 0.5f);
-        var src = new Rectangle(0, 0, FlipX ? -tex.Width : tex.Width, FlipY ? -tex.Height : tex.Height);
-        var dst = new Rectangle((int)(X - tex.Width / 2 - cx), (int)(Y - tex.Height / 2 - cy + bob), tex.Width, tex.Height);
-        // wake
-        float sp = MathF.Sqrt(Vx * Vx + Vy * Vy);
-        if (sp > 20)
+        float x = MathF.Floor(X - cx), y = MathF.Floor(Y - cy + Bob(t));
+        BoatArt.Draw(Id, Heading, x, y, false);
+        bool away = MathF.Sin(Heading) < -0.05f;       // sailing up the screen: the sailor is nearer to us than the bow
+        if (Id == "icebreaker") away = !away;          // (its sailor stands in front of the cabin)
+        if (away) BoatArt.Draw(Id, Heading, x, y, true);
+        DrawSailor?.Invoke(cx, cy);
+        if (!away) BoatArt.Draw(Id, Heading, x, y, true);
+        if (Occupied && Id is "rowboat" or "kayak") DrawOars(x, y);
+        // foam at the bow
+        float sp = Speed;
+        if (sp > 30)
         {
-            var c = new Color(240, 250, 255, (int)Math.Min(120, sp));
-            for (int i = 1; i < 5; i++)
-            {
-                float k = i * 6;
-                float wx = X - Vx / sp * (14 + k), wy = Y - Vy / sp * (8 + k) + 2;
-                Raylib.DrawRectangle((int)(wx - cx - i), (int)(wy - cy), 1 + i / 2, 1, c);
-                Raylib.DrawRectangle((int)(wx - cx + i), (int)(wy - cy + 1), 1 + i / 2, 1, c);
-            }
-        }
-        Raylib.DrawTexturePro(tex, src, dst, Vector2.Zero, 0, Color.White);
-        if (Id == "sailboat")
-        {
-            var sail = SailTex();
-            Raylib.DrawTexture(sail, (int)(X - 6 - cx), (int)(Y - 22 - cy + bob), Color.White);
+            float L = BoatArt.Length(Id), hx = MathF.Cos(Heading), hy = MathF.Sin(Heading);
+            for (int d = -1; d <= 1; d += 2)
+                for (int i = 0; i < 3; i++)
+                {
+                    float u = L * (0.95f - i * 0.2f), v = (2.5f + i * 2.2f) * d, j = MathF.Sin(t * 17 + i * 2 + d);
+                    Raylib.DrawRectangle((int)(x + hx * u - hy * v), (int)(y + (hy * u + hx * v) * 0.74f + 1 + j), sp > 110 ? 3 : 2, 1, new Color(245, 252, 255, 210));
+                }
         }
     }
 
-    static Texture2D sailTex;
-    static bool sailMade;
-    static Texture2D SailTex()
+    void DrawOars(float x, float y)
     {
-        if (!sailMade) { sailTex = Art.Sail().ToTexture(); sailMade = true; }
-        return sailTex;
+        float hx = MathF.Cos(Heading), hy = MathF.Sin(Heading);
+        var wood = Pal.Hex("e0c090");
+        float beam = BoatArt.Beam(Id);
+        for (int d = -1; d <= 1; d += 2)
+        {
+            // the kayak has one paddle that dips left, then right
+            float ph = Row + (Id == "kayak" && d > 0 ? MathF.PI : 0);
+            float swing = MathF.Cos(ph) * 5.5f, lift = Math.Max(0, MathF.Sin(ph)) * 5;
+            float u0 = -1, v0 = beam * d, u1 = u0 - 1 + swing, v1 = (beam + 9) * d;
+            var a = new Vector2(x + hx * u0 - hy * v0 * (Id == "kayak" ? 0.2f : 1), y + (hy * u0 + hx * v0 * (Id == "kayak" ? 0.2f : 1)) * 0.74f - 5);
+            var b = new Vector2(x + hx * u1 - hy * v1, y + (hy * u1 + hx * v1) * 0.74f - lift + 1);
+            a = new(MathF.Floor(a.X), MathF.Floor(a.Y)); b = new(MathF.Floor(b.X), MathF.Floor(b.Y));
+            Raylib.DrawLineEx(a + new Vector2(0, 1), b + new Vector2(0, 1), 2, Pal.Outline);
+            Raylib.DrawLineV(a, b, wood);
+            Raylib.DrawRectangle((int)b.X - 1, (int)b.Y - 1, 3, 3, Pal.Outline);
+            Raylib.DrawRectangle((int)b.X - 1, (int)b.Y - 1, 2, 2, Id == "kayak" ? Pal.Hex("ffd050") : wood);
+            if (lift == 0 && Speed > 12) Raylib.DrawRectangle((int)b.X - 2, (int)b.Y + 2, 5, 1, new Color(240, 250, 255, 170));
+        }
     }
 }
 
@@ -178,6 +220,10 @@ public sealed class Player : Entity
     public bool Moving, Swimming;
     public Look Look;
     public float StepT;
+    // hopping: off ledges, and in and out of the boat
+    public float HopT, HopLen, Lift, Squash;
+    public Vector2 HopFrom, HopTo;
+    public Action HopDone;
 
     public Rectangle Feet(float x, float y) => new((int)x - 5, (int)y - 4, 10, 5);
 
@@ -193,12 +239,12 @@ public sealed class Player : Entity
 
     public override void DrawShadow(float cx, float cy)
     {
-        if (!Swimming) Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 6, 2, new Color(20, 30, 40, 70));
+        if (!Swimming) Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 6 - Lift * 0.2f, 2 - Lift * 0.05f, new Color(20, 30, 40, 70));
     }
 
     public override void Draw(float cx, float cy, float t)
     {
-        if (!Swimming) { DrawAt(X, Y, cx, cy, Frame); return; }
+        if (!Swimming || HopT > 0) { DrawAt(X, Y, cx, cy, Frame); return; }
         // swimming: only head & shoulders above the water, with ripples
         var sheet = People.Sheet(Look);
         float bob = MathF.Sin(t * 4) * 0.8f;
@@ -211,7 +257,13 @@ public sealed class Player : Entity
     public void DrawAt(float x, float y, float cx, float cy, int frame)
     {
         var sheet = People.Sheet(Look);
-        int bob = frame != 0 ? -1 : 0;
+        int bob = (frame != 0 ? -1 : 0) - (int)Lift;
+        if (Squash > 0)
+        {
+            // a soft landing: one pixel shorter and wider
+            Raylib.DrawTexturePro(sheet, new Rectangle(frame * 16, (int)Face * 16, 16, 16), new Rectangle((int)(x - 8 - cx) - 1, (int)(y - 15 - cy) + 2, 18, 14), Vector2.Zero, 0, Color.White);
+            return;
+        }
         Raylib.DrawTextureRec(sheet, new Rectangle(frame * 16, (int)Face * 16, 16, 16),
             new Vector2((int)(x - 8 - cx), (int)(y - 15 - cy + bob)), Color.White);
     }

@@ -215,6 +215,14 @@ public static class People
         ["cinder"] = new Look { Hat = "bandana", HatColor = "5a4a52", Hair = "spiky", HairColor = "2a2020", Skin = "c98a62", Shirt = "a04a2a", Pants = "3a3030" },
         ["orla"] = new Look { Hat = "none", Hair = "bun", HairColor = "e8e8e8", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a" },
         ["moon"] = new Look { Hat = "bucket", HatColor = "3a3a6a", Hair = "long", HairColor = "c8c8f0", Skin = "c8c0e0", Shirt = "2a2a4a", Pants = "1a1a2a" },
+        ["nib"] = new Look { Hat = "none", Hair = "spiky", HairColor = "c86a30", Skin = "f6cfa8", Shirt = "e8503a", Pants = "4a6ac0" },
+        ["wren"] = new Look { Hat = "bandana", HatColor = "8a5ab0", Hair = "long", HairColor = "5a3a2a", Skin = "c98a62", Shirt = "f4f0e8", Pants = "6a5a8a" },
+        ["bram"] = new Look { Hat = "straw", HatColor = "e0c070", Hair = "short", HairColor = "8a5a3a", Skin = "eab48a", Shirt = "6a9a5a", Pants = "4a6090" },
+        ["moss"] = new Look { Hat = "beanie", HatColor = "6a8a4a", Hair = "short", HairColor = "4a3a2a", Skin = "9a6444", Shirt = "c8a060", Pants = "4a4a3a" },
+        ["kiki"] = new Look { Hat = "cap", HatColor = "ffd050", Hair = "long", HairColor = "2a1e1a", Skin = "9a6444", Shirt = "5ac8c0", Pants = "f08a5a" },
+        ["sven"] = new Look { Hat = "beanie", HatColor = "e05a4a", Hair = "short", HairColor = "e8c878", Skin = "f4dcc8", Shirt = "4a6a9a", Pants = "3a3a4a" },
+        ["ash"] = new Look { Hat = "bucket", HatColor = "e8a030", Hair = "short", HairColor = "2a2a2a", Skin = "6e4630", Shirt = "8a8a94", Pants = "5a4a3a" },
+        ["lumi"] = new Look { Hat = "none", Hair = "bun", HairColor = "b0a0e8", Skin = "eab48a", Shirt = "6a5ab0", Pants = "3a3a5a" },
         ["gnomeking"] = new Look { Hat = "crown", Hair = "short", HairColor = "f0f0f0", Skin = "f6cfa8", Shirt = "3a7a3a", Pants = "5a3a2a" },
     };
 

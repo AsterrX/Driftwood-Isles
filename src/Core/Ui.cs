@@ -265,6 +265,40 @@ public static class Ui
         Text.Draw(text, r.CX(), r.Y + 2, tc ?? Pal.Ink, 1, Align.Center);
     }
 
+    /// <summary>Speech bubble with a picture in it.</summary>
+    public static void IconBubble(float x, float y, string icon, float pop = 1)
+    {
+        if (!Art.Icons.TryGetValue(icon, out var t)) return;
+        int s = (int)(9 * Math.Clamp(pop, 0.3f, 1));
+        var r = new Rectangle((int)x - s, (int)y - 4 - s * 2, s * 2, s * 2);
+        RRect(r.Inflate(1), Pal.Outline);
+        RRect(r, Pal.White);
+        Raylib.DrawRectangle((int)x - 2, (int)r.Bottom(), 5, 2, Pal.Outline); Raylib.DrawRectangle((int)x - 1, (int)r.Bottom() - 1, 3, 2, Pal.White);
+        Raylib.DrawRectangle((int)x - 1, (int)r.Bottom() + 2, 3, 1, Pal.Outline); Raylib.DrawRectangle((int)x, (int)r.Bottom() + 1, 1, 1, Pal.White);
+        if (pop >= 0.8f) Raylib.DrawTexture(t, (int)r.CX() - t.Width / 2, (int)r.CY() - t.Height / 2, Color.White);
+    }
+
+    /// <summary>A big square button with a picture on it.</summary>
+    public static bool Tile(Rectangle r, string icon, string key = null, string tip = null, string caption = null, Color? color = null, bool enabled = true, Action<float, float> draw = null)
+    {
+        bool hover = enabled && Input.Hover(r), down = hover && Input.MouseDown;
+        if (hover) HoverSound(r);
+        var face = color ?? Pal.PaperLight;
+        if (!enabled) face = Pal.PaperDark; else if (hover) face = Pal.Mix(face, Color.White, 0.4f);
+        var rr = down ? r.Move(0, 1) : r;
+        if (!down) RRect(r.Move(0, 2), Pal.Shade(Pal.WoodDark, 0.8f));
+        RRect(rr.Inflate(1), Pal.Outline);
+        RRect(rr, face);
+        Rect(rr.X + 2, rr.Y + 1, rr.Width - 4, 1, Pal.A(Color.White, 110));
+        float cy = rr.CY() - (caption != null ? 5 : 0) - (hover ? 1 : 0);
+        if (draw != null) draw(rr.CX(), cy); else Pics.Icon(icon, rr.CX(), cy, 2, enabled ? Color.White : new Color(255, 255, 255, 110));
+        if (caption != null) Text.Draw(caption, rr.CX(), rr.Bottom() - 10, Pal.Ink, 1, Align.Center);
+        if (key != null) Text.Draw(key, rr.X + 3, rr.Y + 2, Pal.InkLight);
+        if (Input.Hover(r) && tip != null) Tooltip(tip);
+        if (enabled && Input.Clicked(r)) { Snd.Play("click"); return true; }
+        return false;
+    }
+
     public static void Icon(Texture2D t, float x, float y, float scale = 1, Color? tint = null) =>
         Raylib.DrawTextureEx(t, new Vector2((int)x, (int)y), 0, scale, tint ?? Color.White);
 
@@ -275,6 +309,21 @@ public static class Ui
     public static void SpriteFlip(Texture2D t, float x, float y, bool flip, int scale = 1, Color? tint = null) =>
         Raylib.DrawTexturePro(t, new Rectangle(0, 0, flip ? -t.Width : t.Width, t.Height),
             new Rectangle((int)x, (int)y, t.Width * scale, t.Height * scale), Vector2.Zero, 0, tint ?? Color.White);
+
+    /// <summary>A rectangle in the middle of the screen.</summary>
+    public static Rectangle Center(int w, int h) => new((Game.VW - w) / 2, (Game.VH - h) / 2, w, h);
+
+    /// <summary>A "label  &lt; value &gt;" row. Returns -1, 0 or 1 for the arrow that was clicked.</summary>
+    public static int Cycle(Rectangle r, string label, string value, float valueW = 120, bool enabled = true)
+    {
+        Text.Draw(label, r.X, r.Y + 2, enabled ? Pal.Ink : Pal.InkLight);
+        float x = r.Right() - valueW;
+        int dir = 0;
+        if (Button(new Rectangle(x, r.Y, 14, 12), "<", enabled)) dir = -1;
+        Text.Draw(value, x + valueW / 2, r.Y + 2, enabled ? Pal.Ink : Pal.InkLight, 1, Align.Center);
+        if (Button(new Rectangle(r.Right() - 14, r.Y, 14, 12), ">", enabled)) dir = 1;
+        return dir;
+    }
 
     public static void Dim(int a = 120) => Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(18, 12, 28, a));
 

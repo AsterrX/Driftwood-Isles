@@ -125,14 +125,14 @@ public class ShopMenu : Menu
                 if (!S.Spend(e.Price)) return;
                 P.AddItem(e.Id, 1);
                 S.AutoHotbar("item:" + e.Id);
-                S.Toast($"+1 {e.Name}. Select it in your hotbar and press SPACE to use.", Pal.Gold, e.Icon);
+                S.Toast($"+1 {e.Name}", Pal.Gold, e.Icon);
                 break;
             case "boat":
                 if (P.Boats.Contains(e.Id)) { P.Boat = e.Id; if (!S.InBoat) S.Boat.Id = e.Id; Snd.Play("equip"); S.Toast($"Your {e.Name} is ready at the dock.", Pal.Paper, "boat"); return; }
                 if (!S.Spend(e.Price)) return;
                 P.Boats.Add(e.Id); P.Boat = e.Id;
                 if (!S.InBoat) S.Boat.Id = e.Id;
-                S.Toast($"Bought the {e.Name}! It's waiting where your old boat was.", Pal.Gold, "boat");
+                S.Toast($"{e.Name}!", Pal.Gold, "boat");
                 break;
             case "bag":
                 int lv = int.Parse(e.Id);
@@ -140,7 +140,7 @@ public class ShopMenu : Menu
                 if (lv > P.BagLevel + 1) { Snd.Play("error"); S.Toast("Buy the smaller bag first.", Pal.Red); return; }
                 if (!S.Spend(e.Price)) return;
                 P.BagLevel = lv;
-                S.Toast($"Your bag now holds {Items.BagSizes[lv]} fish!", Pal.Gold, "bag");
+                S.Toast($"Bag: {Items.BagSizes[lv]} fish!", Pal.Gold, "bag");
                 break;
         }
     }
@@ -297,6 +297,7 @@ public class BagMenu : Menu
 
     public BagMenu(Session s) : base(s) { }
     public void SetTab(int t) => tab = t;
+    public static Rectangle UpgradeRect(Rectangle r) => new(r.X + 64, r.Y + 6, 96, 15);
 
     protected override void Draw(float dt)
     {
@@ -304,6 +305,16 @@ public class BagMenu : Menu
         Ui.Title(r, "BAG");
         Text.Draw($"{S.P.Bag.Count}/{S.BagCap} FISH", r.Right() - 26, r.Y + 10, S.P.Bag.Count >= S.BagCap ? Pal.Red : Pal.InkLight, 1, Align.Right);
         if (Ui.CloseButton(r) || Esc() || Input.BagKey) { Close(); return; }
+        if (S.BagUpgradePrice > 0)
+        {
+            // sew on another pocket, right here
+            bool can = S.P.Coins >= S.BagUpgradePrice;
+            var u = UpgradeRect(r);
+            if (Ui.Button(u, "", true, false, can ? Pal.Accent : null, $"Bigger bag: {S.BagCap} > {Items.BagSizes[S.P.BagLevel + 1]} fish")) S.UpgradeBag();
+            Pics.Icon("bag_up", u.X + 10, u.CY() - (can ? (int)(MathF.Abs(MathF.Sin(T * 3)) * 2) : 0));
+            Text.Draw($"+{Items.BagSizes[S.P.BagLevel + 1] - S.BagCap}", u.X + 19, u.Y + 4, Pal.Ink);
+            Pics.Icon("coin", u.X + 48, u.CY()); Text.Draw(Util.Coins(S.BagUpgradePrice), u.X + 56, u.Y + 4, can ? Pal.Ink : Pal.Red);
+        }
         tab = Ui.Tabs(new Rectangle(r.X + 8, r.Y + 30, 300, 12), TabNames, tab);
         var body = new Rectangle(r.X + 8, r.Y + 48, r.Width - 16, r.Height - 54);
         switch (tab)
@@ -316,7 +327,7 @@ public class BagMenu : Menu
         }
         if (message != null)
         {
-            var mr = Ui.Panel(new Rectangle(60, 80, Game.VW - 120, 90));
+            var mr = Ui.Panel(Ui.Center(360, 90));
             Text.DrawWrapped(message, mr.X + 10, mr.Y + 10, (int)mr.Width - 20, Pal.Ink);
             if (Ui.Button(new Rectangle(mr.CX() - 30, mr.Bottom() - 20, 60, 13), "OK") || Input.Pressed(KeyboardKey.Enter)) message = null;
         }
@@ -502,7 +513,7 @@ public class RequestsMenu : Menu
 
     protected override void Draw(float dt)
     {
-        var r = Ui.Panel(new Rectangle(40, 18, Game.VW - 80, Game.VH - 36));
+        var r = Ui.Panel(Ui.Center(400, 234));
         Ui.Title(r, "TOBIAS'S REQUESTS");
         if (Ui.CloseButton(r) || Esc()) { Close(); return; }
         Text.Draw($"Completed: {S.P.BountiesDone}" + (S.P.BountiesDone < 5 ? "  (finish 5 for a Captain Hat!)" : ""), r.X + 10, r.Y + 31, Pal.InkLight);
