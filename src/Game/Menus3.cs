@@ -264,6 +264,13 @@ public class MapMenu : Menu
                 Pics.Icon("flag", c.X, c.Y);
                 if (Input.Hover(new Rectangle(c.X - 6, c.Y - 6, 12, 12))) Ui.Tooltip("Boat race");
             }
+        foreach (var f in S.Here)
+        {
+            var at = S.W.Surface(f.Puppet.Pl.X, f.Puppet.Pl.Y); var c = M(at.X, at.Y);
+            Raylib.DrawCircle((int)c.X, (int)c.Y, 9, Pal.Outline); Raylib.DrawCircle((int)c.X, (int)c.Y, 8, Hud.FriendColor(f));
+            Pics.Head(f.Hello.Look, c.X, c.Y);
+            if (Input.Hover(new Rectangle(c.X - 9, c.Y - 9, 18, 18)) && Input.Hover(view)) Ui.Tooltip(f.Name);
+        }
         if (S.GoalSpot() is Vector2 goal)
         {
             var g = S.W.Surface(goal.X, goal.Y); var c = M(g.X, g.Y);

@@ -85,9 +85,8 @@ public sealed partial class Session
             foreach (var c in Courses)
                 if (Vector2.DistanceSquared(at, c.Gates[0]) < 34 * 34)
                 {
-                    Race = new Race { Course = c, Ghost = Unpack(P.Ghosts.TryGetValue(c.Id, out var g) ? g : null) };
-                    Snd.Play("go");
-                    FloatAt("GO!", Boat.X, Boat.Y - 26, Pal.Green);
+                    if (LineT > 0) return;
+                    if (FriendsAtStart(c)) LineUp(c, true); else StartRace(c);
                     return;
                 }
             return;
@@ -106,9 +105,17 @@ public sealed partial class Session
         Finish(r);
     }
 
+    void StartRace(Course c)
+    {
+        Race = new Race { Course = c, Ghost = Unpack(P.Ghosts.TryGetValue(c.Id, out var g) ? g : null) };
+        Snd.Play("go");
+        FloatAt("GO!", Boat.X, Boat.Y - 26, Pal.Green);
+    }
+
     void Finish(Race r)
     {
         Race = null; raceRest = 4;
+        TellFinish(r.Course, r.T);
         string key = "race_" + r.Course.Id;
         float best = Record(key);
         int had = r.Course.Medal(best), got = r.Course.Medal(r.T);

@@ -495,6 +495,13 @@ public static class GuideContent
                 Player(r.CX(), r.Bottom() - 6, Dir.Down);
                 Ui.IconBubble(r.CX(), r.Bottom() - 24, Session.Emotes[(int)time % Session.Emotes.Length]);
             }),
+            C("Play with friends", "Press ESC, then Play with friends. Open a room and share the code!", r =>
+            {
+                Grass(r);
+                float y = r.Bottom() - 6;
+                Player(r.CX() - 20, y, Dir.Right); Player(r.CX() + 20, y, Dir.Left);
+                Pics.Icon("heart", r.CX(), r.Y + 14 + MathF.Sin(time * 3) * 2);
+            }),
             C("Bonk!", "Hold up a fish from your Bag, then press SPACE next to somebody.", r =>
             {
                 Grass(r);

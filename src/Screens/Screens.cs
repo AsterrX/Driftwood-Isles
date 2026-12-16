@@ -210,7 +210,7 @@ public sealed class PlayScreen : IScreen
         }
         if (S.TravelDark > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(8, 6, 12, (int)(255 * S.TravelDark)));
         if (S.Fade > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(20, 16, 30, (int)(255 * Math.Min(1, S.Fade))));
-        if (S.WantsQuit) { S.Save(); Game.Running = false; }
-        if (S.WantsTitle) { S.Save(); Game.Screen = new TitleScreen(); }
+        if (S.WantsQuit) { S.LeaveRoom(wait: true); S.Save(); Game.Running = false; }
+        if (S.WantsTitle) { S.LeaveRoom(); S.Save(); Game.Screen = new TitleScreen(); }
     }
 }

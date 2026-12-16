@@ -263,6 +263,7 @@ void main(){
             if (((int)(t * 4 + h.X)) % 3 == 0) Raylib.DrawPixel((int)(hx + MathF.Sin(t * 3) * 8), (int)hy - 3, Pal.Gold);
         }
         s.Fish.DrawUnder(cx, cy);
+        foreach (var f in s.Here) f.Puppet.Fish.DrawUnder(cx, cy);
         foreach (var f in s.Afloat)
         {
             var tex = Art.T["float_" + f.Kind];
@@ -278,32 +279,35 @@ void main(){
         // entities
         var ents = W.Visible(cx, cy, Game.VW, Game.VH, s.IsNight).ToList();
         if (!s.InBoat) ents.Add(s.Pl);
+        var puppets = new Dictionary<Entity, Session> { [s.Pl] = s };
+        foreach (var f in s.Here)
+        {
+            var p = f.Puppet;
+            bool Near(float x, float y) => Math.Abs(x - cx - Game.VW / 2) < Game.VW && Math.Abs(y - cy - Game.VH / 2) < Game.VH;
+            if (!p.InBoat && Near(p.Pl.X, p.Pl.Y)) { ents.Add(p.Pl); puppets[p.Pl] = p; }
+            if (Near(p.Boat.X, p.Boat.Y)) { ents.Add(p.Boat); SeatSailor(p); }
+        }
         foreach (var b in W.Balls) if (Math.Abs(b.X - cx - Game.VW / 2) < Game.VW && Math.Abs(b.Y - cy - Game.VH / 2) < Game.VH) ents.Add(b);
         if (Math.Abs(s.Boat.X - cx - Game.VW / 2) < Game.VW && Math.Abs(s.Boat.Y - cy - Game.VH / 2) < Game.VH) ents.Add(s.Boat);
         foreach (var e in ents) e.DrawShadow(cx, cy);
         DrawSeaLife(s, cx, cy, t);
         ents.Sort((a, b) => a.SortY.CompareTo(b.SortY));
-        s.Boat.DrawSailor = !s.InBoat ? null : (ox, oy) =>
-        {
-            var at = s.Body;
-            bool behind = s.Fish.RodBehind;
-            if (behind) s.Fish.DrawRod(ox, oy);
-            Raylib.DrawTextureRec(People.Sheet(s.Pl.Look), new Rectangle(0, (int)s.Pl.Face * 16, 16, 13), new Vector2((int)(at.X - 8 - ox), (int)(at.Y - 15 - oy)), Color.White);
-            if (!behind) s.Fish.DrawRod(ox, oy);
-        };
+        SeatSailor(s);
         foreach (var e in ents)
         {
             if (e is Player)
             {
-                bool behind = s.Fish.RodBehind;
-                if (behind) s.Fish.DrawRod(cx, cy);
+                var who = puppets[e];
+                bool behind = who.Fish.RodBehind;
+                if (behind) who.Fish.DrawRod(cx, cy);
                 e.Draw(cx, cy, t);
-                if (!behind) s.Fish.DrawRod(cx, cy);
-                DrawHeldFish(s, cx, cy);
+                if (!behind) who.Fish.DrawRod(cx, cy);
+                DrawHeldFish(who, cx, cy);
             }
             else e.Draw(cx, cy, t);
         }
         if (s.InBoat) DrawHeldFish(s, cx, cy);
+        foreach (var f in s.Here) { if (f.Puppet.InBoat) DrawHeldFish(f.Puppet, cx, cy); f.Puppet.Fish.DrawWorld(cx, cy, t); }
         s.Fish.DrawWorld(cx, cy, t);
 
         foreach (var r in s.Rockets)
@@ -444,6 +448,16 @@ void main(){
         }
     }
 
+    /// <summary>Puts whoever is sailing a boat on its bench, rod and all.</summary>
+    static void SeatSailor(Session s) => s.Boat.DrawSailor = !s.InBoat ? null : (ox, oy) =>
+    {
+        var at = s.Body;
+        bool behind = s.Fish.RodBehind;
+        if (behind) s.Fish.DrawRod(ox, oy);
+        Raylib.DrawTextureRec(People.Sheet(s.Pl.Look), new Rectangle(0, (int)s.Pl.Face * 16, 16, 13), new Vector2((int)(at.X - 8 - ox), (int)(at.Y - 15 - oy)), Color.White);
+        if (!behind) s.Fish.DrawRod(ox, oy);
+    };
+
     static void DrawHeldFish(Session s, float cx, float cy)
     {
         if (s.Fish.Busy || s.Pl.Swimming) return;
@@ -515,6 +529,7 @@ void main(){
             foreach (var f in s.W.Falls) if (f.kind == "lava") Glow(f.top.X - cx, f.top.Y + 14 - cy, 54, new Color(255, 120, 50, 255), Math.Max(dark, 0.3f));
             foreach (var (fx, fy, fc, ft) in s.Flashes) Glow(fx - cx, fy - cy, 150, fc, dark * Math.Min(1, ft) * 0.38f);
             foreach (var r in s.Rockets) Glow(r.X - cx, r.Y - r.Z - cy, 40, new Color(255, 200, 120, 255), dark);
+            foreach (var f in s.Here) { var b = f.Puppet.Body; Glow(b.X - cx, b.Y - 8 - cy, f.Puppet.InBoat ? 56 : s.InCave ? 78 : 30, f.Puppet.InBoat ? new Color(255, 200, 130, 255) : s.InCave ? new Color(190, 160, 120, 255) : new Color(70, 58, 48, 255), dark); }
             if (s.InBoat) Glow(s.Boat.X - cx, s.Boat.Y - cy - 4, 56, new Color(255, 200, 130, 255), dark);
             if (s.P.Flag("lighthouse_lit"))
             {

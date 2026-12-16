@@ -55,7 +55,7 @@ public static partial class Game
             float dt = Math.Min(0.1f, Raylib.GetFrameTime());
             Step(dt);
         }
-        if (Screen is PlayScreen ps) ps.S.Save();
+        if (Screen is PlayScreen ps) { ps.S.LeaveRoom(wait: true); ps.S.Save(); }
         RememberWindowSize();
         Settings.Save();
         Raylib.CloseAudioDevice();

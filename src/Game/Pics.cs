@@ -13,9 +13,10 @@ public static class Pics
     };
 
     /// <summary>Someone's face, 16 x 12 pixels times the scale, centred.</summary>
-    public static void Head(string npc, float cx, float cy, int scale = 1)
+    public static void Head(string npc, float cx, float cy, int scale = 1) => Head(People.NpcLooks.TryGetValue(npc, out var l) ? l : new Look(), cx, cy, scale);
+
+    public static void Head(Look look, float cx, float cy, int scale = 1)
     {
-        var look = People.NpcLooks.TryGetValue(npc, out var l) ? l : new Look();
         Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 16, 12), new Rectangle((int)(cx - 8 * scale), (int)(cy - 6 * scale), 16 * scale, 12 * scale), Vector2.Zero, 0, Color.White);
     }
 

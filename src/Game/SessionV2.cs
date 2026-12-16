@@ -138,6 +138,7 @@ public sealed partial class Session
                 if (it.Weather == "starfall" && !IsNight) { Snd.Play("error"); Toast("Stars only fall at night!", Pal.Red); return false; }
                 if (P.Weather == it.Weather) { Snd.Play("error"); Toast("The weather is already like that!", Pal.Red); return false; }
                 SetWeather(it.Weather, 4);
+                Tell("W|" + it.Weather);
                 Snd.Play("charm");
                 Burst(Pl.X, Pl.Y - 20, Pal.Hex("c8c0ff"), 24, 60);
                 Feel("wow");
@@ -223,8 +224,9 @@ public sealed partial class Session
     public float DerbyGoal => !derbyFree ? DerbyMedals[0] : DerbyMedals.FirstOrDefault(m => DerbyKg < m, DerbyMedals[2]);
     public static int DerbyMedal(float kg) => DerbyMedals.Count(m => kg >= m);
 
-    public void StartDerby(bool free = false)
+    public void StartDerby(bool free = false, bool tell = true)
     {
+        if (free && tell) { Tell("d"); foreach (var f in Friends.Values) f.DerbyKg = 0; }
         derbyFree = free;
         DerbyT = DerbyLength;
         DerbyKg = 0;
@@ -252,6 +254,7 @@ public sealed partial class Session
     void EndDerby()
     {
         DerbyT = 0;
+        TellDerbyEnd();
         int had = DerbyMedal(Record("derby")), got = DerbyMedal(DerbyKg);
         bool best = DerbyKg > Record("derby");
         if (best) SetRecord("derby", MathF.Round(DerbyKg * 10) / 10);
