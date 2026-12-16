@@ -448,6 +448,7 @@ public sealed partial class Session
         DerbyCatch(c.Item.W);
         if (f.Id == "treasure_chest" && AltarAwake && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchantment Stone inside!"; }
         P.AddStat("caught");
+        Tell($"c|{c.Item.Fid}|{c.Item.W:0.##}|{c.Item.Mut}|{(DerbyOn ? DerbyKg : 0):0.0}");
         if (Rod.Ability == "Gnome Gift" && Util.Chance(0.15))
         {
             int tip = Util.RandI(10, 40) + (int)(c.Item.Value * 0.3f);

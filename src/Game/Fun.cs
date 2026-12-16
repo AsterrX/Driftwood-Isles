@@ -9,6 +9,8 @@ public sealed class Ball : Entity
     public float Z, Vx, Vy, Vz, HomeX, HomeY, Spin, Cool, Idle;
     public int Juggle;          // kicks since it last touched the ground
     public Vector2 Goal;        // the middle of the goal line
+    public bool Mine = true;    // kicked last by this player (or by a child, when hosting): they keep the score
+    bool rolling;
     public string Region;
     float scored;
 
@@ -23,6 +25,8 @@ public sealed class Ball : Entity
         Cool = 0.22f; Idle = 0;
         Juggle = Z > 1 || Vz > 5 ? Juggle + (player ? 1 : 0) : player ? 1 : 0;
         Vx = dir.X * speed; Vy = dir.Y * speed; Vz = up; Z = Math.Max(Z, 0.5f);
+        Mine = true; rolling = true;
+        s.TellBall(this);
         Snd.PlayVar("kick", 0.1f, Math.Min(1, 0.45f + speed / 300));
         if (!player) return;
         s.P.AddStat("kicks");
@@ -54,6 +58,8 @@ public sealed class Ball : Entity
             if (Blocked(s, X + Vx * dt, Y)) Vx *= -0.6f; else X += Vx * dt;
             if (Blocked(s, X, Y + Vy * dt)) Vy *= -0.6f; else Y += Vy * dt;
         }
+        // once it lies still, whoever kicked it tells the others exactly where
+        if (Mine && rolling && sp < 1.5f && Z <= 0) { rolling = false; s.TellBall(this); }
         // over the line?
         if (scored > 0) { scored -= dt; if (scored <= 0) Reset(); return; }
         if (MathF.Abs(X - Goal.X) < 14 && Y > Goal.Y - 6 && Y < Goal.Y + 1 && Z < 15 && Vy < 12)
@@ -71,7 +77,7 @@ public sealed class Ball : Entity
             Kick(s, Vector2.Normalize(dir), 84, 84, true);
         }
         Idle += dt;
-        if (Idle > 25 && d2 > 160 * 160 && Vector2.DistanceSquared(new(X, Y), new(HomeX, HomeY)) > 30 * 30) Reset();
+        if (Idle > 25 && Vector2.DistanceSquared(s.Nearest(X, Y).at, new(X, Y)) > 160 * 160 && Vector2.DistanceSquared(new(X, Y), new(HomeX, HomeY)) > 30 * 30) Reset();
     }
 
     static bool Blocked(Session s, float x, float y) => s.W.Collides(new Rectangle((int)x - 3, (int)y - 3, 6, 4), true);
@@ -103,7 +109,7 @@ public sealed partial class Session
     public string Emote;
     public float EmoteT;
     float wheelT;
-    readonly List<(Npc n, string icon, float at)> replies = new();
+    readonly List<(Npc n, string icon, float at, Vector2 to)> replies = new();
 
     public Vector2 WheelSpot(int i) { float a = -MathF.PI / 2 + i * MathF.PI / 4; return new Vector2(MathF.Cos(a) * 38, MathF.Sin(a) * 34); }
     public Vector2 WheelCentre => new(Math.Clamp(Body.X - CamX, 60, Game.VW - 60), Math.Clamp(Body.Y - 8 - CamY, 56, Game.VH - 84));
@@ -134,13 +140,19 @@ public sealed partial class Session
         Emote = icon; EmoteT = 2.2f;
         Learn("emote");
         Snd.Play("pop", 1 + Array.IndexOf(Emotes, icon) * 0.04f);
+        Tell("e|" + icon);
+        NpcsAnswer(icon, new Vector2(Pl.X, Pl.Y));
+        if (icon == "heart") Hearts(Pl.X, Pl.Y - 18, 3);
+    }
+
+    void NpcsAnswer(string icon, Vector2 at)
+    {
         foreach (var n in W.Npcs)
         {
-            if (!n.Visible || Vector2.DistanceSquared(new(n.X, n.Y), new(Pl.X, Pl.Y)) > 100 * 100) continue;
+            if (!n.Visible || Vector2.DistanceSquared(new(n.X, n.Y), at) > 100 * 100) continue;
             string back = icon switch { "angry" => "wow", "smile" => "wave", "wow" => "dots", "zzz" => "zzz", _ => icon };
-            replies.Add((n, back, Time + Util.Rand(0.35f, 0.9f)));
+            replies.Add((n, back, Time + Util.Rand(0.35f, 0.9f), at));
         }
-        if (icon == "heart") Hearts(Pl.X, Pl.Y - 18, 3);
     }
 
     void UpdateFeelings(float dt)
@@ -149,10 +161,10 @@ public sealed partial class Session
         if (Pl.HopT <= 0) Pl.Lift = EmoteT > 0 && !InBoat && !Pl.Swimming && Emote is "laugh" or "music" or "wow" or "heart" && EmoteT > 0.9f ? MathF.Abs(MathF.Sin(EmoteT * 8)) * 4 : 0;
         for (int i = replies.Count - 1; i >= 0; i--)
         {
-            var (n, icon, at) = replies[i];
+            var (n, icon, at, to) = replies[i];
             if (Time < at) continue;
             replies.RemoveAt(i);
-            n.LookAt(Pl.X, Pl.Y); n.Feel(icon, 1.8f, icon is "laugh" or "music" or "heart" or "wow");
+            n.LookAt(to.X, to.Y); n.Feel(icon, 1.8f, icon is "laugh" or "music" or "heart" or "wow");
         }
     }
 
@@ -176,6 +188,10 @@ public sealed partial class Session
                 Burst(n.X, n.Y - 14, Color.White, 8, 60);
             }
         foreach (var c in W.Critters) if (!c.Gone && Vector2.Distance(new(c.X, c.Y), hit) < 26) c.Scare(Pl.X, Pl.Y);
+        int friend = 0;
+        foreach (var fr in Here)
+            if (friend == 0 && Vector2.Distance(fr.Puppet.Body - new Vector2(0, 5), hit) < 16) { friend = fr.Id; any = true; P.AddStat("bonks"); Burst(fr.Puppet.Body.X, fr.Puppet.Body.Y - 14, Color.White, 8, 60); }
+        Tell("b|" + friend);
         if (any) { Snd.PlayVar("bonk", 0.12f); Shake = Math.Max(Shake, 0.1f); return; }
         var fd = FishData.ById[held.Fid];
         Burst(Pl.X, Pl.Y - 30, Pal.Rarity(fd.Rarity), 8, 40);
@@ -184,15 +200,14 @@ public sealed partial class Session
     // ------------------------------------------------------------------ ball games
     public void GoalScored(Ball b)
     {
-        P.AddStat("goals");
+        if (b.Mine) P.AddStat("goals");
         Snd.Play("tada"); Snd.Play("whistle");
         Shake = 0.15f;
         FloatAt("GOAL!", b.Goal.X, b.Goal.Y - 26, Pal.Gold);
         for (int i = 0; i < 46; i++)
             Parts.Add(new Particle { X = b.Goal.X + Util.Rand(-16, 16), Y = b.Goal.Y - 14, Vx = Util.Rand(-60, 60), Vy = Util.Rand(-95, -30), G = 110, Life = Util.Rand(0.8f, 1.6f), Max = 1.6f, C = Pal.HSV(Util.Rand(0, 1), 0.55f, 1), Size = 2, Kind = "confetti" });
-        if (P.Stat("goal_day") != P.Day) { P.Stats["goal_day"] = P.Day; P.Stats["goals_today"] = 0; }
-        P.AddStat("goals_today");
-        if (P.Stat("goals_today") <= 10) AddXp(6);
+        if (b.Mine && P.Stat("goal_day") != P.Day) { P.Stats["goal_day"] = P.Day; P.Stats["goals_today"] = 0; }
+        if (b.Mine) { P.AddStat("goals_today"); if (P.Stat("goals_today") <= 10) AddXp(6); }
         foreach (var n in W.Npcs) if (Vector2.Distance(new(n.X, n.Y), new(b.X, b.Y)) < 150) n.Feel(n.Key is "nib" or "kiki" ? "laugh" : "wow", 2, true);
     }
 
@@ -204,7 +219,9 @@ public sealed partial class Session
     {
         if (InCave) { Snd.Play("error"); Feel("dots"); return false; }
         var f = Player.Vec(Pl.Face) * 16;
-        Rockets.Add(new Rocket { X = Pl.X + f.X, Y = Pl.Y + f.Y, C = Pal.HSV(Util.Rand(0, 1), 0.6f, 1) });
+        float hue = Util.Rand(0, 1);
+        Rockets.Add(new Rocket { X = Pl.X + f.X, Y = Pl.Y + f.Y, C = Pal.HSV(hue, 0.6f, 1) });
+        Tell($"f|{F(Pl.X + f.X)}|{F(Pl.Y + f.Y)}|{hue:0.00}");
         Snd.PlayVar("launch", 0.08f);
         P.AddStat("fireworks");
         return true;
@@ -214,7 +231,7 @@ public sealed partial class Session
     {
         SwingT = Math.Max(0, SwingT - dt);
         UpdateFeelings(dt);
-        foreach (var b in W.Balls) if (Vector2.DistanceSquared(new(b.X, b.Y), new(Pl.X, Pl.Y)) < 700 * 700) b.Update(this, dt);
+        foreach (var b in W.Balls) if (Vector2.DistanceSquared(new(b.X, b.Y), Nearest(b.X, b.Y).at) < 700 * 700) b.Update(this, dt);
         for (int i = Flashes.Count - 1; i >= 0; i--) { var f = Flashes[i]; f.t -= dt; if (f.t <= 0) Flashes.RemoveAt(i); else Flashes[i] = f; }
         for (int i = Rockets.Count - 1; i >= 0; i--)
         {

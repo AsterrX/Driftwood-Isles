@@ -4,7 +4,7 @@ using Raylib_cs;
 namespace Driftwood;
 
 /// <summary>Automated visual test: renders every screen to PNGs (run with --shots DIR).</summary>
-public static class Tester
+public static partial class Tester
 {
     static string dir;
     static int fails;
@@ -53,6 +53,7 @@ public static class Tester
         if (quick == "2") { RideShots(); return; }
         if (quick == "3") { UiShots(); return; }
         if (quick == "4") { Game.StartSession(new Profile { Name = "Robin" }, 2); var qs = ((PlayScreen)Game.Screen).S; Frames(5); qs.Menu = null; FunFeatures(qs); return; }
+        if (quick == "6") { Try("friends", FriendsTest); return; }
         if (quick == "5") { OldSaves(Environment.GetEnvironmentVariable("DI_SAVES")); return; }
         Try("title", () => { Game.Screen = new TitleScreen(); Frames(20); Shot("01_title"); });
         Try("select", () =>

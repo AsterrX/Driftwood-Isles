@@ -38,6 +38,7 @@ public sealed partial class Session
             RememberPositions();
             FixedUpdate(Tick);
         }
+        UpdateNet(dt);
 
         Target = Menu == null && Result == null && !Fish.Busy ? FindTarget() : null;
         UpdateRegion(dt);
@@ -109,7 +110,7 @@ public sealed partial class Session
     {
         Time += dt;
         P.PlayTime += dt;
-        if (Menu == null || !Menu.PausesTime) AdvanceTime(dt);
+        if (Menu == null || !Menu.PausesTime || Online) AdvanceTime(dt);
         Fade = Math.Max(0, Fade - dt * 0.7f);
         Shake = Math.Max(0, Shake - dt);
         Pl.Squash = Math.Max(0, Pl.Squash - dt);
@@ -118,7 +119,7 @@ public sealed partial class Session
         else if (Pl.HopT > 0) UpdateHop(dt);
         else if (free)
         {
-            bool still = Fish.Busy;
+            bool still = Fish.Busy || LineT > 0;
             if (InBoat) MoveBoat(dt, still ? 0 : moveX, still ? 0 : moveY, !still && boostHeld);
             else if (!still) MovePlayer(dt, moveX, moveY);
             else Pl.Moving = false;
@@ -136,7 +137,9 @@ public sealed partial class Session
         UpdateHotspots(dt);
         UpdateDerby(dt);
         UpdateFun(dt);
+        UpdateLineUp(dt);
         UpdateRace(dt);
+        UpdateDerbyVerdict();
         if (!InBoat) Boat.UpdateWake(dt);
         UpdateFlotsam(dt);
         UpdateFoliage(dt);
@@ -184,6 +187,7 @@ public sealed partial class Session
         P.CoffeeHours = Math.Max(0, P.CoffeeHours - hours);
         P.FedHours = Math.Max(0, P.FedHours - hours);
         if (geodeDay != P.Day) RefreshGeodes();
+        if (!IsHost) return;        // the host decides about the weather
         P.WeatherLeft -= hours;
         if (P.WeatherLeft <= 0)
         {
@@ -617,8 +621,9 @@ public sealed partial class Session
         return lines.ToArray();
     }
 
-    public void RestUntil(float hour)
+    public void RestUntil(float hour, bool tell = true)
     {
+        if (tell) Tell($"z|{hour:0.00}");
         if (hour <= P.Clock) P.Day++;
         P.Clock = hour;
         Fade = 1.2f;

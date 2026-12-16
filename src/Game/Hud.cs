@@ -117,6 +117,7 @@ public static class Hud
         }
         Buff("tea", P.LuckHours, 3, $"+50% luck   {P.LuckHours:0.0}h");
         Buff("coffee", P.CoffeeHours, 3, $"Faster feet & bites   {P.CoffeeHours:0.0}h");
+        if (s.Company) Buff("heart", 1, 1, $"Fishing together: +{Session.CompanyLuck * 100:0}% luck");
         Buff("pan", P.FedHours, 8, $"+{P.FedLuck * 100:0}% luck, faster bites   {P.FedHours:0.0}h");
     }
 
@@ -229,10 +230,12 @@ public static class Hud
             Ui.Bar(new Rectangle(dr.X + 5, dr.Y + 17, 82, 3), s.DerbyKg / s.DerbyGoal, Pal.Hex("7ab87a"));
         }
         if (s.Race != null) DrawRaceUi(s);
+        DrawFriends(s);
         if (play)
         {
             if (s.Race != null) { var rc = s.Race; Pointer(s, rc.Course.Gates[rc.Next % rc.Course.Gates.Count], (x, y) => Pics.Icon("flag", x, y), Pal.Hex("ffb030")); }
-            else if (!s.Fish.Busy && s.GoalSpot() is Vector2 spot)
+            foreach (var f in s.Here) Pointer(s, s.WayTo(new Vector2(f.Puppet.Pl.X, f.Puppet.Pl.Y)), (x, y) => Pics.Head(f.Hello.Look, x, y), FriendColor(f));
+            if (s.Race == null && !s.Fish.Busy && s.GoalSpot() is Vector2 spot)
             {
                 var (q, step, ready, npc) = s.Goal();
                 Pointer(s, s.WayTo(spot), (x, y) => { if (npc != null) Pics.Head(npc, x, y); else if (q.Objectives[step].Type.StartsWith("catch") || q.Objectives[step].Type == "deliver") Pics.Icon("fish", x, y); else Pics.Objective(q.Objectives[step], x, y); }, ready ? Pal.Green : Pal.Gold);
@@ -254,9 +257,39 @@ public static class Hud
         Ui.Panel(p, Style.Dark, false);
         int live = r.Course.Medal(r.T);
         BoardMenu.Medal(p.X + 13, p.Y + 14, live);
+        var (place, of) = s.Placing();
+        if (of > 1) Text.DrawOutlined($"{place}/{of}", p.CX(), p.Bottom() + 4, place == 1 ? Pal.Gold : Pal.White, Pal.Outline, 2, Align.Center);
         Text.Draw($"{r.T:0.0}", p.CX() + 6, p.Y + 4, r.PassT > 0 ? Pal.Gold : Pal.White, 1, Align.Center);
         Text.Draw($"{r.Next - 1}/{r.Course.Gates.Count}", p.Right() - 5, p.Y + 4, Pal.Hex("f0dca0"), 1, Align.Right);
         if (live > 0) Ui.Bar(new Rectangle(p.X + 27, p.Y + 17, 71, 3), 1 - (r.T - (live < 3 ? r.Course.Par(live + 1) : 0)) / (r.Course.Par(live) - (live < 3 ? r.Course.Par(live + 1) : 0)), live == 3 ? Pal.Gold : live == 2 ? Pal.Hex("d0d8e4") : Pal.Hex("d08a50"));
+    }
+
+    static readonly string[] FriendColors = { "ff9a5a", "7ad0ff", "c8f07a", "ff9ad0" };
+    public static Color FriendColor(Friend f) => Pal.Hex(FriendColors[f.Id % FriendColors.Length]);
+
+    /// <summary>Who is here: faces under the sky, with their haul during a derby. Also the countdown of a race.</summary>
+    static void DrawFriends(Session s)
+    {
+        if (s.Online)
+        {
+            float y = 34;
+            foreach (var f in s.Here.OrderByDescending(f => s.DerbyOn ? f.DerbyKg : -f.Id))
+            {
+                string say = s.DerbyOn ? $"{f.DerbyKg:0.0} kg" : f.Name;
+                int w = 24 + Text.Width(say);
+                var r = new Rectangle(Game.VW - 4 - w, y, w, 16);
+                Ui.Panel(r, Style.Dark, false);
+                Pics.Head(f.Hello.Look, r.X + 11, r.CY());
+                Text.Draw(say, r.X + 20, r.Y + 5, FriendColor(f));
+                y += 19;
+            }
+            if (s.Net == Session.Link.Lost) { var r = new Rectangle(Game.VW - 22, y, 18, 16); Ui.Panel(r, Style.Dark, false); if (s.Time % 1 < 0.6f) Pics.Icon("wifi", r.CX(), r.CY()); if (Input.Hover(r)) Ui.Tooltip("Reconnecting..."); }
+        }
+        if (s.LineT > 0)
+        {
+            int n = (int)MathF.Ceiling(s.LineT); float k = s.LineT - (n - 1);
+            Text.DrawOutlined(n.ToString(), Game.VW / 2, Game.VH / 2 - 70 - (int)(k * 6), n == 1 ? Pal.Hex("ff9a8a") : Pal.Gold, Pal.Outline, 4, Align.Center);
+        }
     }
 
     static void DrawWheel(Session s)
@@ -577,6 +610,17 @@ public static class Hud
             }
             if (mark != null && !targeted) Pics.Icon(mark == "!" ? "excl" : "check", nx, ny - 8 + MathF.Sin(s.Time * 4) * 1.5f);
             if (targeted) Text.DrawOutlined(n.Name, nx, ny - 29, Pal.White, Pal.Outline, 1, Align.Center);
+        }
+        foreach (var f in s.Here)
+        {
+            var p = f.Puppet; var b = p.Body;
+            float fx = b.X - cx, fy = b.Y - cy;
+            if (fx < -40 || fy < -40 || fx > Game.VW + 40 || fy > Game.VH + 60) continue;
+            var fish = p.HeldFish;
+            int up = fish != null && !p.Fish.Busy && !p.Pl.Swimming ? 13 * (fish.W >= 100 ? 3 : fish.W >= 5 ? 2 : 1) : 0;
+            if (p.EmoteT > 0) Ui.IconBubble(fx, fy - 17 - up, p.Emote, Math.Min(1, p.EmoteT * 5));
+            else if (p.Fish.State == "bite") Ui.Bubble(fx, fy - 24 - (int)(MathF.Abs(MathF.Sin(s.Time * 14)) * 3), "!", Pal.Red);
+            else Text.DrawOutlined(f.Name, fx, fy - 27 - up, FriendColor(f), Pal.Outline, 1, Align.Center);
         }
         if (s.EmoteT > 0 && s.Emote != null) Ui.IconBubble(s.Body.X - cx, s.Body.Y - cy - 17, s.Emote, Math.Min(1, Math.Min(s.EmoteT * 5, (2.2f - s.EmoteT) * 8 + 0.3f)));
         // what's left in the sails

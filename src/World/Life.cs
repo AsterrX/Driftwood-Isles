@@ -59,6 +59,25 @@ public sealed class Npc : Entity
     /// <summary>Back to where they live, standing still.</summary>
     public void GoHome() { X = HomeX; Y = HomeY; Face = Home; goal = null; wait = 3; }
 
+    // ---- when playing at a friend's, their game decides where everyone walks
+    public string Told;                  // what the host last told the others about them
+    Vector2? follow;
+    Dir followFace;
+    public void Follow(float x, float y, Dir face) { follow = new Vector2(x, y); followFace = face; }
+    public void Unfollow() { follow = null; goal = null; Told = null; }
+
+    void FollowAlong(Session s, float dt, Vector2 to)
+    {
+        float gx = to.X - X, gy = to.Y - Y, l = MathF.Sqrt(gx * gx + gy * gy);
+        if (l > 70) { X = to.X; Y = to.Y; l = 0; }
+        if (l < 0.6f) { X = to.X; Y = to.Y; goal = null; anim = 0; Face = followFace; return; }
+        // a little faster when falling behind
+        float step = Math.Min(l, Math.Max(12, pace) * (0.9f + l * 0.05f) * dt);
+        X += gx / l * step; Y += gy / l * step;
+        goal = to; anim += dt * (4 + pace * 0.08f);
+        Face = Math.Abs(gx) > Math.Abs(gy) ? (gx > 0 ? Dir.Right : Dir.Left) : (gy > 0 ? Dir.Down : Dir.Up);
+    }
+
     public void LookAt(float px, float py)
     {
         float dx = px - X, dy = py - Y;
@@ -69,8 +88,10 @@ public sealed class Npc : Entity
     {
         EmoteT = Math.Max(0, EmoteT - dt);
         hop = Math.Max(0, hop - dt);
-        float px = s.Pl.X, py = s.Pl.Y, dx = px - X, dy = py - Y, d2 = dx * dx + dy * dy;
-        if (d2 > 560 * 560) { met = false; return; }
+        var (close, closeBoat) = s.Nearest(X, Y);
+        float px = close.X, py = close.Y, dx = px - X, dy = py - Y, d2 = dx * dx + dy * dy;
+        bool led = s.NpcsFollow && follow != null;
+        if (d2 > 560 * 560) { met = false; if (led) { X = follow.Value.X; Y = follow.Value.Y; goal = null; } return; }
         bool late = s.P.Clock is >= 22 or < 5.5f, sleepy = late && !NightOnly && Key is not ("orla" or "lumi");
         nextEmote -= dt;
         if (nextEmote <= 0 && d2 < 260 * 260)
@@ -80,8 +101,16 @@ public sealed class Npc : Entity
             Emote = e; Words = null; EmoteT = 2.2f;
         }
 
+        if (led)
+        {
+            FollowAlong(s, dt, follow.Value);
+            if (goal == null && d2 < 34 * 34 && !closeBoat) { LookAt(px, py); if (!met) { met = true; if (EmoteT <= 0 && !sleepy) Feel("wave", 1.4f, Villager); } }
+            if (d2 > 130 * 130) met = false;
+            return;
+        }
+
         // a ball! children can't leave one alone
-        if (Key is "nib" or "kiki" && s.Menu == null && !sleepy)
+        if (Key is "nib" or "kiki" && (s.Menu == null || s.Online) && !sleepy)
             foreach (var b in s.W.Balls)
             {
                 float bx = b.X - X, by = b.Y - Y, bl = MathF.Sqrt(bx * bx + by * by);
@@ -104,7 +133,7 @@ public sealed class Npc : Entity
 
         // someone's here: stop, look, and say hello the first time
         bool near = d2 < 34 * 34 || (d2 < 60 * 60 && s.Menu is NpcMenu);
-        if (near && !s.InBoat)
+        if (near && !closeBoat)
         {
             goal = null; anim = 0; wait = Math.Max(wait, 1.2f);
             LookAt(px, py);
@@ -419,6 +448,7 @@ public static partial class Art
         Ic("clover", c => { var g = Pal.Hex("6ac05a"); c.Circle(4, 4, 2.1f, g); c.Circle(8, 4, 2.1f, g); c.Circle(4, 8, 2.1f, g); c.Circle(8, 8, 2.1f, g); c.Line(6, 6, 7, 11, Pal.Hex("4a8a3a")); });
         Ic("wheel", c => { c.Circle(6, 6, 4.6f, Pal.Hex("b8804a")); c.Circle(6, 6, 3, Pal.Clear); c.Line(6, 0, 6, 11, Pal.Hex("8a5a34")); c.Line(0, 6, 11, 6, Pal.Hex("8a5a34")); c.Circle(6, 6, 1.2f, Pal.Gold); });
         Ic("pan", c => { c.Ellipse(5, 7, 4.5f, 2.6f, Pal.Hex("4a4a58")); c.Rect(8, 6, 4, 2, Pal.Hex("8a5a34")); c.Ellipse(5, 6, 2.6f, 1.3f, Pal.Hex("ffb070")); });
+        Ic("wifi", c => { for (int i = 0; i < 3; i++) c.Rect(2 + i * 3, 8 - i * 3, 2, 3 + i * 3, i == 2 ? Pal.Red : Color.White); });
         Ic("ball", c => { c.Circle(6, 6, 4.8f, Color.White); c.Poly(new[] { (6f, 6f), (2f, 2f), (6f, 1f) }, Pal.Hex("e86050")); c.Poly(new[] { (6f, 6f), (11f, 5f), (9f, 10f) }, Pal.Hex("5aa8e0")); c.Poly(new[] { (6f, 6f), (2f, 9f), (1f, 5f) }, Pal.Hex("ffd050")); });
         Ic("rocket", c => { c.Line(3, 11, 5, 6, Pal.Hex("a8784a")); c.Rect(4, 3, 4, 6, Pal.Hex("e86050")); c.Poly(new[] { (6f, 0f), (9f, 3f), (3f, 3f) }, Pal.Gold); c.Rect(4, 5, 4, 1, Color.White); });
         Ic("flag", c => { c.Line(2, 1, 2, 11, Pal.Hex("8a5a34")); for (int y = 0; y < 3; y++) for (int x = 0; x < 4; x++) c.Rect(3 + x * 2, 1 + y * 2, 2, 2, (x + y) % 2 == 0 ? Color.White : Pal.Hex("3a3a4a")); });

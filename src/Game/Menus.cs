@@ -357,13 +357,14 @@ public class PauseMenu : Menu
 
     protected override void Draw(float dt)
     {
-        int w = 170, h = 150;
+        int w = 170, h = 167;
         var r = Ui.Panel(new Rectangle((Game.VW - w) / 2, (Game.VH - h) / 2, w, h));
         Text.Draw("PAUSED", r.CX(), r.Y + 8, Pal.Ink, 2, Align.Center);
         Text.Draw($"{S.P.Name}  -  {Util.PlayTime(S.P.PlayTime)}", r.CX(), r.Y + 27, Pal.InkLight, 1, Align.Center);
         var items = new (string, Action)[]
         {
             ("Resume", Close),
+            (S.Online ? "Friends" : "Play with friends", () => S.Menu = new FriendsMenu(S)),
             ("Guide", () => S.Menu = new GuideMenu(S)),
             ("Settings", () => S.Menu = new SettingsMenu(S)),
             ("Save game", () => { S.Save(); S.Toast("Game saved!", Pal.Green, "check"); Close(); }),

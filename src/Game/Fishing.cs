@@ -87,6 +87,28 @@ public sealed class Fishing
 
     Vector2 Tip() => Pose().tip;
 
+    /// <summary>Copies what a friend is doing, for their puppet.</summary>
+    public void Act(Moment m, float dt)
+    {
+        if (m.AimX != 0 || m.AimY != 0) Aim = Vector2.Normalize(new Vector2(m.AimX, m.AimY));
+        Power = m.Power;
+        if (m.Fishing != State)
+        {
+            T = 0;
+            if (m.Fishing == "cast") { CastFrom = Tip(); CastTo = new Vector2(m.BobX, m.BobY); }
+            if (m.Fishing == "bite") ripples.Add(new Vector3(m.BobX, m.BobY, 0));
+            State = m.Fishing;
+        }
+        T += dt;
+        if (State is "wait" or "bite" or "reel")
+        {
+            Bob = new Vector2(m.BobX, m.BobY);
+            if (Util.Chance(dt * (State == "reel" ? 5 : 0.7f))) ripples.Add(new Vector3(Bob, 0));
+        }
+        for (int i = ripples.Count - 1; i >= 0; i--) { var r = ripples[i]; r.Z += dt; if (r.Z > 1.2f) ripples.RemoveAt(i); else ripples[i] = r; }
+        UpdatePose(dt);
+    }
+
     public bool RodBehind => Pose().behind;
 
     /// <summary>Draws the rod in the hands. Called before or after the player, depending on RodBehind.</summary>
@@ -221,7 +243,7 @@ public sealed class Fishing
 
     public float Luck()
     {
-        float l = Rod.Luck + S.Perk("clover") + (S.P.FedHours > 0 ? S.P.FedLuck : 0);
+        float l = Rod.Luck + S.Perk("clover") + (S.Company ? Session.CompanyLuck : 0) + (S.P.FedHours > 0 ? S.P.FedLuck : 0);
         var b = S.Bait;
         if (b != null) l += b.Luck + (S.IsNight ? b.NightLuck : 0);
         if (Hotspot != null) l += 0.5f;

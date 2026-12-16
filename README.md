@@ -40,6 +40,18 @@ New to the game? Press **ESC** and open the **Guide**. It has pictures of everyt
 | ESC | Menu: Guide, Settings, Save, Characters, Quit |
 | F11 | Fullscreen |
 
+## Play with friends
+
+2 to 4 players can share the same islands over the internet. Press **ESC**, choose **Play with friends**, and one of you opens a room. Send the 5-letter code to the others and they can join, from a Mac or a PC.
+
+- Everybody keeps their own character, coins, bag and quests.
+- You see each other walk, sail, fish and show off catches. Time, weather and villagers are shared.
+- Fishing close to a friend makes you both a little luckier.
+- Sail to a race start together for a 3-2-1 start, or start a derby and see who lands the most.
+- If someone loses the connection, they get their place back. If the one who opened the room leaves, the others keep playing.
+
+Everyone needs the same version of the game.
+
 ## What's in the game
 
 - **Hills, cliffs and caves:** every big island has high ground with stairs. Echo Cavern, Crystal Grotto and the Magma Tunnels have their own fish, treasure and geodes to crack open.
@@ -75,6 +87,18 @@ dotnet run -c Release                 # run from source
 dotnet run -c Release -- --shots DIR  # automated visual test and gameplay playtest
 ```
 
+### The relay
+
+Rooms go through a small relay in `relay/`, a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that fits in the free plan. It only passes messages on: no accounts, nothing stored, and players never see each other's IP address.
+
+```bash
+cd relay && npm install
+npm run dev                            # a relay on your own computer, at ws://127.0.0.1:8787
+npm run deploy                         # put it online (asks you to sign in to Cloudflare)
+```
+
+The game uses the address in `src/Net/Relay.cs`. Set `DI_RELAY` to try another one. `tools/test_friends.sh PROGRAM OUTDIR` plays the game with several players against the local relay.
+
 ## Project layout
 
 ```
@@ -84,6 +108,7 @@ src/Art       procedural pixel art (characters, fish, tiles, buildings, icons)
 src/Audio     synthesizer, music composer, sound effects, mixer
 src/World     island generation, docks, collisions, zones, baked terrain
 src/Game      session logic, fishing, rendering and shaders, HUD, menus
+src/Net       playing with friends
 src/Screens   title, character select, creator, gameplay
 ```
 
