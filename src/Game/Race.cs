@@ -12,9 +12,9 @@ public sealed class Course
     public int Tier;
 
     /// <summary>Time to beat for bronze (1), silver (2) and gold (3).</summary>
-    public float Par(int medal) => Length / ((medal switch { 3 => 190f, 2 => 140f, _ => 95f }) * (1 + Tier * 0.1f));   // later islands expect a faster boat
+    public float Par(int medal) => Length / ((medal switch { 3 => 190f, 2 => 140f, _ => 95f }) * (1 + Tier * 0.065f));   // later islands expect a faster boat
     public int Medal(float time) => time <= 0 ? 0 : time <= Par(3) ? 3 : time <= Par(2) ? 2 : time <= Par(1) ? 1 : 0;
-    public int Prize(int medal) => new[] { 80, 140, 220, 360, 520, 700 }[Tier] * (medal switch { 3 => 5, 2 => 2, _ => 1 });
+    public int Prize(int medal) => new[] { 80, 140, 220, 300, 400, 520, 700, 900, 1300 }[Tier] * (medal switch { 3 => 5, 2 => 2, _ => 1 });
 }
 
 public sealed class Race
@@ -35,7 +35,7 @@ public sealed partial class Session
 
     void LayCourses()
     {
-        string[] order = { "willow", "marsh", "coral", "frost", "ember", "starfall" };
+        string[] order = { "willow", "marsh", "coral", "lantern", "frost", "hollow", "ember", "starfall", "thalassa" };
         foreach (var d in W.Docks)
         {
             if (Array.IndexOf(order, d.Region) is var tier && tier < 0) continue;

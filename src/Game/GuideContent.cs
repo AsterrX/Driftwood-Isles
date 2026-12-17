@@ -46,11 +46,11 @@ public static class GuideContent
             case "Bait": BaitPage(); break;
             case "Enchants": EnchantsPage(); break;
             case "Isles": Isles(); break;
+            case "Voyage": VoyagePage(); break;
             case "Sky": WeatherPage(); break;
             case "Fun": FunPage(); break;
             case "Mutations": MutationsPage(); break;
             case "Boats": BoatsPage(); break;
-            case "Bestiary": BestiaryPage(); break;
         }
     }
 
@@ -140,7 +140,7 @@ public static class GuideContent
     }
 
     static void Player(float px, float py, Dir dir, int frame = 0) =>
-        Raylib.DrawTextureRec(People.Sheet(S.Pl.Look), new Rectangle(frame * 16, (int)dir * 16, 16, 16), new Vector2((int)px - 8, (int)py - 15), Color.White);
+        People.Draw(S.Pl.Look, dir, frame, px, py);
 
     static void Grass(Rectangle r) => Raylib.DrawRectangleRec(r, Pal.Hex("8bc06a"));
 
@@ -159,8 +159,7 @@ public static class GuideContent
 
     static void Fish(Rectangle r, string id, string mut = null, int scale = 2, float dx = 0, float dy = 0, bool known = true)
     {
-        var t = known ? FishArt.Get(id, mut) : FishArt.Silhouette(id);
-        Raylib.DrawTexturePro(t, new Rectangle(0, 0, 24, 16), new Rectangle((int)(r.CX() - 12 * scale + dx), (int)(r.CY() - 8 * scale + dy), 24 * scale, 16 * scale), Vector2.Zero, 0, Color.White);
+        FishArt.Draw(id, mut, new Rectangle((int)(r.CX() - 12 * scale + dx), (int)(r.CY() - 8 * scale + dy), 24 * scale, 16 * scale), !known);
     }
 
     static void Keys(Rectangle r, params string[] keys)
@@ -389,9 +388,11 @@ public static class GuideContent
             }
         }
         y += 72;
+        Head("YOUR BESTIARY");
+        BestiaryPage();
     }
 
-    static string Where(string shop, int price) => shop is "start" or "story" ? Items.ShopName(shop) : $"{Items.ShopName(shop)}: {price}c";
+    static string Where(string shop, int price) => shop is "start" or "story" or "quest" or "level" ? Items.ShopName(shop) : $"{Items.ShopName(shop)}: {price}c";
 
     static void RodsPage()
     {
@@ -436,8 +437,8 @@ public static class GuideContent
         }).ToList());
         Head("ITEMS");
         Cards(Items.Consumables.Where(i => i.Kind != "key").Select(it =>
-            C(it.Name, it.Desc, r => Sprite(r, Art.Icons[it.Icon], 3), $"{Items.ShopName(it.Shop)}: {it.Price}c", Pal.InkLight)).ToList());
-        Cards(new[] { C("Bigger bags", "Pip sells bags for 35, 60, 100 and 150 fish.", r => Sprite(r, Art.Icons["bag"], 3)) });
+            C(it.Name, it.Desc, r => Sprite(r, Art.Icons[it.Icon], 3), it.Price > 0 ? $"{Items.ShopName(it.Shop)}: {it.Price}c" : "Levels, bottles and quests", Pal.InkLight)).ToList());
+        Cards(new[] { C("Bigger bags", "Upgrade it from inside the bag: up to 220 fish.", r => Sprite(r, Art.Icons["bag"], 3)) });
     }
 
     static void EnchantsPage()
@@ -448,7 +449,7 @@ public static class GuideContent
             C("1. Wake the altar", $"The altar by the Lily Pond sleeps until you find {Session.AltarShards} Lens Shards.", r =>
                 Photo(r, altar.X, altar.Y - 8, S.AltarAwake ? null : new Color(20, 20, 50, 90)),
                 S.AltarAwake ? "It's awake!" : $"You have {S.ShardsFound}/{Session.AltarShards}"),
-            C("2. Find a stone", "Enchantment Stones: late quests, sunken chests, or 4000c on Starfall Atoll.", r => Sprite(r, Art.Icons["relic"], 3)),
+            C("2. Find a stone", "Enchantment Stones: levels, late quests and treasure, or 4000c from Willa and Orla.", r => Sprite(r, Art.Icons["relic"], 3)),
             C("3. Enchant!", "Equip a rod, press E at the altar and see what you get.", r => Rod(r, S.Rod, false, Pal.HSV(time * 0.2f, 0.5f, 1f))),
             C("Don't like it?", "Use another stone to roll again. The new one replaces the old.", r => { Sprite(r, Art.Icons["relic"], 2, -16); Sprite(r, Art.Icons["question"], 2, 14); }),
         });
@@ -466,9 +467,68 @@ public static class GuideContent
                 Photo(r, c.X, c.Y);
                 Sprite(r, Art.T["boat_rowboat_h"], 1, -12, MathF.Sin(time * 2));
             }
-            else { var c = i.name == "Starfall Atoll" ? S.W.LighthouseTop + new Vector2(22, 48) : Tile(i.tx, i.ty); Photo(r, c.X, c.Y); }
+            else
+            {
+                var far = i.name switch { "Lantern Isle" => Spot("lantern"), "Hollow Reach" => Spot("hollow"), "Old Thalassa" => Spot("thalassa"), _ => Vector2.Zero };
+                var c = i.name == "Starfall Atoll" ? S.W.LighthouseTop + new Vector2(22, 48) : far != Vector2.Zero ? far : Tile(i.tx, i.ty);
+                Photo(r, c.X, c.Y);
+            }
+            var q = World.Seals.FirstOrDefault(s => s.Title == i.name);
+            if (q != null && !S.IsOpen(q)) { Raylib.DrawRectangleRec(r, new Color(24, 26, 60, 150)); Puffs(r, q.Kind); Pics.Icon("lock", r.CX(), r.CY(), 2); }
         }, i.fish, Pal.Hex("3a7aa8"))).ToList(), 2, 100, 62);
-        Para("Open your Map to see where you are. You can sail to any island right away, but bring a strong enough rod!");
+        Para("Storms, ice and fog close the later seas. Finish each island's golden star quest to clear the way to the next one.");
+    }
+
+    static Vector2 Spot(string seal)
+    {
+        var p = S.W.Npcs.First(n => n.Key == (seal == "lantern" ? "hana" : seal == "hollow" ? "willa" : "thalia"));
+        return new Vector2(p.X, p.Y - 20);
+    }
+
+    /// <summary>Clouds all round the edge of a picture.</summary>
+    static void Puffs(Rectangle r, string kind)
+    {
+        var k = Render.SealLooks[kind];
+        for (int i = 0; i < 26; i++)
+        {
+            float a = i / 26f * MathF.Tau + time * 0.1f, px = r.CX() + MathF.Cos(a) * r.Width * 0.52f, py = r.CY() + MathF.Sin(a) * r.Height * 0.54f;
+            Raylib.DrawCircle((int)px, (int)py, 8 + i % 3 * 2, Pal.A(Pal.Hex(i % 2 == 0 ? k.c : k.b), 0.9f));
+            Raylib.DrawCircle((int)px - 2, (int)py - 2, 4, Pal.A(Pal.Hex(k.d), 0.7f));
+        }
+    }
+
+    static void VoyagePage()
+    {
+        Cards(new[]
+        {
+            C("Closed seas", "A wall of weather guards every later island. Your boat can't get through.", r => { Sea(r); Puffs(r, "mist"); Sprite(r, Art.T["boat_rowboat_h"], 1, 0, MathF.Sin(time * 2)); }),
+            C("Clear the way", "Finish the golden star quest on your newest island and the next sea calms down.", r => { Sea(r); Pics.Icon("star", r.CX() - 18, r.CY(), 2); Pics.Icon("right", r.CX() + 2, r.CY()); Pics.Icon("map", r.CX() + 20, r.CY(), 2); }),
+            C("Sea Legends", "Eight giants circle the isles. See a huge shadow? Cast right beside it!", r =>
+            {
+                Sea(r);
+                FishArt.Draw("coral_empress", null, new Rectangle(r.CX() - 36 + MathF.Sin(time) * 6, r.CY() - 24, 72, 48), true, false, new Color(10, 24, 48, 130));
+            }, "Bring a rod that can hold it."),
+            C("The fight", "Empty its three hearts. It dives, bolts, spits ink... watch the red warning!", r => { ReelBar(r); for (int i = 0; i < 3; i++) Pics.Icon("heart", r.CX() - 14 + i * 14, r.Y + 7, 1, i < (int)time % 4 ? new Color(255, 255, 255, 60) : Color.White); }),
+            C("Level rewards", "Every level pays coins, and many bring gear, clothes or a boat. See them with P.", r => { Sprite(r, Art.Icons["star"], 2, -18); Sprite(r, Art.Icons["coin"], 2, 2); Sprite(r, Art.Icons["shirt"], 2, 22); }),
+            C("Rod stars", "Catch 10, 30, 75, 150 and 300 fish with a rod. Each star makes it stronger.", r =>
+            {
+                Rod(r, S.Rod);
+                for (int i = 0; i < 5; i++) Raylib.DrawPoly(new Vector2(r.X + 12 + i * 12, r.Y + 8), 4, 4, 0, i <= (int)(time * 1.5f) % 6 - 1 ? Pal.Gold : Pal.PaperDark);
+            }),
+            C("Outfits", "Earn clothes from levels, quests and legends. Change at your mirror at home.", r =>
+            {
+                Grass(r);
+                var fits = Items.Outfits;
+                for (int i = 0; i < 3; i++) { var l = S.P.Look.Clone(); l.Outfit = fits[((int)(time * 0.7f) + i) % fits.Count].Id; People.Draw(l, Dir.Down, 0, r.X + 14 + i * 22, r.Bottom() - 9); }
+            }),
+            C("Friends", "Everyone clears their own way, so meet on an island you can all reach.", r => { Grass(r); Player(r.CX() - 14, r.Bottom() - 8, Dir.Right); Player(r.CX() + 14, r.Bottom() - 8, Dir.Left); }),
+        });
+        Head("THE SEA LEGENDS");
+        Cards(Session.Legends.Select(l =>
+        {
+            bool won = S.LegendBeaten(l.Id), open = S.IsOpen(l.Seas);
+            return C(won || open ? l.Fish.Name : "???", $"Near {l.Near}. Up to {l.Fish.WMax:0} kg.", r => { Sea(r); FishArt.Draw(l.Id, null, new Rectangle(r.CX() - 36, r.CY() - 24, 72, 48), !won); }, won ? "Beaten!" : null, Pal.Hex("4a9a4a"));
+        }).ToList());
     }
 
     static void FunPage()
@@ -519,6 +579,12 @@ public static class GuideContent
                     float k = (time * 0.7f + b * 0.5f) % 1;
                     for (int i = 0; i < 14; i++) { float a = i * 0.449f; Raylib.DrawRectangle((int)(r.CX() - 16 + b * 32 + MathF.Cos(a) * k * 20), (int)(r.CY() - 4 + b * 8 + MathF.Sin(a) * k * 20), 2, 2, Pal.A(Pal.HSV(i / 14f, 0.5f, 1), 1 - k)); }
                 }
+            }),
+            C("Treasure maps", "Use one to see where X marks the spot. Stand on it and press E to dig.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("e2cc98"));
+                for (int i = 0; i < 7; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 6, (int)(r.Bottom() - 10 - i * 3 + MathF.Sin(i) * 3), 3, 2, Pal.Hex("a05a40"));
+                Pics.Icon("x", r.X + 54, r.Y + 16, 2);
             }),
             C("Cook a fish", "Campfires turn a fish into a lucky meal. Rarer fish, more luck.", r =>
             {
@@ -588,11 +654,11 @@ public static class GuideContent
         var src = new Dictionary<string, string>
         {
             ["Albino"] = "Anywhere", ["Shiny"] = "Anywhere", ["Giant"] = "Anywhere. Much heavier!", ["Golden"] = "Anywhere, rare", ["Frosty"] = "Frostpine only",
-            ["Scorched"] = "Ember Caldera only", ["Abyssal"] = "Abyss Trench only", ["Starry"] = "Starfall Pool only", ["Rainbow"] = "Anywhere, very rare!", ["Celestial"] = "Almost never seen...",
+            ["Scorched"] = "Ember Caldera only", ["Blossom"] = "Lantern Isle only", ["Ghostly"] = "Hollow Reach only", ["Ancient"] = "Old Thalassa only", ["Abyssal"] = "Abyss Trench only", ["Starry"] = "Starfall Pool only", ["Rainbow"] = "Anywhere, very rare!", ["Celestial"] = "Almost never seen...",
         };
         var cards = new List<Card> { C("Normal", "What it usually looks like.", r => { Sea(r); Fish(r, "lily_perch"); }, "x1 value") };
         cards.AddRange(Items.Mutations.Select(m => C(m.Key, src.GetValueOrDefault(m.Key, "Anywhere"), r => { Sea(r); Fish(r, "lily_perch", m.Key, m.Key == "Giant" ? 3 : 2); }, $"x{m.Value.mult:0.#} value")));
-        cards.Add(C("Want more?", "The Coral Rod, Reef Squid and luck all help.", r => { Bait(r, Items.BaitById["reef"].Color, -18); Sprite(r, Art.Icons["sparkle"], 2, 14); }));
+        cards.Add(C("Want more?", "The Coral and Prism rods, Reef Squid, Grave Moss and luck all help.", r => { Bait(r, Items.BaitById["reef"].Color, -18); Sprite(r, Art.Icons["sparkle"], 2, 14); }));
         Cards(cards);
     }
 
@@ -613,7 +679,7 @@ public static class GuideContent
                 Sea(r);
                 float bx = MathF.Sin(time * 0.8f) * 8, by = MathF.Sin(time * 2);
                 Sprite(r, Art.T["boat_rowboat_h"], 1, bx, by + 4);
-                Raylib.DrawTextureRec(People.Sheet(S.Pl.Look), new Rectangle(0, (int)Dir.Right * 16, 16, 11), new Vector2((int)(r.CX() + bx - 8), (int)(r.CY() + by - 9)), Color.White);
+                People.Draw(S.Pl.Look, Dir.Right, 0, r.CX() + bx, r.CY() + by + 8, 24);
             }),
             C("Catch the wind", "Hold SHIFT for a burst of speed. The wind comes back by itself.", r =>
             {
@@ -643,7 +709,7 @@ public static class GuideContent
             {
                 Sea(r);
                 float b = MathF.Sin(time * 4) * 0.8f;
-                Raylib.DrawTextureRec(People.Sheet(S.Pl.Look), new Rectangle(0, 0, 16, 11), new Vector2((int)r.CX() - 8, (int)(r.CY() - 8 + b)), Color.White);
+                People.Draw(S.Pl.Look, Dir.Down, 0, r.CX(), r.CY() + 13 + b, 19);
                 Raylib.DrawRectangle((int)r.CX() - 6, (int)r.CY() + 2, 12, 1, Color.White);
                 float ph = time * 1.2f % 1f;
                 Raylib.DrawEllipseLines((int)r.CX(), (int)r.CY() + 2, 8 + ph * 8, 3 + ph * 3, Pal.A(Color.White, 1 - ph));

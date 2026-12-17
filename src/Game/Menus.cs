@@ -50,7 +50,7 @@ public class DialogueMenu : Menu
     public static float Pitch(string npc) => npc switch
     {
         "tobias" => 0.7f, "pip" => 1.3f, "marla" => 1.1f, "fen" => 0.85f, "nalu" => 1.2f, "yuki" => 1.35f,
-        "cinder" => 0.75f, "orla" => 1.0f, "moon" => 0.6f, "gnomeking" => 1.7f, _ => 1f,
+        "cinder" => 0.75f, "orla" => 1.0f, "hana" => 1.25f, "taro" => 1.45f, "willa" => 0.9f, "bones" => 0.55f, "thalia" => 1.12f, "atlas" => 0.65f, "moon" => 0.6f, "gnomeking" => 1.7f, _ => 1f,
     };
 
     protected override void Draw(float dt)
@@ -93,7 +93,7 @@ public static class DialogueBox
             var pr = new Rectangle(r.X + 6, r.Y + 7, 50, 50);
             Ui.RRect(pr, Pal.PaperDark);
             var look = People.NpcLooks.TryGetValue(npc, out var lk) ? lk : new Look();
-            Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 16, 16), new Rectangle(pr.X + 1, pr.Y + 1, 48, 48), Vector2.Zero, 0, Color.White);
+            Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 24, 24), new Rectangle(pr.X + 1, pr.Y + 1, 48, 48), Vector2.Zero, 0, Color.White);
             x = r.X + 64;
         }
         if (!string.IsNullOrEmpty(title))
@@ -170,6 +170,12 @@ public class NpcMenu : Menu
         ["yuki"] = new[] { "Brr! Hello, {0}. Come warm up.", "Oh, {0}! Watch your step on the ice." },
         ["cinder"] = new[] { "Hot day, {0}. Every day's a hot day here.", "What brings you to the volcano, {0}?" },
         ["orla"] = new[] { "Welcome to Starfall Atoll, {0}.", "The stars are bright tonight, {0}." },
+        ["hana"] = new[] { "Welcome to the teahouse, {0}. Shoes off, please.", "The water's just boiled, {0}!" },
+        ["taro"] = new[] { "{0}! You're just in time for... something!", "Got any matches, {0}?" },
+        ["willa"] = new[] { "Mind the cauldron, {0}.", "Ah, {0}. The cards said you'd come. Well, the crow did." },
+        ["bones"] = new[] { "Arr, {0}. Forgive me for not getting up. No knees.", "Ahoy, {0}! Still breathing, I see. Show-off." },
+        ["thalia"] = new[] { "Walk softly, {0}. The city is still waking.", "The tide told me you were near, {0}." },
+        ["atlas"] = new[] { "*glub* Sorry. Hello, {0}!", "Dry land, {0}. Can't get used to it." },
         ["moon"] = new[] { "Shhh... come closer. Rare wares, only by moonlight." },
         ["gnomeking"] = new[] { "Halt! Who dares approach the Gnome King?" },
     };
@@ -218,9 +224,9 @@ public class NpcMenu : Menu
             choices.Add(new() { Draw = Pic(q), Caption = "Done!", Tip = q.Title, Act = () => TurnIn(q), Col = Pal.Accent, Mark = "check" });
         foreach (var q in Quests.All.Where(q => q.Giver == k && S.QuestAvailable(q)))
             choices.Add(new() { Draw = Pic(q), Caption = q.Main ? "Story" : "Help", Tip = q.Title, Act = () => { offer = q; Say(Quests.Pitch[q.Id]); }, Col = Pal.Select, Mark = "excl" });
-        string shop = k is "pip" or "nalu" or "yuki" or "cinder" or "orla" or "moon" or "marla" or "tobias" ? k : null;
+        string shop = k is "pip" or "nalu" or "yuki" or "cinder" or "orla" or "moon" or "marla" or "tobias" or "fen" or "hana" or "willa" or "bones" or "thalia" ? k : null;
         if (shop != null) choices.Add(new() { Icon = k == "tobias" ? "boat" : k == "marla" ? "tea" : "rod", Caption = k == "tobias" ? "Boats" : "Shop", Act = () => { Close(); S.Open(new ShopMenu(S, shop, npc.Name)); } });
-        if (k is "marla" or "nalu" or "yuki" or "cinder" or "orla")
+        if (k is "marla" or "nalu" or "yuki" or "cinder" or "orla" or "hana" or "willa" or "thalia")
             choices.Add(new() { Icon = "coin", Caption = "Sell", Tip = "Sell your fish", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name)); } });
         if (k == "tobias")
         {
@@ -239,7 +245,8 @@ public class NpcMenu : Menu
         done = q;
         Say(q.Done[0]);
         npc.Feel("heart", 2, true);
-        if (q.Id == "starfall") queue.Enqueue("~ THE END ~   The isles are still full of fish, though. Keep fishing, legend.");
+        if (q.Id == "starfall") queue.Enqueue("And look, out west... the sea is drawing back. There's a CITY down there!");
+        if (q.Id == "mother_tides") { queue.Enqueue("~ THE END ~   You sailed every sea and lit every lantern. Thank you for fishing."); queue.Enqueue("...There's still plenty out there, though. Off you go, legend."); }
     }
 
     protected override void Draw(float dt)
@@ -258,7 +265,7 @@ public class NpcMenu : Menu
         const int TW = 42;
         int tiles = choices.Count * (TW + 5), tw = Math.Max(150, Math.Min(230, Game.VW - 40 - tiles - 50));
         bool stacked = 60 + 150 + tiles > Game.VW - 12;
-        var r = Ui.Panel(stacked ? new Rectangle(Game.VW / 2 - Math.Max(tiles + 12, 330) / 2, Game.VH - 104, Math.Max(tiles + 12, 330), 98) : new Rectangle((Game.VW - (62 + tw + tiles)) / 2, Game.VH - 64, 62 + tw + tiles, 58));
+        var r = Ui.Panel(stacked ? new Rectangle(Game.VW / 2 - Math.Max(tiles + 12, 330) / 2, Game.VH - 110, Math.Max(tiles + 12, 330), 104) : new Rectangle((Game.VW - (62 + tw + tiles)) / 2, Game.VH - 64, 62 + tw + tiles, 58));
         Face(r);
         Words(r.X + 56, r.Y + 18, stacked ? (int)r.Width - 66 : tw - 8);
         float x = stacked ? r.CX() - tiles / 2f + 2 : r.Right() - tiles - 1, y = stacked ? r.Bottom() - 49 : r.Y + 6;
@@ -279,7 +286,7 @@ public class NpcMenu : Menu
         Ui.RRect(pr, Pal.PaperDark);
         var look = People.NpcLooks.TryGetValue(npc.Key, out var lk) ? lk : new Look();
         bool talking = chars < line.Length && (int)(T * 9) % 2 == 0;
-        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 16, 14), new Rectangle(pr.X + 1, pr.Y + (talking ? 0 : 2), 42, 42 * 14 / 16f + 4), Vector2.Zero, 0, Color.White);
+        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(1, 0, 21, 20), new Rectangle(pr.X + 1, pr.Y + (talking ? 1 : 2), 42, 40), Vector2.Zero, 0, Color.White);
     }
 
     void Words(float x, float y, int width)
@@ -357,7 +364,7 @@ public class PauseMenu : Menu
 
     protected override void Draw(float dt)
     {
-        int w = 170, h = 167;
+        int w = 170, h = 184;
         var r = Ui.Panel(new Rectangle((Game.VW - w) / 2, (Game.VH - h) / 2, w, h));
         Text.Draw("PAUSED", r.CX(), r.Y + 8, Pal.Ink, 2, Align.Center);
         Text.Draw($"{S.P.Name}  -  {Util.PlayTime(S.P.PlayTime)}", r.CX(), r.Y + 27, Pal.InkLight, 1, Align.Center);
@@ -366,6 +373,7 @@ public class PauseMenu : Menu
             ("Resume", Close),
             (S.Online ? "Friends" : "Play with friends", () => S.Menu = new FriendsMenu(S)),
             ("Guide", () => S.Menu = new GuideMenu(S)),
+            ("What's new", () => S.Menu = new NotesMenu(S)),
             ("Settings", () => S.Menu = new SettingsMenu(S)),
             ("Save game", () => { S.Save(); S.Toast("Game saved!", Pal.Green, "check"); Close(); }),
             ("Characters & title", () => { S.Save(); S.WantsTitle = true; Close(); }),
@@ -396,7 +404,7 @@ public static class SettingsPanel
     static int tab;
     static string waiting;     // which binding is listening for a key
     static string message;
-    static readonly string[] Tabs = { "Sound", "Graphics", "Controls" };
+    static readonly string[] Tabs = { "Sound", "Display", "Graphics", "Controls" };
     public static void SetTab(int t) => tab = t;
 
     public static void Draw(Rectangle r)
@@ -415,9 +423,6 @@ public static class SettingsPanel
         }
         else if (tab == 1)
         {
-            bool fancy = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.Fancy, "Shaders (water, light, fog)", "FANCY", "SIMPLE");
-            if (fancy != s.Fancy) s.Fancy = fancy;
-            y += 18;
             bool fs = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.Fullscreen, "Fullscreen (F11)");
             if (fs != s.Fullscreen) { s.Fullscreen = fs; Game.ApplyFullscreen(); }
             y += 18;
@@ -449,7 +454,33 @@ public static class SettingsPanel
             y += 18;
             s.ShowFps = Ui.Toggle(new Rectangle(r.X, y, r.Width, 12), s.ShowFps, "Show FPS");
         }
+        else if (tab == 2) Looks(r, y);
         else Controls(r, y);
+    }
+
+    static void Looks(Rectangle r, float y)
+    {
+        var s = Game.Settings;
+        Rectangle Row() { var q = new Rectangle(r.X, y, r.Width, 12); y += 18; return q; }
+        int p = s.Preset, d = Ui.Cycle(Row(), "Quality", p < 0 ? "Custom" : SettingsData.Presets[p], 130);
+        if (d != 0) s.UsePreset(p < 0 ? 2 : (p + d + 4) % 4);
+        bool Opt(bool on, string label, string a = "ON", string b = "OFF")
+        {
+            bool v = Ui.Toggle(Row(), on, label, a, b);
+            // switching anything on from Low needs the shaders back
+            if (v != on && v && !s.Fancy) { s.UsePreset(0); s.Fancy = true; }
+            return v;
+        }
+        bool f = s.Fancy;
+        var v1 = Opt(f && s.WaterFull, "Water", "DETAILED", "SIMPLE"); var v2 = Opt(f && s.Shadows, "Shadows"); var v3 = Opt(f && s.Reflections, "Reflections");
+        var v4 = Opt(f && s.Bloom, "Glow"); var v5 = Opt(f && s.SkyFx, "Clouds and sunbeams"); var v6 = Opt(f && s.Grade, "Colour mood");
+        if (s.Fancy) (s.WaterFull, s.Shadows, s.Reflections, s.Bloom, s.SkyFx, s.Grade) = (v1, v2, v3, v4, v5, v6);
+        d = Ui.Cycle(Row(), "Leaves, snow and sparks", new[] { "Few", "Normal", "Lots" }[Math.Clamp(s.Particles, 0, 2)], 130);
+        if (d != 0) s.Particles = (s.Particles + d + 3) % 3;
+        y += 2;
+        float b = Ui.Slider(Row(), Math.Clamp((s.Brightness - 0.7f) / 0.6f, 0, 1), "Brightness");
+        if (MathF.Abs(b - 0.5f) < 0.03f) b = 0.5f;
+        s.Brightness = 0.7f + b * 0.6f;
     }
 
     public static bool Listening => waiting != null;
@@ -531,22 +562,23 @@ public static class LookEditor
         Ui.Panel(pv, Style.Inset, false);
         int dir = ((int)(rot / 1.2f)) % 4;
         int[] order = { 0, 2, 1, 3 };
-        var sheet = People.Sheet(look);
-        int frame = ((int)(rot * 5)) % 3;
-        Raylib.DrawTexturePro(sheet, new Rectangle(frame * 16, order[dir] * 16, 16, 16), new Rectangle(pv.X + 8, pv.Y + 12, 80, 80), Vector2.Zero, 0, Color.White);
+        int frame = 1 + (int)(rot * 7) % 4;
+        People.DrawIn(look, (Dir)order[dir], frame, new Rectangle(pv.X + 12, pv.Y + 1, 72, 96));
         if (Ui.Button(new Rectangle(pv.X + 8, pv.Bottom() - 16, 80, 12), "Randomize")) Randomize(look, extraHats);
 
         float x = r.X + 106, y = r.Y + 2, w = r.Width - 106;
         var hats = Items.Hats.Where(h => h.Unlock == "" || (extraHats?.Contains(h.Id) ?? false)).Select(h => h.Id).ToList();
         look.Hat = Cycle(x, y, w, "Hat", hats, look.Hat, id => Items.HatById[id].Name); y += 16;
-        bool fixedColor = look.Hat is "captain" or "frog" or "gnome" or "crown" or "none";
+        bool fixedColor = look.Hat == "none" || Pal.Lum(People.FixedHatColor(look.Hat, new Color(1, 2, 3, 255))) > 0.02f;
         if (!fixedColor) { look.HatColor = Swatches(x, y, w, "Hat colour", Items.ClothColors.Concat(new[] { "f2cf6b" }).ToArray(), look.HatColor); y += 16; }
         else { Text.Draw("Hat colour", x, y + 2, Pal.InkLight); Text.Draw("(fixed)", x + 72, y + 2, Pal.InkLight); y += 16; }
         look.Hair = Cycle(x, y, w, "Hair", Items.HairStyles.ToList(), look.Hair, s => char.ToUpper(s[0]) + s[1..]); y += 16;
         look.HairColor = Swatches(x, y, w, "Hair colour", Items.HairColors, look.HairColor); y += 16;
         look.Skin = Swatches(x, y, w, "Skin", Items.SkinTones, look.Skin); y += 16;
         look.Shirt = Swatches(x, y, w, "Shirt", Items.ClothColors, look.Shirt); y += 16;
-        look.Pants = Swatches(x, y, w, "Pants", Items.ClothColors.Concat(new[] { "4a5a8c" }).ToArray(), look.Pants);
+        look.Pants = Swatches(x, y, w, "Pants", Items.ClothColors.Concat(new[] { "4a5a8c" }).ToArray(), look.Pants); y += 16;
+        look.Outfit = Cycle(x, y, w, "Clothes", Items.Outfits.Where(o => o.Unlock == "" || (extraHats?.Contains("o:" + o.Id) ?? false)).Select(o => o.Id).ToList(), look.Outfit, id => Items.OutfitById[id].Name); y += 16;
+        look.Extra = Cycle(x, y, w, "Face", Items.Extras.ToList(), look.Extra, s => char.ToUpper(s[0]) + s[1..]);
     }
 
     static string Cycle(float x, float y, float w, string label, List<string> opts, string cur, Func<string, string> name)
@@ -582,6 +614,8 @@ public static class LookEditor
         var hats = Items.Hats.Where(h => h.Unlock == "" || (extraHats?.Contains(h.Id) ?? false)).ToList();
         l.Hat = Util.Pick(hats).Id;
         l.HatColor = Util.Pick(Items.ClothColors.Concat(new[] { "f2cf6b" }).ToList());
+        l.Outfit = Util.Pick(Items.Outfits.Where(o => o.Unlock == "" || (extraHats?.Contains("o:" + o.Id) ?? false)).ToList()).Id;
+        l.Extra = Util.Chance(0.55) ? "none" : Util.Pick(Items.Extras);
         l.Hair = Util.Pick(Items.HairStyles);
         l.HairColor = Util.Pick(Items.HairColors);
         l.Skin = Util.Pick(Items.SkinTones);
@@ -597,10 +631,10 @@ public class LookMenu : Menu
 
     protected override void Draw(float dt)
     {
-        var r = Ui.Panel(Ui.Center(400, 226));
+        var r = Ui.Panel(Ui.Center(400, 252));
         Ui.Title(r, "WARDROBE MIRROR");
         if (Ui.CloseButton(r) || Esc()) { S.Pl.Look = original; S.P.Look = original; Close(); return; }
-        LookEditor.Draw(new Rectangle(r.X + 12, r.Y + 34, r.Width - 24, 140), S.Pl.Look, S.P.Hats, dt);
+        LookEditor.Draw(new Rectangle(r.X + 12, r.Y + 32, r.Width - 24, 160), S.Pl.Look, S.P.Hats, dt);
         S.P.Look = S.Pl.Look;
         if (Ui.Button(new Rectangle(r.Right() - 92, r.Bottom() - 20, 80, 13), "Done", true, true)) { Snd.Play("sparkle"); Close(); }
         if (Ui.Button(new Rectangle(r.Right() - 180, r.Bottom() - 20, 80, 13), "Undo")) { S.Pl.Look = original.Clone(); S.P.Look = S.Pl.Look; }

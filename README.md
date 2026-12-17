@@ -8,9 +8,9 @@ Click the file for your computer to download the installer (all versions are on 
 
 | Computer | File | Needs |
 |---|---|---|
-| Windows | [**DriftwoodIsles-1.3.0-Windows-Setup.exe**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v1.3.0/DriftwoodIsles-1.3.0-Windows-Setup.exe) | 64-bit Windows 10 or newer |
-| Mac with an M chip | [**DriftwoodIsles-1.3.0-Mac-AppleSilicon.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v1.3.0/DriftwoodIsles-1.3.0-Mac-AppleSilicon.dmg) | macOS 14 or newer |
-| Mac with an Intel chip | [**DriftwoodIsles-1.3.0-Mac-Intel.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v1.3.0/DriftwoodIsles-1.3.0-Mac-Intel.dmg) | macOS 14 or newer |
+| Windows | [**DriftwoodIsles-2.0.0-Windows-Setup.exe**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v2.0.0/DriftwoodIsles-2.0.0-Windows-Setup.exe) | 64-bit Windows 10 or newer |
+| Mac with an M chip | [**DriftwoodIsles-2.0.0-Mac-AppleSilicon.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v2.0.0/DriftwoodIsles-2.0.0-Mac-AppleSilicon.dmg) | macOS 14 or newer |
+| Mac with an Intel chip | [**DriftwoodIsles-2.0.0-Mac-Intel.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v2.0.0/DriftwoodIsles-2.0.0-Mac-Intel.dmg) | macOS 14 or newer |
 
 - **Windows:** run the setup file. If a blue "Windows protected your PC" box appears, click **More info**, then **Run anyway**.
 - **Mac:** open the `.dmg` and drag the game onto **Applications**. The first time you open it, macOS will say it can't check the app. Click **Done**, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
@@ -45,6 +45,7 @@ New to the game? Press **ESC** and open the **Guide**. It has pictures of everyt
 2 to 4 players can share the same islands over the internet. Press **ESC**, choose **Play with friends**, and one of you opens a room. Send the 5-letter code to the others and they can join, from a Mac or a PC.
 
 - Everybody keeps their own character, coins, bag and quests.
+- Everybody opens the seas for themselves, so meet on an island you can all reach.
 - You see each other walk, sail, fish and show off catches. Time, weather and villagers are shared.
 - Fishing close to a friend makes you both a little luckier.
 - Sail to a race start together for a 3-2-1 start, or start a derby and see who lands the most.
@@ -54,27 +55,25 @@ Everyone needs the same version of the game.
 
 ## What's in the game
 
-- **Hills, cliffs and caves:** every big island has high ground with stairs. Echo Cavern, Crystal Grotto and the Magma Tunnels have their own fish, treasure and geodes to crack open.
+- **A voyage across nine islands:** Willowmere, Mossy Marsh, Coral Cay, Lantern Isle, Frostpine, Hollow Reach, Ember Rock, Starfall Atoll and Old Thalassa, plus the Abyss Trench and secret islets. Walls of weather close the later seas. Finish each island's story quest and the way to the next one clears.
+- **Sea Legends:** eight giants circle the isles as huge shadows. Cast beside one and fight it over three rounds. Each has its own tricks, and a prize.
+- **188 species** in 16 zones, plus 7 oddities, all drawn in two sizes. Rarities go Common → Mythic, then **Exotic** and **Secret**. There are 13 mutations, three of them found at a single new island.
+- **25 rods**, each with its own line, bobber and ability, from the Mosswood Rod that loves the rain to the Clockwork Rod that winds itself up. Seven are secret. Rods earn up to five **stars** as you use them.
+- **Rewards at every level:** coins, gear, 12 outfits, titles and a Dragon Boat. Each level also gives a point for one of six skills.
+- **Treasure maps:** look at the sketch, find the X, and dig.
+- **10 boats**, one of them secret. **Call your boat** from anywhere in the Bag's Boats tab. Your rod's **max weight** matters most, because heavy fish snap weak lines.
+- **A storyline** that goes from your first fish to the Mother of Tides, with side quests on every island and repeatable requests from Old Tobias.
+- **Hills, cliffs and caves:** Echo Cavern, Crystal Grotto and the Magma Tunnels have their own fish, treasure and geodes to crack open.
 - **A living village:** people walk, fish, chat, sleep and play. Animals, dolphins and whales turn up too.
-- **Boat races** round all six big islands, with medals and the ghost of your best lap.
+- **Boat races** round all nine islands, with medals and the ghost of your best lap.
 - **Silly fun:** a beach ball and goals, feelings, fireworks, bonking people with fish, a repeatable fishing derby and a records board.
-- **Skills:** each level gives a point for one of six skills. Cook fish at a campfire for a lucky meal.
-- **Shows more than it tells:** keys appear as pictures when you need them, and disappear once you know them.
-- **6 islands plus 2 secret islets:** Willowmere, Mossy Marsh, Coral Cay, Frostpine, Ember Rock and Starfall Atoll. There is also the Abyss Trench far out at sea.
-- **8 boats**, from the Rowboat to the Starlight Gondola (plus a secret one). The islands are far apart, so faster boats matter. You can sail anywhere from the start, and **call your boat** from anywhere in the Bag's Boats tab. Your rod's **max weight** is what holds you back, because heavy fish snap weak lines.
-- **141 species** across 12 zones, plus 7 oddities. Rarities go Common → Mythic, then **Exotic** and **Secret**: sharks, mantas, a whale shark, a narwhal, a megalodon and more. There are 10 mutations, including the rare Celestial.
 - **Enchanting (mid to late game):** find 3 Lens Shards to wake the altar in Willowmere, then use Enchantment Stones to give a rod one of 13 enchantments, from Lucky to Divine.
-- **Swimming** in shallow water, ponds and marsh pools. A secret sandbar can only be reached by swimming.
-- **15 rods**, each with its own line style and bobber. Many have special abilities: Freeze, Heatproof, Auto-Hook, Coral Bloom, Night Lure, Moonblessed, Treasure Sense, Gnome Gift and Collector.
-- **11 baits**, plus charms that change the weather, Lucky Tea, and coffee. Upgrade your bag from inside the bag.
-- **Interactive quests:** deliveries, a lost necklace, lighting marsh lamps at night, reading star stones, a timed Fishing Derby and more.
-- **A storyline:** relight the Starfall Lighthouse by finding 4 Lens Shards, then catch the Starfall Koi. There are also side quests on every island and repeatable requests from Old Tobias.
+- **14 baits**, brews from the witch of Hollow Reach, Lucky Tea, coffee, and charms that change the weather. Cook fish at a campfire for a lucky meal. Upgrade your bag from inside the bag.
 - **Bestiary** with a reward for each completed page (plus 25% luck in that zone) and milestone rewards.
-- **Inventory bag:** look at each fish, favourite it, or **hold it up** to show off its size.
 - **3 character slots** with a character creator. Each slot shows its play time, gold and level.
 - **Secrets:** gnomes, hidden chests, secret rods and baits, message bottles and more. They're well hidden, and they aren't on the map.
-- **Music and sound:** original cozy acoustic and 8-bit music (a track for each island, plus night, sailing and title tracks), ambient sounds, and over 40 sound effects. Every volume can be adjusted.
-- **Graphics:** shader water, lighting, glow, vignette and fog. Settings has a **Simple** mode, resolution, camera distance, vsync and frame rate. The game runs at the same speed at any frame rate.
+- **Music and sound:** original cozy acoustic and 8-bit music (a track for each island, plus night, sailing, boss and title tracks), ambient sounds, and over 40 sound effects. Every volume can be adjusted.
+- **Graphics:** pixel-art shaders for water, reflections, long shadows, sunsets, light, god rays, clouds and storms. Pick Low, Medium, High or Ultra, or set each effect yourself. The game runs at the same speed at any frame rate.
 
 ## Building
 
@@ -86,6 +85,8 @@ dotnet run -c Release                 # run from source
 ./tools/build_installers.sh           # build the Windows and Mac installers (also needs: brew install makensis)
 dotnet run -c Release -- --shots DIR  # automated visual test and gameplay playtest
 ```
+
+For every update, raise the version in `DriftwoodIsles.csproj` and describe what changed in `src/Data/PatchNotes.cs`. Players see it as **What's new** the first time they open the new version.
 
 ### The relay
 

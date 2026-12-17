@@ -36,7 +36,7 @@ public sealed class Prop : Entity
     public string Kind = "prop";
     public string Key;              // sign text id, chest id, gnome id...
     public Vector2 InteractPos;
-    public bool Hidden;
+    public bool Hidden, Flat;       // Flat: lies on the ground, so it casts no shadow
     public float ShadowW;
     public bool NightOnly;
     public float Sway;              // how far the top moves in the wind, in pixels
@@ -67,12 +67,30 @@ public sealed class Prop : Entity
         var tint = Fade < 1 ? Pal.A(Color.White, Fade) : Color.White;
         float bend = Sway == 0 ? 0 : Sway * Wind(X, Y, t) + Nudge;
         int top = (int)MathF.Round(bend), mid = (int)MathF.Round(bend * 0.45f);
-        if (top == 0 && mid == 0) { Raylib.DrawTextureRec(tex, new Rectangle(0, 0, w, tex.Height), new Vector2(x, y), tint); return; }
+        if (Kind == "float") y -= 3 + (int)MathF.Round(MathF.Sin(t * 1.1f + X) * 3);
+        if (top == 0 && mid == 0) { Raylib.DrawTextureRec(tex, new Rectangle(0, 0, w, tex.Height), new Vector2(x, y), tint); if (Kind == "mill") Sails(x + 32, y + 28, t, tint); return; }
         // bend in three slices: the foot stays put
         int h1 = tex.Height * 2 / 5, h2 = tex.Height / 3, h3 = tex.Height - h1 - h2;
         Raylib.DrawTextureRec(tex, new Rectangle(0, h1 + h2, w, h3), new Vector2(x, y + h1 + h2), tint);
         Raylib.DrawTextureRec(tex, new Rectangle(0, h1, w, h2), new Vector2(x + mid, y + h1), tint);
         Raylib.DrawTextureRec(tex, new Rectangle(0, 0, w, h1), new Vector2(x + top, y), tint);
+    }
+
+    static void Sails(int x, int y, float t, Color tint)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            float a = t * 0.5f * (0.7f + WindForce * 0.3f) + k * MathF.PI / 2; var d = new Vector2(MathF.Cos(a), MathF.Sin(a)); var n = new Vector2(-d.Y, d.X); var c = new Vector2(x, y);
+            for (int i = 8; i < 42; i++)
+                for (int j = -1; j < 10; j++)
+                {
+                    var p = c + d * i + n * j;
+                    var col = j < 1 ? Pal.Hex("7a4e30") : i % 8 == 0 || j == 9 ? Pal.Hex("a87a50") : Pal.Hex(j > 6 ? "e0d4b8" : "fbf4e2");
+                    Raylib.DrawRectangle((int)MathF.Round(p.X), (int)MathF.Round(p.Y), 1, 1, Pal.A(col, tint.A));
+                }
+            Raylib.DrawLineEx(c, c + d * 9, 3, Pal.Hex("7a4e30"));
+        }
+        Raylib.DrawCircle(x, y, 4, Pal.Outline); Raylib.DrawCircle(x, y, 3, Pal.Hex("c89a58"));
     }
 
     public static float WindForce = 1;
@@ -227,45 +245,43 @@ public sealed class Player : Entity
 
     public Rectangle Feet(float x, float y) => new((int)x - 5, (int)y - 4, 10, 5);
 
-    public int Frame => !Moving ? 0 : 1 + (int)Anim % 2;
+    public int Frame => !Moving ? 0 : 1 + (int)Anim % 4;
+    public bool Holding;           // both hands on a rod that's in use
 
     public Vector2 Hand => Face switch
     {
-        Dir.Down => new Vector2(X + 4, Y - 4),
-        Dir.Up => new Vector2(X - 4, Y - 6),
-        Dir.Right => new Vector2(X + 3, Y - 4),
-        _ => new Vector2(X - 3, Y - 4),
+        Dir.Down => new Vector2(X + 5, Y - 8),
+        Dir.Up => new Vector2(X - 5, Y - 9),
+        Dir.Right => new Vector2(X + 5, Y - 9),
+        _ => new Vector2(X - 5, Y - 9),
     };
 
     public override void DrawShadow(float cx, float cy)
     {
-        if (!Swimming) Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 6 - Lift * 0.2f, 2 - Lift * 0.05f, new Color(20, 30, 40, 70));
+        if (!Swimming) Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 7 - Lift * 0.2f, 2.5f - Lift * 0.05f, new Color(20, 30, 40, 70));
     }
 
     public override void Draw(float cx, float cy, float t)
     {
-        if (!Swimming || HopT > 0) { DrawAt(X, Y, cx, cy, Frame); return; }
+        if (!Swimming || HopT > 0) { DrawAt(X, Y, cx, cy, Moving ? Frame : Holding ? 6 : t % 2.4f < 1.1f ? 5 : 0); return; }
         // swimming: only head & shoulders above the water, with ripples
-        var sheet = People.Sheet(Look);
         float bob = MathF.Sin(t * 4) * 0.8f;
-        Raylib.DrawTextureRec(sheet, new Rectangle(0, (int)Face * 16, 16, 11), new Vector2((int)(X - 8 - cx), (int)(Y - 12 - cy + bob)), Color.White);
+        People.Draw(Look, Face, 0, X - cx, Y - cy + 10 + bob, 19);
         float ph = (t * 1.2f) % 1f;
         Raylib.DrawEllipseLines((int)(X - cx), (int)(Y - 2 - cy), 7 + ph * 5, 2.5f + ph * 1.5f, new Color(235, 250, 255, (int)(200 * (1 - ph))));
-        Raylib.DrawRectangle((int)(X - 6 - cx), (int)(Y - 2 - cy), 12, 1, new Color(235, 250, 255, 200));
+        Raylib.DrawRectangle((int)(X - 7 - cx), (int)(Y - 2 - cy), 14, 1, new Color(235, 250, 255, 200));
     }
 
     public void DrawAt(float x, float y, float cx, float cy, int frame)
     {
-        var sheet = People.Sheet(Look);
-        int bob = (frame != 0 ? -1 : 0) - (int)Lift;
+        int bob = -(int)Lift;
         if (Squash > 0)
         {
-            // a soft landing: one pixel shorter and wider
-            Raylib.DrawTexturePro(sheet, new Rectangle(frame * 16, (int)Face * 16, 16, 16), new Rectangle((int)(x - 8 - cx) - 1, (int)(y - 15 - cy) + 2, 18, 14), Vector2.Zero, 0, Color.White);
+            // a soft landing: a little shorter and wider
+            People.DrawIn(Look, Face, frame, new Rectangle((int)(x - cx) - 13, (int)(y - cy) - 27, 26, 29));
             return;
         }
-        Raylib.DrawTextureRec(sheet, new Rectangle(frame * 16, (int)Face * 16, 16, 16),
-            new Vector2((int)(x - 8 - cx), (int)(y - 15 - cy + bob)), Color.White);
+        People.Draw(Look, Face, frame, x - cx, y - cy + bob);
     }
 
     public void Turn(float dx, float dy)

@@ -298,15 +298,15 @@ public class BoardMenu : Menu
         float y = r.Y + 108;
         foreach (var (co, i) in S.Courses.Select((c, i) => (c, i)))
         {
-            var rr = new Rectangle(r.X + 10 + i % 2 * 141, y + i / 2 * 44, 135, 40);
+            var rr = new Rectangle(r.X + 10 + i % 3 * 94, y + i / 3 * 45, 88, 41);
             Ui.Panel(rr, Style.Inset, false);
             float best = S.Record("race_" + co.Id);
-            Pics.Icon("flag", rr.X + 12, rr.Y + 12);
-            Text.Draw(World.RegionNames[co.Id], rr.X + 22, rr.Y + 6, Pal.Ink);
-            Medal(rr.X + 12, rr.Y + 30, co.Medal(best));
-            Text.Draw(best > 0 ? $"{best:0.0}s" : "--", rr.X + 24, rr.Y + 26, Pal.Ink);
+            Text.Draw(Text.Fit(World.RegionNames[co.Id], 82), rr.CX(), rr.Y + 4, Pal.Ink, 1, Align.Center);
+            Medal(rr.X + 10, rr.Y + 28, co.Medal(best));
+            Text.Draw(best > 0 ? $"{best:0.0}" : "--", rr.X + 19, rr.Y + 24, Pal.Ink);
             int next = Math.Min(3, co.Medal(best) + 1);
-            Medal(rr.Right() - 50, rr.Y + 30, next); Text.Draw($"{co.Par(next):0}s", rr.Right() - 40, rr.Y + 26, Pal.InkLight);
+            Medal(rr.Right() - 34, rr.Y + 28, next); Text.Draw($"{co.Par(next):0}", rr.Right() - 25, rr.Y + 24, Pal.InkLight);
+            if (Input.Hover(rr)) Ui.Tooltip(best > 0 ? $"Your best: {best:0.0} seconds. The next medal needs {co.Par(next):0}." : $"Not raced yet. Bronze needs {co.Par(next):0} seconds.");
         }
         // the rest
         var s = new Rectangle(r.Right() - 148, r.Y + 34, 138, r.Height - 44);
@@ -317,11 +317,11 @@ public class BoardMenu : Menu
             ("clock", $"{S.Record("derby"):0.0} kg", "Best derby haul in 3 minutes"), ("fish", Util.Coins(S.P.Stat("caught")), "Fish caught"),
             ("book", $"{S.Species}/{FishData.All.Count}", "Species found"), ("coin", Util.Coins(S.P.Stat("earned")), "Coins earned"),
             ("wheel", $"{S.P.Stat("sailed") / 60.0:0.0} nm", "Distance sailed"), ("relic", S.P.Stat("geodes").ToString(), "Geodes cracked"),
-            ("pan", S.P.Stat("cooked").ToString(), "Fish cooked"), ("rocket", S.P.Stat("fireworks").ToString(), "Fireworks launched"), ("angry", S.P.Stat("bonks").ToString(), "People bonked with a fish"),
+            ("pan", S.P.Stat("cooked").ToString(), "Fish cooked"), ("trophy", $"{S.LegendsBeaten}/{Session.Legends.Length}", "Sea Legends beaten"), ("treasure", S.P.Stat("digs").ToString(), "Treasures dug up"), ("angry", S.P.Stat("bonks").ToString(), "People bonked with a fish"),
         };
         for (int i = 0; i < rows.Length; i++)
         {
-            var rr = new Rectangle(s.X + 6, s.Y + 6 + i * 17, s.Width - 12, 16);
+            var rr = new Rectangle(s.X + 6, s.Y + 5 + i * 16, s.Width - 12, 15);
             Pics.Icon(rows[i].icon, rr.X + 8, rr.CY());
             Text.Draw(rows[i].val, rr.Right() - 2, rr.Y + 4, Pal.Ink, 1, Align.Right);
             if (Input.Hover(rr)) Ui.Tooltip(rows[i].tip);

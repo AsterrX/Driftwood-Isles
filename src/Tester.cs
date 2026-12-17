@@ -32,6 +32,7 @@ public static partial class Tester
     {
         dir = outDir;
         Directory.CreateDirectory(dir);
+        Session.ShowLevelCard = false; Session.ShowReveals = false;
         Paths.Data = Path.Combine(dir, "data");
         Directory.CreateDirectory(Paths.Saves);
         foreach (var f in Directory.GetFiles(Paths.Saves)) File.Delete(f);
@@ -49,13 +50,20 @@ public static partial class Tester
             Raylib.UnloadImage(img);
         });
         var quick = Environment.GetEnvironmentVariable("DI_QUICK");
+        if (quick == "people") { PeopleSheet(); PropSheet(); return; }
+        if (quick == "fish") { FishSheet(); return; }
+        if (quick == "bench") { Bench(); return; }
+        if (quick == "hash") { WorldHash(); return; }
+        if (quick == "at") { ShotsAt(Environment.GetEnvironmentVariable("DI_AT") ?? ""); return; }
         if (quick == "1") { WorldShots(); return; }
         if (quick == "2") { RideShots(); return; }
         if (quick == "3") { UiShots(); return; }
         if (quick == "4") { Game.StartSession(new Profile { Name = "Robin" }, 2); var qs = ((PlayScreen)Game.Screen).S; Frames(5); qs.Menu = null; FunFeatures(qs); return; }
         if (quick == "6") { Try("friends", FriendsTest); return; }
+        if (quick == "7") { Voyage(); return; }
         if (quick == "5") { OldSaves(Environment.GetEnvironmentVariable("DI_SAVES")); return; }
         Try("title", () => { Game.Screen = new TitleScreen(); Frames(20); Shot("01_title"); });
+        Try("patch notes", PatchNotesTest);
         Try("select", () =>
         {
             var demo = new Profile { Name = "Marina", Coins = 12850, Level = 14, PlayTime = 3 * 3600 + 742, LastIsland = "Coral Cay" };
@@ -107,7 +115,7 @@ public static partial class Tester
         Try("bestiary", () => { S.Menu = new BestiaryMenu(S); Frames(5); Shot("14_bestiary"); S.Menu = null; });
         Try("map", () => { S.P.Visited.AddRange(new[] { "willow", "marsh", "coral" }); S.Menu = new MapMenu(S); Frames(5); Shot("15_map"); S.Menu = null; });
         Try("quests", () => { S.Menu = new QuestMenu(S); Frames(5); Shot("16_quests"); S.Menu = null; });
-        Try("pause", () => { S.Menu = new PauseMenu(S); Frames(5); Shot("17_pause"); S.Menu = null; });
+        Try("pause", () => { S.Menu = new PauseMenu(S); Frames(5); Shot("17_pause"); S.Menu = new NotesMenu(S); Frames(5); Shot("17b_notes"); Key(KeyboardKey.Escape); Frames(2); Check(S.Menu is PauseMenu, "closing the patch notes goes back to the pause menu"); S.Menu = null; });
         Try("settings", () => { S.Menu = new SettingsMenu(S); SettingsPanel.SetTab(0); Frames(5); Shot("18_settings"); SettingsPanel.SetTab(2); Frames(5); Shot("18b_controls"); SettingsPanel.SetTab(0); S.Menu = null; });
         Try("boats", () => { foreach (var b in Items.Boats) if (!S.P.Boats.Contains(b.Id)) S.P.Boats.Add(b.Id); var bm = new BagMenu(S); S.Menu = bm; bm.SetTab(4); Frames(5); Shot("50_boats"); S.Menu = null; });
         Try("guide", () => { var g = new GuideMenu(S); S.Menu = g; Frames(5); Shot("19_guide"); for (int i = 0; i < Guide.Tabs.Length; i++)
@@ -309,6 +317,24 @@ public static partial class Tester
         Frames(1);
     }
 
+    static void PatchNotesTest()
+    {
+        Check(PatchNotes.All[0].Version == PatchNotes.Current, $"patch notes for {PatchNotes.Current}");
+        foreach (var l in PatchNotes.All.SelectMany(p => p.Lines)) if (!Art.Icons.ContainsKey(l.Icon)) Check(false, $"patch notes icon {l.Icon}");
+        // a new player isn't interrupted, somebody who updated sees them once
+        var old = Profile.Load(0);
+        for (int i = 0; i < 3; i++) Profile.Delete(i);
+        Game.Settings.SeenNotes = ""; Check(!PatchNotes.ShouldShow(), "no patch notes for a new player");
+        new Profile { Name = "Robin" }.Save(0);
+        Game.Settings.SeenNotes = ""; Check(PatchNotes.ShouldShow(), "patch notes after an update from before they existed");
+        Check(!PatchNotes.ShouldShow(), "patch notes only once");
+        Game.Settings.SeenNotes = "1.9.0";
+        Game.Screen = new TitleScreen(); Frames(5); Shot("01b_notes");
+        Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Shot("01c_notes_end");
+        Key(KeyboardKey.Escape); Frames(5); Shot("01d_title");
+        Check(Game.Settings.SeenNotes == PatchNotes.Current, "patch notes remembered");
+    }
+
     static void Check(bool ok, string what)
     {
         Console.WriteLine((ok ? "  PASS " : "  FAIL ") + what);
@@ -487,7 +513,8 @@ public static partial class Tester
         Check(S.Menu is DialogueMenu && !S.AltarAwake, "the altar is asleep early on, even with a stone");
         S.Menu = null;
         Check(!S.QuestAvailable(Quests.ById["rod_whisperer"]), "Rod Whisperer isn't offered early");
-        Check(Quests.All.Where(q => q.Shards == 0 && !q.Requires.Any(x => x is "frozen_glow" or "ember_heart" or "the_lighthouse" or "stargazing")).All(q => !q.Items.Concat(q.StartItems).Any(i => i.StartsWith("item:relic"))), "no early quest hands out Enchantment Stones");
+        bool Late(QuestDef q) => q.Shards > 0 || q.Id == "frozen_glow" || q.Requires.Any(x => Late(Quests.ById[x]));
+        Check(Quests.All.Where(q => !Late(q)).All(q => !q.Items.Concat(q.StartItems).Any(i => i.StartsWith("item:relic"))), "no early quest hands out Enchantment Stones");
         S.P.QuestsDone.AddRange(new[] { "marsh_light", "reef_song" });
         Check(!S.AltarAwake, "two shards are not enough");
         S.AcceptQuest("frozen_glow", true); S.CompleteQuest("frozen_glow");
@@ -612,7 +639,7 @@ public static partial class Tester
         Check(S.Menu is BagMenu, "a plain click still opens menus");
         // ---- unequipping with the bag's button
         var bag = (BagMenu)S.Menu; bag.SetTab(1); Frames(2);
-        Click(new Vector2(14 + 8 + 436 - 8 - 136 + 30, 10 + 48 + 14));
+        Click(new Vector2(14 + 8 + 436 - 8 - 136 + 30, 10 + 48 + 22));
         Check(!S.P.Hotbar.Contains("rod:willow") && S.P.Rods.Contains("willow") && S.P.Rod == "bamboo", "the Unequip button takes a rod out of the hotbar (you still own it)");
         Click(new Vector2(14 + 8 + 436 - 8 - 136 + 30, 10 + 48 + 14 + 30));
         Check(S.P.Hotbar.Contains("rod:bamboo"), "the last rod can't be unequipped");
@@ -707,6 +734,7 @@ public static partial class Tester
     static void FunFeatures(Session S)
     {
         S.Menu = null; S.Result = null; S.P.InBoat = false; S.Boat.Occupied = false; S.Fish.Cancel(); S.DerbyT = 0; Input.SimMouse = null; S.P.Clock = 12; S.P.Weather = "clear"; S.P.WeatherLeft = 99;
+        foreach (var reg in World.RegionIds) if (reg != "" && !S.P.Visited.Contains(reg)) S.P.Visited.Add(reg);     // every sea open
         // ---- same movement at any frame rate
         var ends = new List<float>(); var boats = new List<float>();
         foreach (int fps in new[] { 30, 60, 144, 240 })
@@ -736,7 +764,7 @@ public static partial class Tester
         Check(S.PerkPoints == 4, "each level gives a skill point");
         float kg = S.MaxKg;
         S.Open(new PerkMenu(S)); Frames(2);
-        var pc = PerkMenu.Card(Ui.Center(340, 208), 2); Click(new Vector2(pc.CX(), pc.CY()));
+        var pc = PerkMenu.Card(Ui.Center(340, 250), 2); Click(new Vector2(pc.CX(), pc.CY()));
         Check(S.PerkLevel("muscle") == 1 && S.PerkPoints == 3 && S.MaxKg > kg, "clicking a skill spends a point and works");
         S.Menu = null; Input.SimMouse = null;
 
@@ -753,7 +781,7 @@ public static partial class Tester
         Check(S.Emote == "laugh" && !S.WheelOpen && tob.Emote == "laugh", "and people nearby answer");
 
         // ---- ball
-        Check(S.W.Balls.Count == 2, "there are two ball fields");
+        Check(S.W.Balls.Count == 2, $"there are two ball fields ({string.Join(" ", S.W.Balls.Select(b => $"{b.X / 16:0},{b.Y / 16:0}"))})");
         foreach (var n in S.W.Npcs) n.GoHome();
         var ball = S.W.Balls[0]; ball.Reset(); ball.Z = 0; ball.Vz = 0;
         long goals = S.P.Stat("goals");
@@ -768,14 +796,14 @@ public static partial class Tester
         S.Pl.X = tob.X; S.Pl.Y = tob.Y - 12; S.Pl.Face = Dir.Down; long bonks = S.P.Stat("bonks"); tob.GoHome(); Frames(2);
         Key(KeyboardKey.Space); Frames(2); Check(S.P.Stat("bonks") == bonks + 1, "people can be bonked with a fish"); Frames(30);
         S.SelectSlot(S.P.Hotbar.FindIndex(h => h.StartsWith("rod:")));
-        S.P.AddItem("firework", 1); Check(S.UseItem("firework") && S.Rockets.Count == 1 && S.P.Item("firework") == 0, "fireworks launch"); Frames(80); Check(S.Rockets.Count == 0 && S.Flashes.Count > 0, "and go off");
+        S.P.Items["firework"] = 1; Check(S.UseItem("firework") && S.Rockets.Count == 1 && S.P.Item("firework") == 0, "fireworks launch"); Frames(80); Check(S.Rockets.Count == 0 && S.Flashes.Count > 0, "and go off");
 
         // ---- free derby
         S.StartDerby(true); S.OnCatch(new CatchResult { Item = new FishItem { Fid = "barred_grouper", W = 45, Value = 50 }, Zone = "ocean" }); S.Result = null;
         S.DerbyT = 0.01f; Frames(3); Check(!S.DerbyOn && S.Record("derby") >= 45, "the derby can be played again for a record");
 
         // ---- races: sail every course with the keys
-        Check(S.Courses.Count == 6, $"every big island has a boat race ({string.Join(", ", S.Courses.Select(c => $"{c.Id} {c.Length:0}px"))})");
+        Check(S.Courses.Count == 9, $"every big island has a boat race ({string.Join(", ", S.Courses.Select(c => $"{c.Id} {c.Length:0}px"))})");
         foreach (var (boat, perk) in new[] { ("rowboat", 0), ("skiff", 2), ("gondola", 5) })
         {
             S.P.Boat = S.Boat.Id = boat; S.P.Perks["wheel"] = perk; S.P.CoffeeHours = 0;
@@ -796,7 +824,7 @@ public static partial class Tester
         }
         S.P.InBoat = false; S.Boat.Occupied = false;
         S.Save(); var re = Profile.Load(2);
-        Check(re.Records.Count > 5 && re.Ghosts.Count == 6 && re.Perks.Count > 0, "records, ghosts and skills are saved");
+        Check(re.Records.Count > 5 && re.Ghosts.Count == 9 && re.Perks.Count > 0, "records, ghosts and skills are saved");
     }
 
     /// <summary>Loads copies of saves from an older version out of a folder, also standing anywhere on the islands (DI_QUICK=5, DI_SAVES=folder).</summary>

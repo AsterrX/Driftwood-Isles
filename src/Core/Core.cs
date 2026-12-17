@@ -42,7 +42,26 @@ public class SettingsData
     public float Sfx { get; set; } = 0.75f;
     public float Ambience { get; set; } = 0.5f;
     public float UiVol { get; set; } = 0.6f;
-    public bool Fancy { get; set; } = true;
+    public bool Fancy { get; set; } = true;          // shaders at all
+    public bool WaterFull { get; set; } = true;
+    public bool Shadows { get; set; } = true;
+    public bool Reflections { get; set; } = true;
+    public bool Bloom { get; set; } = true;
+    public bool SkyFx { get; set; } = true;          // cloud shadows, sunbeams, heat haze
+    public bool Grade { get; set; } = true;
+    public int Particles { get; set; } = 1;          // 0 few, 1 normal, 2 lots
+    public float Brightness { get; set; } = 1f;
+
+    public static readonly string[] Presets = { "Low", "Medium", "High", "Ultra" };
+    (bool, bool, bool, bool, bool, bool, bool, int) Looks() => (Fancy, WaterFull, Shadows, Reflections, Bloom, SkyFx, Grade, Particles);
+    static (bool, bool, bool, bool, bool, bool, bool, int) PresetLooks(int p) => p switch
+    {
+        0 => (false, false, false, false, false, false, false, 0), 1 => (true, false, true, false, false, false, true, 1),
+        2 => (true, true, true, true, true, true, true, 1), _ => (true, true, true, true, true, true, true, 2),
+    };
+    /// <summary>Which preset the switches add up to, or -1 for a mix of your own.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Preset => Enumerable.Range(0, 4).Where(p => PresetLooks(p).Equals(Looks()) || p == 0 && !Fancy).DefaultIfEmpty(-1).First();
+    public void UsePreset(int p) => (Fancy, WaterFull, Shadows, Reflections, Bloom, SkyFx, Grade, Particles) = PresetLooks(p);
     public bool Fullscreen { get; set; } = false;
     public bool ScreenShake { get; set; } = true;
     public bool ShowFps { get; set; } = false;
@@ -52,6 +71,7 @@ public class SettingsData
     public bool VSync { get; set; } = true;
     public int FpsCap { get; set; } = 0;      // 0 = same as the display, -1 = no limit
     public int LastSlot { get; set; } = -1;
+    public string SeenNotes { get; set; } = "";   // the last version whose patch notes were shown
     // quick-open keybinds (0 = none); defaults: § bag (I on Windows, which has no § key), B bestiary, comma map, J quests
     public int KeyBag { get; set; } = OperatingSystem.IsMacOS() ? Input.SectionKey : (int)KeyboardKey.I;
     public int KeyBestiary { get; set; } = (int)KeyboardKey.B;

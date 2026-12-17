@@ -71,9 +71,21 @@ public sealed partial class Session
             "buy_rod" => P.Coins >= 250 ? At("pip") : P.Bag.Count >= 5 ? At("marla") : null,
             "enchant" => W.Props.FirstOrDefault(p => p.Kind == "altar") is Prop a ? new Vector2(a.X, a.Y) : null,
             "have_item" => null,
+            "legend" => Legends.First(l => l.Id == o.Target) is var lg && LegendAwake(lg) ? new Vector2(lg.X, lg.Y) : null,
+            "dig" => MapTarget() is var (dx, dy) ? new Vector2(dx * 16 + 8, dy * 16 + 8) : null,
+            "find" => Hunting(o.Target),
             _ => null,
         };
         return spot;
+    }
+
+    /// <summary>The closest thing still to be found. Little things are only pointed out from far away.</summary>
+    Vector2? Hunting(string group)
+    {
+        var left = W.Props.Where(p => p.Kind == "questobj" && p.Key.StartsWith(group + "#") && !P.Flag("found_" + p.Key)).ToList();
+        if (left.Count == 0) return null;
+        var at = left.Select(p => new Vector2(p.X, p.Y)).MinBy(p => Vector2.Distance(p, new(Pl.X, Pl.Y)));
+        return group is "spirit_lantern" or "tide_rune" or "marsh_lamp" || Vector2.Distance(at, new(Pl.X, Pl.Y)) > 420 ? at : null;
     }
 
     Vector2? At(string npc) => W.Npcs.FirstOrDefault(n => n.Key == npc) is Npc n ? new Vector2(n.X, n.Y - 8) : null;

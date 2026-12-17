@@ -1,3 +1,4 @@
+using System.Numerics;
 using Raylib_cs;
 
 namespace Driftwood;
@@ -28,6 +29,26 @@ public static class FishArt
         return t;
     }
 
+    /// <summary>The 48x32 portrait.</summary>
+    public static Texture2D Big(string fid, string mutation = null, bool shape = false)
+    {
+        string key = fid + "|big|" + (shape ? "sil" : mutation ?? "");
+        if (tex.TryGetValue(key, out var t)) return t;
+        if (!canv.TryGetValue(fid + "|big", out var c)) canv[fid + "|big"] = c = BigFish.Draw(FishData.ById[fid]);
+        c = c.Copy();
+        if (shape) c.Recolor(p => new Color(40, 34, 52, (int)p.A));
+        else if (mutation != null) Mutate(c, mutation);
+        return tex[key] = c.ToTexture();
+    }
+
+    /// <summary>Draws a fish into a box, using the detailed portrait whenever there's room for it.</summary>
+    public static void Draw(string fid, string mut, Rectangle to, bool shape = false, bool flip = false, Color? tint = null, Vector2 origin = default, float angle = 0)
+    {
+        bool big = to.Width >= 36;
+        var t = big ? Big(fid, mut, shape) : shape ? Silhouette(fid) : Get(fid, mut);
+        Raylib.DrawTexturePro(t, new Rectangle(0, 0, flip ? -t.Width : t.Width, t.Height), to, origin, angle, tint ?? Color.White);
+    }
+
     public static Texture2D Silhouette(string fid)
     {
         string key = fid + "|sil";
@@ -39,7 +60,7 @@ public static class FishArt
         return t;
     }
 
-    static void Mutate(Canvas c, string mut)
+    public static void Mutate(Canvas c, string mut)
     {
         var rng = new Random(7);
         for (int y = 0; y < c.H; y++)
@@ -59,9 +80,12 @@ public static class FishArt
                     case "Scorched": n = Pal.Mix(p, Pal.Hex("461e18"), 0.45f); if (rng.NextDouble() < 0.1) n = Pal.Hex("ff8232"); break;
                     case "Abyssal": n = Pal.Mix(p, Pal.Hex("2a1a5a"), 0.5f); if (rng.NextDouble() < 0.07) n = Pal.Hex("a0f0ff"); break;
                     case "Starry": n = Pal.Mix(p, Pal.Hex("3a3a8a"), 0.45f); if (rng.NextDouble() < 0.1) n = Pal.Hex("fff4b0"); break;
+                    case "Blossom": n = Pal.Mix(p, Pal.Hex("ffb8d8"), 0.5f); if (rng.NextDouble() < 0.1) n = Pal.Hex("fff0f6"); break;
+                    case "Ghostly": n = Pal.A(Pal.Mix(p, Pal.Hex("a0f0d8"), 0.6f), 200); if (rng.NextDouble() < 0.06) n = Color.White; break;
+                    case "Ancient": n = Pal.Mix(Pal.Hex(lum > 0.6f ? "f0dca0" : "a08a60"), p, 0.35f); if (rng.NextDouble() < 0.1) n = Pal.Hex("5aa890"); break;
                     case "Celestial": n = Pal.Mix(Pal.Hex("fff4d0"), Pal.HSV(0.55f + y / 40f, 0.35f, 1f), 0.5f - lum * 0.3f); if (rng.NextDouble() < 0.12) n = Color.White; break;
                 }
-                c.Set(x, y, new Color(n.R, n.G, n.B, p.A));
+                c.Set(x, y, new Color(n.R, n.G, n.B, mut == "Ghostly" ? Math.Min(n.A, p.A) : p.A));
             }
     }
 
@@ -155,7 +179,7 @@ public static class FishArt
                 }
                 break;
             }
-            case "long":
+            case "long" or "dragon":
                 for (int x = 2; x < 22; x++)
                 {
                     float t = (x - 2) / 19f;
@@ -292,6 +316,18 @@ public static class FishArt
                 if (f.Extras.Contains("tusk")) for (int x = (int)(cx + rx); x < W - 1; x++) Put(x, (int)cy - 1 - (x - (int)(cx + rx)) / 3, (x % 2 == 0) ? Pal.Hex("fff8e8") : Pal.Hex("d8d0c0"));
                 break;
             }
+            case "turtle":
+                cx = 11; cy = 9;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        float dx = (x + 0.5f - 11) / 7f, dy = (y + 0.5f - 10) / (y < 10 ? 6.5f : 2f);
+                        if (dx * dx + dy * dy <= 1f) Body(x, y, body);
+                    }
+                foreach (var (x, y) in new[] { (18, 7), (19, 7), (20, 7), (18, 8), (19, 8), (20, 8), (21, 8), (18, 9), (19, 9), (20, 9), (17, 10), (18, 10), (14, 12), (14, 13), (13, 13), (5, 12), (4, 13), (5, 13), (3, 10), (2, 10) }) Put(x, y, belly);
+                for (int x = 5; x < 18; x++) Put(x, 10, fin);
+                eye = (20, 7);
+                break;
             case "mola":
             {
                 cx = 12; cy = 8;

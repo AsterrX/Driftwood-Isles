@@ -45,12 +45,6 @@ public static partial class Art
         T["bush_snow"] = Bush("e8f0f8", false).ToTexture();
         foreach (var (k, c) in new[] { ("grey", "9a9aa4"), ("snow", "c8d4e0"), ("dark", "4a3e44"), ("moss", "7a8a5a"), ("sand", "d8c090"), ("star", "b0a8d8") })
             T["boulder_" + k] = Boulder(c).ToTexture();
-        T["shop"] = House("c8574a", "9a3e36", "c8955a", "a87440", sign: true).ToTexture();
-        T["cottage"] = House("5a7ac0", "3e5a96", "e8d0a8", "c8ac80", chimney: true).ToTexture();
-        T["hut"] = House("7a8aa8", "5a6a88", "9a7a5a", "7a5a3a", snow: true, chimney: true).ToTexture();
-        T["forge"] = House("4a3a3a", "2e2424", "7a6a6a", "5a4a4a", chimney: true).ToTexture();
-        T["shack"] = House("6a7a4a", "4a5a34", "8a7050", "6a5038").ToTexture();
-        T["tiki"] = Tiki().ToTexture();
         T["stall"] = Stall().ToTexture();
         T["lighthouse"] = Lighthouse(false).ToTexture();
         T["lighthouse_lit"] = Lighthouse(true).ToTexture();
@@ -80,10 +74,14 @@ public static partial class Art
         T["altar"] = Altar().ToTexture();
         T["lamp_off"] = MarshLamp(false).ToTexture();
         T["lamp_on"] = MarshLamp(true).ToTexture();
+        T["tide_rune"] = TideRune(false).ToTexture(); T["tide_rune_on"] = TideRune(true).ToTexture();
+        T["log_page"] = LogPage().ToTexture(); T["dig_mark"] = DigMark().ToTexture();
         T["star_stone"] = StarStone(false).ToTexture();
         T["star_stone_on"] = StarStone(true).ToTexture();
         T["necklace"] = Necklace().ToTexture();
         BuildNature();
+        BuildBuildings();
+        BuildSmall();
         Anim["campfire"] = CampfireFrames().Select(c => c.ToTexture()).ToArray();
         Anim["cat"] = CatFrames().Select(c => c.ToTexture()).ToArray();
         foreach (var b in Items.Boats)
@@ -101,7 +99,7 @@ public static partial class Art
     }
 
     // ------------------------------------------------------------------ tiles
-    public static readonly string[] TileNames = { "grass", "sand", "whitesand", "starsand", "snow", "ice", "rock", "mud", "path", "plank_h", "plank_v", "moss", "cave", "caveice", "caveash" };
+    public static readonly string[] TileNames = { "grass", "sand", "whitesand", "starsand", "snow", "ice", "rock", "mud", "path", "plank_h", "plank_v", "moss", "cave", "caveice", "caveash", "blossom", "gloom", "marble", "seagrass", "tropic" };
 
     static void Speckle(Canvas c, Random r, Color[] cols, int n)
     {
@@ -128,6 +126,21 @@ public static partial class Art
                             var g = Pal.Hex("6fa356");
                             c.Set(x, y, g); c.Set(x + 2, y, g); c.Set(x + 1, y + 1, g);
                         }
+                        break;
+                    case "tropic":
+                    case "seagrass":
+                    case "blossom":
+                    case "gloom":
+                    {
+                        var (gb, gd, gl, gt) = name switch { "tropic" => ("66c47a", "56b26e", "82d68c", "3f9a66"), "seagrass" => ("78c8a6", "66b898", "94dcba", "4c9c88"), "blossom" => ("a6cf7c", "96c070", "bade90", "84b060"), _ => ("6a6e8a", "5c5e7c", "7c8098", "4a4a68") };
+                        c.Fill(Pal.Hex(gb)); Speckle(c, r, new[] { Pal.Hex(gd), Pal.Hex(gl) }, 22);
+                        for (int i = 0; i < 2 + v % 2; i++) { int x = r.Next(1, 13), y = r.Next(2, 15); var g = Pal.Hex(gt); c.Set(x, y, g); c.Set(x + 2, y, g); c.Set(x + 1, y + 1, g); if (name is "tropic" or "gloom") c.Set(x + 1, y - 1, Pal.Hex(gl)); }
+                        break;
+                    }
+                    case "marble":
+                        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { bool seam = x % 8 == 0 || y % 8 == 0; int q = (x / 8 + y / 8 + v) % 2; c.Set(x, y, Pal.Hex(seam ? "b4b4b8" : x % 8 == 1 || y % 8 == 1 ? "f8f4ea" : q == 0 ? "e8e2d6" : "dad6ce")); }
+                        if (v == 1) foreach (var (x, y) in new[] { (3, 3), (4, 3), (3, 4), (4, 4), (2, 4), (5, 3) }) c.Set(x + 1, y + 1, Pal.Hex("5ab0c8"));
+                        if (v == 2) { c.Line(9, 10, 12, 14, Pal.Hex("a4a4ac")); c.Set(12, 11, Pal.Hex("7cc49c")); c.Set(13, 11, Pal.Hex("5aa886")); }
                         break;
                     case "moss":
                         c.Fill(Pal.Hex("6f8a50"));
@@ -425,79 +438,6 @@ public static partial class Art
     }
 
     // ------------------------------------------------------------------ buildings
-    static void Window(Canvas s, int x, int y, int w = 9, int h = 8)
-    {
-        s.Rect(x - 1, y - 1, w + 2, h + 2, Pal.Hex("5a3a24"));
-        s.Rect(x, y, w, h, Pal.Hex("ffe39a"));
-        s.Rect(x, y, w / 2, h / 2, Pal.Hex("fff4c8"));
-        s.Line(x + w / 2, y, x + w / 2, y + h - 1, Pal.Hex("5a3a24"));
-        s.Line(x, y + h / 2, x + w - 1, y + h / 2, Pal.Hex("5a3a24"));
-    }
-
-    static Canvas House(string roof, string roofD, string wall, string wallD, bool snow = false, bool chimney = false, bool sign = false)
-    {
-        int w = 60, h = 58;
-        var s = new Canvas(w, h);
-        s.Rect(7, 27, 46, 29, Pal.Hex(wall));
-        for (int y = 30; y < 56; y += 4) s.Line(7, y, 52, y, Pal.Hex(wallD));
-        s.Rect(25, 39, 10, 17, Pal.Hex("6b4430"));
-        s.Rect(26, 40, 8, 16, Pal.Hex("7d5238"));
-        s.Set(32, 47, Pal.Hex("ffd050"));
-        s.Rect(23, 55, 14, 2, Pal.Hex("8a8a90"));
-        Window(s, 12, 34);
-        Window(s, 39, 34);
-        if (chimney)
-        {
-            s.Rect(41, 6, 6, 12, Pal.Hex("8a7a7a"));
-            s.Rect(40, 5, 8, 3, Pal.Hex("6a5a5a"));
-        }
-        s.Poly(new[] { (1f, 29f), (10f, 7f), (50f, 7f), (59f, 29f) }, Pal.Hex(roof));
-        int i = 0;
-        for (int y = 11; y < 29; y += 4, i++)
-        {
-            int inset = (int)(10 - (y - 7) * 9 / 22f);
-            s.Line(inset + 1, y, w - inset - 2, y, Pal.Hex(roofD));
-            for (int x = inset + 3 + (i % 2) * 3; x < w - inset - 3; x += 6) s.Set(x, y - 1, Pal.Hex(roofD));
-        }
-        if (snow)
-        {
-            s.Poly(new[] { (9f, 9f), (10f, 7f), (50f, 7f), (51f, 9f) }, Pal.Hex("f4f8fc"));
-            for (int x = 4; x < 56; x += 3) s.Line(x, 26, x, x % 2 == 1 ? 28 : 27, Pal.Hex("f4f8fc"));
-        }
-        if (sign)
-        {
-            s.Rect(18, 13, 24, 11, Pal.Hex("5a3a24"));
-            s.Rect(19, 14, 22, 9, Pal.Paper);
-            foreach (var (x, y) in new[] { (23, 18), (24, 17), (25, 17), (26, 17), (27, 17), (28, 18), (27, 19), (26, 19), (25, 19), (24, 19), (29, 17), (29, 19), (30, 16), (30, 20) })
-                s.Set(x, y, Pal.Hex("3a8ab8"));
-            for (int x = 32; x < 38; x++) s.Set(x, 18, Pal.Hex("9a6a3a"));
-            s.Set(35, 17, Pal.Hex("9a6a3a"));
-        }
-        return s.Outlined(Pal.Outline);
-    }
-
-    static Canvas Tiki()
-    {
-        var s = new Canvas(56, 52);
-        foreach (int x in new[] { 8, 26, 45 }) s.Rect(x, 22, 3, 28, Pal.Hex("7a5034"));
-        s.Rect(5, 36, 46, 10, Pal.Hex("c8a070"));
-        for (int x = 5; x < 51; x += 4) s.Line(x, 36, x, 45, Pal.Hex("a88050"));
-        s.Poly(new[] { (0f, 26f), (28f, 2f), (56f, 26f) }, Pal.Hex("d8b860"));
-        for (int y = 6; y < 26; y += 3)
-        {
-            float half = (y - 2) * 28f / 24f;
-            for (int x = (int)(28 - half); x < 28 + half; x += 2) s.Set(x, y, Pal.Hex("b89840"));
-        }
-        for (int x = 1; x < 55; x += 3) s.Line(x, 26, x, 28 + (x % 2), Pal.Hex("b89840"));
-        // fish on display
-        foreach (var (x, col) in new[] { (12, "ff8a2a"), (22, "3a6ad8"), (32, "5ad0c0"), (41, "ff5a7a") })
-        {
-            s.Rect(x, 32, 6, 3, Pal.Hex(col));
-            s.Set(x - 1, 31, Pal.Hex(col)); s.Set(x - 1, 35, Pal.Hex(col));
-        }
-        return s.Outlined(Pal.Outline);
-    }
-
     static Canvas Stall()
     {
         int w = 56, h = 46;
@@ -701,6 +641,33 @@ public static partial class Art
         foreach (var (x, y) in new[] { (5, 5), (8, 7), (6, 10), (9, 12), (5, 5) }) s.Set(x, y, c);
         s.Line(5, 5, 8, 7, Pal.A(c, 140)); s.Line(8, 7, 6, 10, Pal.A(c, 140)); s.Line(6, 10, 9, 12, Pal.A(c, 140));
         return s.Outlined(Pal.Outline);
+    }
+
+    static Canvas TideRune(bool lit)
+    {
+        var s = new Canvas(18, 18);
+        s.Poly(new[] { (2f, 17f), (3f, 4f), (6f, 1f), (12f, 1f), (15f, 4f), (16f, 17f) }, Pal.Hex("d8d4cc"));
+        s.Rect(3, 13, 12, 4, Pal.Hex("b4b0b4")); s.Rect(11, 3, 4, 13, Pal.Hex("c4c0c0"));
+        var c = Pal.Hex(lit ? "b0ffff" : "8a98a4");
+        for (int k = 0; k < 3; k++) for (int x = 4; x < 14; x++) s.Set(x, 5 + k * 4 + (int)MathF.Round(MathF.Sin(x * 0.9f + k) * 1.2f), c);
+        if (lit) { s.Set(8, 2, Color.White); s.Set(9, 2, Color.White); }
+        return s.Outlined(Pal.Outline);
+    }
+
+    static Canvas LogPage()
+    {
+        var s = new Canvas(13, 12);
+        s.Poly(new[] { (1f, 3f), (9f, 1f), (12f, 9f), (4f, 11f) }, Pal.Hex("f0e4c0"));
+        foreach (int k in new[] { 0, 1, 2 }) s.Line(4 + k, 4 + k * 2, 8 + k, 3 + k * 2, Pal.Hex("9a7a58"));
+        return s.Outlined(Pal.Hex("6a4a38"));
+    }
+
+    static Canvas DigMark()
+    {
+        var s = new Canvas(16, 11);
+        s.Ellipse(8, 6, 7.5f, 4.6f, Pal.Hex("8a6440")); s.Ellipse(8, 5.5f, 6, 3.4f, Pal.Hex("a67c50"));
+        for (int i = -3; i <= 3; i++) foreach (int k in new[] { 1, -1 }) { s.Set(8 + i, 5 + (int)(i * k * 0.7f), Pal.Hex("d83a30")); s.Set(9 + i, 5 + (int)(i * k * 0.7f), Pal.Hex("b02a28")); }
+        return s;
     }
 
     static Canvas Necklace()

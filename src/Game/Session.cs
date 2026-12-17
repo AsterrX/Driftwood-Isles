@@ -71,10 +71,13 @@ public sealed partial class Session
         Pl.Look = p.Look;
         Fish = new Fishing(this);
         var dock = W.Docks[0];
-        if (P.MapVersion < 2)
+        if (P.MapVersion < 3)
         {
-            // the islands moved apart in map version 2: start old saves safely in Willowmere
-            P.MapVersion = 2;
+            // the islands changed in map versions 2 and 3: start old saves safely in Willowmere
+            P.MapVersion = 3;
+            // older versions let anyone sail anywhere: islands reached without their part of the story close again
+            foreach (var (isle, story) in new[] { ("coral", "reef_song"), ("frost", "frozen_glow"), ("ember", "ember_heart"), ("starfall", "the_lighthouse") })
+                if (!P.QuestsDone.Contains(story) && !P.QuestsDone.Contains(World.SealById[isle].Opens)) P.Visited.Remove(isle);
             P.X = -1; P.InBoat = false;
         }
         if (P.X < 0)
@@ -91,8 +94,10 @@ public sealed partial class Session
         if (P.Bounties.Count < 3) for (int i = P.Bounties.Count; i < 3; i++) P.Bounties.Add(NewBounty());
         if (P.Quests.ContainsKey("fishing_derby") && !QuestComplete(Quests.ById["fishing_derby"])) P.Quests.Remove("fishing_derby");
         ValidateHotbar();
+        SyncUnlocks();
         ApplyWorldFlags();
         LayCourses();
+        PlaceLegends();
         foreach (var b in W.Balls) b.Reset();
         CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - Game.VH / 2f;
         lastRegion = W.RegionAt((int)(Pl.X / 16), (int)(Pl.Y / 16));
@@ -175,9 +180,7 @@ public sealed partial class Session
         {
             P.Xp -= FishData.XpToNext(P.Level);
             P.Level++;
-            Snd.Play("levelup");
-            FloatAt("LEVEL UP!", Pl.X, Pl.Y - 36, Pal.Gold);
-            Burst(Pl.X, Pl.Y - 10, Pal.Gold, 18);
+            OnLevelUp();
         }
     }
 
@@ -190,6 +193,9 @@ public sealed partial class Session
         }
     }
 
+    static string Many(string name, int n) => n < 2 || name[^1] is 's' or 'p' or 'i' || name.EndsWith("Moss") || name.EndsWith("Bait") || name.EndsWith("Tea") || name.EndsWith("Coffee") || name.EndsWith("Squid") ? name
+        : name.EndsWith("Fly") ? name[..^1] + "ies" : name + "s";
+
     /// <summary>Gives a reward string like "bait:worm:10", "rod:collector", "hat:frog", "item:luck_tea:2".</summary>
     public string GiveReward(string r)
     {
@@ -201,14 +207,14 @@ public sealed partial class Session
                 int n = int.Parse(parts[2]);
                 P.Baits[parts[1]] = (P.Baits.TryGetValue(parts[1], out var c) ? c : 0) + n;
                 P.Bait ??= parts[1];
-                return $"+{n} {Items.BaitById[parts[1]].Name}";
+                return $"+{n} {Many(Items.BaitById[parts[1]].Name, n)}";
             }
             case "item":
             {
                 int n = int.Parse(parts[2]);
                 P.AddItem(parts[1], n);
                 if (Items.ItemById[parts[1]].Kind != "key") AutoHotbar("item:" + parts[1]);
-                return $"+{n} {Items.ItemById[parts[1]].Name}";
+                return $"+{n} {Many(Items.ItemById[parts[1]].Name, n)}";
             }
             case "rod":
                 if (!P.Rods.Contains(parts[1])) P.Rods.Add(parts[1]);
@@ -217,6 +223,9 @@ public sealed partial class Session
             case "hat":
                 if (!P.Hats.Contains(parts[1])) P.Hats.Add(parts[1]);
                 return $"New hat: {Items.HatById[parts[1]].Name}! (Change it at your mirror)";
+            case "outfit":
+                if (!P.Hats.Contains("o:" + parts[1])) P.Hats.Add("o:" + parts[1]);
+                return $"New outfit: {Items.OutfitById[parts[1]].Name}! (Wear it at your mirror)";
             case "bag":
                 if (P.BagLevel < Items.BagSizes.Length - 1) P.BagLevel++;
                 return $"Bigger bag! Holds {BagCap} fish.";
@@ -239,6 +248,7 @@ public sealed partial class Session
         if (q.Main || P.TrackedQuest == null) P.TrackedQuest = id;
         if (!silent) { Snd.Play("quest_new"); Toast("New quest: " + q.Title, Pal.Gold, "quest"); }
         foreach (var it in q.StartItems) Toast(GiveReward(it), Pal.Gold, "relic");
+        foreach (var o in q.Objectives) if (o.Type == "legend") P.Stats.Remove("rest_" + o.Target);   // it comes back for the occasion
         if (q.Objectives.Any(o => o.Type == "derby")) StartDerby();
         ApplyQuestObjects();
         RefreshQuest(id);
@@ -267,10 +277,7 @@ public sealed partial class Session
         {
             P.SetFlag("ready_" + id);
             if (q.Objectives.All(o => o.Type != "talk"))
-            {
                 Snd.Play("quest_new");
-                ;
-            }
         }
     }
 
@@ -293,6 +300,7 @@ public sealed partial class Session
                     "buy_rod" => type == "buy_rod",
                     "talk" => type == "talk" && target == o.Target,
                     "enchant" => type == "enchant",
+                    "dig" => type == "dig", "firework" => type == "firework", "legend" => type == "legend" && target == o.Target,
                     "catch_mutation" => type == "catch" && mut != null,
                     "catch_rarity" => type == "catch" && rarity != null && Array.IndexOf(FishData.Rarities, rarity) >= Array.IndexOf(FishData.Rarities, o.Target),
                     _ => false,
@@ -338,6 +346,8 @@ public sealed partial class Session
             Snd.Play("bell");
         }
         if (id == "starfall") P.SetFlag("ending");
+        if (id == "mother_tides") { P.SetFlag("true_ending"); Snd.Play("bell"); }
+        QueueReveals(id);
         return lines;
     }
 
@@ -371,9 +381,15 @@ public sealed partial class Session
         var zones = new List<string> { "pond", "coast", "ocean" };
         if (P.Visited.Contains("marsh")) zones.Add("marsh");
         if (P.Visited.Contains("coral")) zones.Add("reef");
+        if (P.Visited.Contains("lantern")) zones.Add("lotus");
         if (P.Visited.Contains("frost") && Rod.MaxKg >= 30) zones.Add("frost");
+        if (P.Visited.Contains("hollow")) zones.Add("ghost");
+        if (P.Visited.Contains("ember") && P.Rods.Any(r => Items.RodById[r].Heatproof)) zones.Add("lava");
+        if (P.Visited.Contains("thalassa")) zones.Add("ruins");
+        if (zones.Count > 5) zones.RemoveRange(0, zones.Count - 5);     // ask for what's at your level
         var allowed = new HashSet<string> { "Common", "Uncommon" };
         if (P.Level >= 4) allowed.Add("Rare");
+        if (P.Level >= 15) allowed.Add("Epic");
         var taken = P.Bounties.Select(b => b.Fid).ToHashSet();
         var cands = zones.SelectMany(z => FishData.ByZone[z]).Where(f => allowed.Contains(f.Rarity) && !taken.Contains(f.Id)
             && f.Weather == "" && f.WMin < Math.Max(8, Rod.MaxKg * 0.6f)).ToList();
@@ -426,6 +442,13 @@ public sealed partial class Session
         c.Item.Day = P.Day;
         if (P.Bag.Count < BagCap) { P.Bag.Add(c.Item); c.Kept = true; }
         else { c.Kept = false; }
+        Streak = f.Junk ? Streak : Streak + 1;
+        if (Rod.Ability == "Full Bloom" && Streak > 1 && !f.Junk) c.Note2 = $"In bloom: {Streak} in a row, +{Math.Min(10, Streak - 1) * 6}%";
+        if (Rod.Ability == "Echo" && !f.Junk && f.Zone != "legend" && P.Bag.Count < BagCap && Util.Chance(0.2))
+        {
+            P.Bag.Add(new FishItem { Uid = P.NextUid++, Fid = c.Item.Fid, W = c.Item.W, Mut = c.Item.Mut, Value = c.Item.Value, Day = P.Day });
+            c.Note2 = "An echo! You caught it twice."; Snd.Play("sparkle");
+        }
         // bait is consumed on a catch
         var b = Bait;
         if (b != null)
@@ -448,6 +471,14 @@ public sealed partial class Session
         DerbyCatch(c.Item.W);
         if (f.Id == "treasure_chest" && AltarAwake && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchantment Stone inside!"; }
         P.AddStat("caught");
+        if (!f.Junk) PractiseRod();
+        if (Stormy && !f.Junk)
+        {
+            P.AddStat("storm_catches");
+            if (P.Stat("storm_catches") >= 5 && !P.Rods.Contains("storm")) { GiveReward("rod:storm"); Lightning = 1; Snd.Play("thunder"); Snd.Play("chest"); Toast("Lightning strikes your bag. It left you a ROD!", Pal.Gold, "rod"); }
+            else if (!P.Rods.Contains("storm")) Toast($"The storm is watching... {P.Stat("storm_catches")}/5", Pal.Paper, "rain");
+        }
+        if (f.Zone == "legend") LegendWon(c);
         Tell($"c|{c.Item.Fid}|{c.Item.W:0.##}|{c.Item.Mut}|{(DerbyOn ? DerbyKg : 0):0.0}");
         if (Rod.Ability == "Gnome Gift" && Util.Chance(0.15))
         {
@@ -480,10 +511,11 @@ public sealed partial class Session
     {
         P.Bag.Remove(it);
         var r = new Random(it.Uid * 31 + 7);
-        int roll = r.Next(8);
+        int roll = r.Next(11);
         Snd.Play("page");
         switch (roll)
         {
+            case 8 or 9 or 10: GiveReward("item:treasure_map:1"); return "Inside: a torn TREASURE MAP! Use it from your bag to see where to dig.";
             case 0: GiveReward("bait:mystery:3"); return "Inside: a pouch of strange bait! (+3 Mystery Bait)";
             case 1: P.Coins += 150; return "Inside: a note and 150 coins. 'For whoever finds this. Buy yourself a nice rod!'";
             case 2: return "'Six little red hats, all hiding from their king. Look behind things. They always hide behind things.'";

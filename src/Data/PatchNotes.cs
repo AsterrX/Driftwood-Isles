@@ -1,0 +1,75 @@
+namespace Driftwood;
+
+public record PatchLine(string Icon, string Title, string Text);
+public record Patch(string Version, string Date, string Name, PatchLine[] Lines);
+
+/// <summary>
+/// What changed in every version, newest first. Players see the newest entry the first time they open an update.
+/// EVERY RELEASE NEEDS AN ENTRY HERE: tools/build_installers.sh stops if the version in the .csproj has none.
+/// </summary>
+public static class PatchNotes
+{
+    static PatchLine L(string icon, string title, string text) => new(icon, title, text);
+
+    public static readonly Patch[] All =
+    {
+        new("2.0.0", "17 Dec 2026", "The Grand Voyage", new[]
+        {
+            L("lock", "Sail your way up", "Walls of weather close the later seas. Finish an island's golden star quest and the next one opens. If you sailed ahead before, those islands close again, but you keep all your coins, rods and fish."),
+            L("map", "Three new islands", "Lantern Isle, Hollow Reach and Old Thalassa. The old islands have new landmarks too."),
+            L("trophy", "Sea Legends", "Eight giants circle the isles as huge shadows. Cast beside one to fight it over three rounds and win its prize."),
+            L("rod", "10 new rods", "Each has its own line, bobber and ability. Rods now earn stars as you use them."),
+            L("fish", "47 new fish", "Plus new mutations, and every fish has been redrawn."),
+            L("quest", "A longer story", "12 new quests, all the way to the Mother of Tides."),
+            L("treasure", "Treasure maps", "Look at the sketch, find the X and dig."),
+            L("star", "Better rewards", "Every level pays coins, and many add gear, outfits or even a boat. Treasure chests fit their island now, so there's no more easy fortune at Starfall."),
+            L("boat", "Two new boats", "And races round all nine islands."),
+            L("sparkle", "New graphics", "Water, reflections, shadows, sunsets, sunbeams and storms. Pick Low to Ultra in Settings > Graphics."),
+            L("shirt", "Sharper characters", "Everybody is drawn with more detail."),
+            L("wifi", "Playing with friends", "Everyone in a room needs version 2.0."),
+            L("book", "What's new", "These notes! Find them on the title screen or in the ESC menu."),
+        }),
+        new("1.3.0", "16 Dec 2026", "Play with Friends", new[]
+        {
+            L("wifi", "Rooms", "Up to 4 players share the same islands. Press ESC, choose Play with friends and send the 5-letter code."),
+            L("bag", "Keep what's yours", "Everybody has their own character, coins, bag and quests."),
+            L("flag", "Race each other", "Meet at a race start in your boats for a 3-2-1 start."),
+            L("trophy", "Group derby", "See who lands the most."),
+            L("clover", "Better together", "Fishing close to a friend makes you both a little luckier."),
+        }),
+        new("1.2.0", "16 Dec 2026", "Living Isles", new[]
+        {
+            L("map", "New landscape", "Hills, cliffs and stairs, and three caves with their own fish, treasure and geodes."),
+            L("boat", "Better boats", "Real momentum, wakes, and a burst of wind when you hold SHIFT."),
+            L("flag", "Boat races", "With medals and the ghost of your best lap."),
+            L("star", "Skills", "Each level gives you a point to spend. Press P."),
+            L("bag_up", "Bigger bags", "Upgrade from inside your bag."),
+            L("heart", "Livelier islands", "People walk, chat, fish, sleep and play. Dolphins and whales turn up too."),
+            L("ball", "Just for fun", "A beach ball, feelings (press T), fireworks, cooking and a records board."),
+            L("sun", "Screen settings", "Resolution, camera distance, vsync and frame rate."),
+        }),
+        new("1.1.0", "15 Dec 2026", "Hello, Windows", new[]
+        {
+            L("check", "Windows and Mac installers", "The first version for Windows."),
+            L("boat", "Call your boat", "From anywhere: Bag > Boats > Call boat here."),
+            L("hand", "Drag hotbar slots", "Move or swap them, and unequip things from your Bag."),
+            L("book", "A picture guide", "Press ESC and open Guide."),
+            L("relic", "Enchanting comes later", "Find 3 Lens Shards to wake the altar, then use Enchantment Stones."),
+        }),
+    };
+
+    /// <summary>The running game's version, like "2.0.0".</summary>
+    public static string Current => typeof(Game).Assembly.GetName().Version.ToString(3);
+    /// <summary>"2.0.0" reads better as "2.0".</summary>
+    public static string Short(string v) => v.EndsWith(".0") && v.Count(c => c == '.') == 2 ? v[..^2] : v;
+
+    /// <summary>True once after an update. A brand new player has nothing to compare with, so they aren't interrupted.</summary>
+    public static bool ShouldShow()
+    {
+        var s = Game.Settings;
+        if (s.SeenNotes == Current) return false;
+        bool played = s.SeenNotes != "" || Enumerable.Range(0, 3).Any(i => Profile.Load(i) != null);
+        s.SeenNotes = Current; s.Save();
+        return played && All[0].Version == Current;
+    }
+}

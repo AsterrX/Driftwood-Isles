@@ -84,9 +84,10 @@ public class PerkMenu : Menu
     protected override void Draw(float dt)
     {
         flashT = Math.Max(0, flashT - dt);
-        var r = Ui.Panel(Ui.Center(340, 208));
+        var r = Ui.Panel(Ui.Center(340, 250));
         if (Ui.CloseButton(r) || Esc()) { Close(); return; }
         Hud.LevelBadge(r.X + 25, r.Y + 24, S, 14);
+        Text.Draw(Ranks.Title(S.P.Level), r.X + 46, r.Y + 11, Pal.Hex("8a5a20"));
         Ui.Bar(new Rectangle(r.X + 46, r.Y + 22, 150, 5), S.P.Xp / (float)FishData.XpToNext(S.P.Level), Pal.Hex("7aa8c8"));
         Text.Draw($"{S.P.Xp}/{FishData.XpToNext(S.P.Level)}", r.X + 202, r.Y + 20, Pal.InkLight);
         int pts = S.PerkPoints;
@@ -113,6 +114,19 @@ public class PerkMenu : Menu
             }
             if (hov) Ui.Tooltip($"+{p.Step * 100:0}% {p.Gain} each");
             if (Input.Clicked(c) && S.BuyPerk(p.Id)) { flash = p.Id; flashT = 0.5f; }
+        }
+        // what the next levels bring
+        var road = new Rectangle(r.X + 12, r.Bottom() - 45, r.Width - 24, 36);
+        Ui.RRect(road, Pal.PaperDark);
+        for (int i = 0; i < 5; i++)
+        {
+            int lv = S.P.Level + 1 + i; float x = road.X + 6 + i * 61.5f;
+            var g = Ranks.Gifts(lv);
+            Raylib.DrawCircle((int)x + 8, (int)road.Y + 10, 8, Pal.Outline); Raylib.DrawCircle((int)x + 8, (int)road.Y + 10, 7, Ranks.NewTitle(lv) ? Pal.Gold : Pal.PaperLight);
+            Text.Draw(lv.ToString(), x + 9, road.Y + 7, Pal.Ink, 1, Align.Center);
+            float gx = x + 19; foreach (var q in g.Take(2)) gx += Pics.Reward(q, gx, road.Y + 10, Pal.Ink);
+            Text.Draw($"+{Ranks.Coins(lv)}c", x + 1, road.Y + 23, Pal.InkLight);
+            if (Ranks.NewTitle(lv) && Input.Hover(new Rectangle(x, road.Y + 2, 16, 16))) Ui.Tooltip("New title: " + Ranks.Title(lv));
         }
     }
 }

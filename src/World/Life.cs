@@ -29,6 +29,8 @@ public sealed class Npc : Entity
         ["fen"] = (34, 16, new[] { "leaf", "fish", "dots" }), ["nalu"] = (40, 26, new[] { "music", "sun", "heart" }), ["yuki"] = (34, 24, new[] { "snow", "tea", "heart" }),
         ["cinder"] = (30, 20, new[] { "fire", "star", "dots" }), ["orla"] = (34, 16, new[] { "starfall", "book", "moon" }), ["moon"] = (8, 14, new[] { "moon", "dots", "starfall" }),
         ["gnomeking"] = (14, 18, new[] { "gnome", "trophy", "dots" }),
+        ["hana"] = (26, 18, new[] { "tea", "heart", "leaf" }), ["taro"] = (70, 40, new[] { "rocket", "music", "star" }), ["willa"] = (26, 16, new[] { "moon", "brew", "dots" }),
+        ["bones"] = (20, 14, new[] { "boat", "anchor", "dots" }), ["thalia"] = (34, 16, new[] { "music", "star", "heart" }), ["atlas"] = (30, 14, new[] { "fish", "anchor", "dots" }),
         ["nib"] = (110, 52, new[] { "star", "music", "heart" }), ["wren"] = (14, 18, new[] { "heart", "sun", "leaf" }), ["bram"] = (60, 22, new[] { "leaf", "sun", "music" }),
         ["moss"] = (64, 18, new[] { "leaf", "dots", "fish" }), ["kiki"] = (90, 46, new[] { "music", "sun", "star" }), ["sven"] = (30, 20, new[] { "fish", "snow", "coffee" }),
         ["ash"] = (54, 22, new[] { "fire", "relic", "dots" }), ["lumi"] = (44, 20, new[] { "starfall", "moon", "heart" }),
@@ -181,24 +183,24 @@ public sealed class Npc : Entity
     public override void DrawShadow(float cx, float cy)
     {
         if (!Visible) return;
-        Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 6, 2, new Color(20, 30, 40, 70));
+        Raylib.DrawEllipse((int)(X - cx), (int)(Y - cy), 7, 2.5f, new Color(20, 30, 40, 70));
     }
 
     public override void Draw(float cx, float cy, float t)
     {
         if (!Visible) return;
-        int frame = goal != null ? 1 + (int)anim % 2 : 0;
-        int up = (int)Lift + (frame != 0 ? 1 : 0) - (goal == null && (t * 1.2f + HomeX * 0.01f) % 2 < 0.25f ? 1 : 0);
+        int frame = goal != null ? 1 + (int)(anim * 1.5f) % 4 : (t * 0.8f + HomeX * 0.013f) % 2 < 0.9f ? 5 : 0;
+        int up = (int)Lift;
         float x = (int)(X - cx), y = (int)(Y - cy) - up;
         bool child = Key is "nib" or "kiki";
         if (Key == "tobias" && !Walking && Face == Home) DrawTobiasRod(x, y, t);
-        if (child) Raylib.DrawTexturePro(People.Sheet(Look), new Rectangle(frame * 16, (int)Face * 16, 16, 16), new Rectangle(x - 7, y - 12, 14, 13), Vector2.Zero, 0, Color.White);
-        else Raylib.DrawTextureRec(People.Sheet(Look), new Rectangle(frame * 16, (int)Face * 16, 16, 16), new Vector2(x - 8, y - 15), Color.White);
+        if (child) People.DrawIn(Look, Face, frame, new Rectangle(x - 10, y - 24, 20, 26));
+        else People.Draw(Look, Face, frame, x, y);
     }
 
     static void DrawTobiasRod(float x, float y, float t)
     {
-        var a = new Vector2(x - 5, y - 4); var b = new Vector2(x - 17, y - 13 + (int)(MathF.Sin(t * 1.3f) * 1.4f)); var c = new Vector2(x - 25, y + 5 + (MathF.Sin(t * 2.1f) > 0 ? 1 : 0));
+        var a = new Vector2(x - 6, y - 8); var b = new Vector2(x - 20, y - 18 + (int)(MathF.Sin(t * 1.3f) * 1.4f)); var c = new Vector2(x - 28, y + 5 + (MathF.Sin(t * 2.1f) > 0 ? 1 : 0));
         Raylib.DrawLineV(a + new Vector2(0, 1), b + new Vector2(0, 1), Pal.Outline);
         Raylib.DrawLineV(a, b, Pal.Hex("a8784a"));
         Raylib.DrawLineV(b, c, new Color(236, 236, 220, 220));
@@ -362,11 +364,12 @@ public sealed partial class World
         }
         bool Near(Vector2 p, byte tile, int d) { int tx = (int)(p.X / TS), ty = (int)(p.Y / TS); for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (At(tx + dx, ty + dy) == tile) return true; return false; }
         Add("chicken", 5, "willow", Tl.Grass, p => p.X > 104 * 16 && p.Y > 106 * 16 && p.Y < 119 * 16);
-        Add("bunny", 5, "willow", Tl.Grass, p => p.Y < 98 * 16); Add("bunny", 2, "coral", Tl.Grass);
+        Add("bunny", 5, "willow", Tl.Grass, p => p.Y < 98 * 16); Add("bunny", 2, "coral", Tl.Tropic);
         Add("frog", 4, "willow", Tl.Grass, p => Near(p, Tl.Pond, 2)); Add("frog", 8, "marsh", Tl.Mud, p => Near(p, Tl.MarshW, 2)); Add("frog", 3, "marsh", Tl.Moss);
         Add("crab", 3, "willow", Tl.Sand); Add("crab", 7, "coral", Tl.WhiteSand); Add("crab", 1, "duck", Tl.Sand);
         Add("gull", 4, "willow", Tl.Sand); Add("gull", 4, "coral", Tl.WhiteSand); Add("gull", 1, "gnome", Tl.Sand);
         Add("penguin", 9, "frost", Tl.Snow, p => p.Y > 29 * 16);
+        Add("bunny", 5, "lantern", Tl.Blossom); Add("frog", 4, "lantern", Tl.Blossom); Add("frog", 5, "hollow", Tl.Gloom); Add("crab", 5, "thalassa", Tl.WhiteSand); Add("gull", 4, "thalassa", Tl.WhiteSand); Add("gull", 3, "lantern", Tl.Sand);
         Add("lizard", 7, "ember", Tl.Rock); Add("bunny", 4, "starfall", Tl.StarSand);
     }
 }
@@ -450,6 +453,10 @@ public static partial class Art
         Ic("pan", c => { c.Ellipse(5, 7, 4.5f, 2.6f, Pal.Hex("4a4a58")); c.Rect(8, 6, 4, 2, Pal.Hex("8a5a34")); c.Ellipse(5, 6, 2.6f, 1.3f, Pal.Hex("ffb070")); });
         Ic("wifi", c => { for (int i = 0; i < 3; i++) c.Rect(2 + i * 3, 8 - i * 3, 2, 3 + i * 3, i == 2 ? Pal.Red : Color.White); });
         Ic("ball", c => { c.Circle(6, 6, 4.8f, Color.White); c.Poly(new[] { (6f, 6f), (2f, 2f), (6f, 1f) }, Pal.Hex("e86050")); c.Poly(new[] { (6f, 6f), (11f, 5f), (9f, 10f) }, Pal.Hex("5aa8e0")); c.Poly(new[] { (6f, 6f), (2f, 9f), (1f, 5f) }, Pal.Hex("ffd050")); });
+        Ic("brew", c => { c.Circle(6, 8, 3.6f, Pal.Hex("60b870")); c.Rect(5, 1, 3, 4, Pal.Hex("c8e8d8")); c.Rect(4, 1, 5, 1, Pal.Hex("a8784a")); c.Set(5, 7, Pal.Hex("c8ffc8")); c.Set(7, 9, Pal.Hex("c8ffc8")); c.Set(4, 9, Pal.Hex("c8ffc8")); });
+        Ic("goldbrew", c => { c.Circle(6, 8, 3.6f, Pal.Hex("ffc83c")); c.Rect(5, 1, 3, 4, Pal.Hex("fff0c8")); c.Rect(4, 1, 5, 1, Pal.Hex("a8784a")); c.Set(5, 7, Color.White); c.Set(5, 6, Color.White); });
+        Ic("treasure", c => { c.Rect(1, 2, 10, 9, Pal.Hex("e8cc90")); c.Rect(1, 2, 2, 2, Pal.Clear); c.Rect(9, 9, 2, 2, Pal.Clear); c.Line(2, 9, 4, 7, Pal.Hex("8a5a3a")); for (int i = -1; i <= 2; i++) { c.Set(6 + i, 5 + i, Pal.Hex("d0302a")); c.Set(7 - i, 5 + i, Pal.Hex("d0302a")); } });
+        Ic("shirt", c => { c.Rect(3, 2, 6, 9, Pal.Hex("5ab0d0")); c.Rect(1, 2, 2, 4, Pal.Hex("4a98b8")); c.Rect(9, 2, 2, 4, Pal.Hex("4a98b8")); c.Rect(5, 2, 2, 1, Pal.Hex("f6cfa8")); c.Rect(3, 6, 6, 1, Color.White); });
         Ic("rocket", c => { c.Line(3, 11, 5, 6, Pal.Hex("a8784a")); c.Rect(4, 3, 4, 6, Pal.Hex("e86050")); c.Poly(new[] { (6f, 0f), (9f, 3f), (3f, 3f) }, Pal.Gold); c.Rect(4, 5, 4, 1, Color.White); });
         Ic("flag", c => { c.Line(2, 1, 2, 11, Pal.Hex("8a5a34")); for (int y = 0; y < 3; y++) for (int x = 0; x < 4; x++) c.Rect(3 + x * 2, 1 + y * 2, 2, 2, (x + y) % 2 == 0 ? Color.White : Pal.Hex("3a3a4a")); });
         Ic("wind", c => { var k = Pal.Hex("c8ecff"); c.Line(1, 3, 8, 3, k); c.Line(8, 3, 9, 1, k); c.Line(0, 6, 10, 6, k); c.Line(2, 9, 7, 9, k); c.Line(7, 9, 8, 11, k); });

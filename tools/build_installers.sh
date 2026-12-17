@@ -6,6 +6,8 @@ APP_NAME="Driftwood Isles"
 VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' DriftwoodIsles.csproj)"
 OUT="$PWD/build/installers"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+# players read these in the game after every update
+grep -q "new(\"$VERSION\"" src/Data/PatchNotes.cs || { echo "Version $VERSION has no patch notes. Add them to src/Data/PatchNotes.cs first." >&2; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT"
 
 for pair in osx-arm64:Mac-AppleSilicon osx-x64:Mac-Intel; do

@@ -10,6 +10,7 @@ public static class Pics
     {
         ["pond"] = "5ab0a8", ["coast"] = "6ac8d8", ["reef"] = "4ad0c0", ["marsh"] = "7a9a4a", ["cavern"] = "3a8a90", ["ocean"] = "3a80c0",
         ["frost"] = "b0e0f8", ["crystal"] = "7a8af0", ["deep"] = "2a4a8a", ["lava"] = "ff7a2a", ["abyss"] = "40308a", ["starfall"] = "b890ff",
+        ["lotus"] = "ff9ac0", ["ghost"] = "7ad0b0", ["ruins"] = "e0c88a", ["legend"] = "ffd24a",
     };
 
     /// <summary>Someone's face, 16 x 12 pixels times the scale, centred.</summary>
@@ -17,11 +18,11 @@ public static class Pics
 
     public static void Head(Look look, float cx, float cy, int scale = 1)
     {
-        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 16, 12), new Rectangle((int)(cx - 8 * scale), (int)(cy - 6 * scale), 16 * scale, 12 * scale), Vector2.Zero, 0, Color.White);
+        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(2, 0, 20, 17), new Rectangle((int)(cx - 10 * scale), (int)(cy - 9 * scale), 20 * scale, 17 * scale), Vector2.Zero, 0, Color.White);
     }
 
     public static void Fish(string fid, float cx, float cy, int scale = 1, string mut = null, bool shape = false) =>
-        Raylib.DrawTexturePro(shape ? FishArt.Silhouette(fid) : FishArt.Get(fid, mut), new Rectangle(0, 0, 24, 16), new Rectangle((int)(cx - 12 * scale), (int)(cy - 8 * scale), 24 * scale, 16 * scale), Vector2.Zero, 0, Color.White);
+        FishArt.Draw(fid, mut, new Rectangle((int)(cx - 12 * scale), (int)(cy - 8 * scale), 24 * scale, 16 * scale), shape);
 
     public static void Icon(string icon, float cx, float cy, int scale = 1, Color? tint = null)
     {
@@ -76,7 +77,10 @@ public static class Pics
             case "catch_mutation": Fish("sunfish_bream", cx, cy, 1, "Golden"); Icon("sparkle", cx + 9, cy - 5); break;
             case "catch_rarity": Fish("sunfish_bream", cx, cy, 1, null, true); Icon("star", cx + 9, cy - 5); break;
             case "derby": Icon("clock", cx + 7, cy); Icon("fish", cx - 6, cy); break;
-            case "find": Icon(o.Target switch { "necklace" => "sparkle", "marsh_lamp" => "fire", _ => "starfall" }, cx, cy); break;
+            case "find": Icon(o.Target switch { "necklace" => "sparkle", "marsh_lamp" or "spirit_lantern" => "fire", "log_page" => "quest", "tide_rune" => "music", _ => "starfall" }, cx, cy); break;
+            case "legend": FishArt.Draw(o.Target, null, new Rectangle((int)cx - 12, (int)cy - 8, 24, 16)); Icon("trophy", cx + 10, cy - 5); break;
+            case "dig": Icon("treasure", cx, cy); break;
+            case "firework": Icon("rocket", cx, cy); break;
             default: Icon("fish", cx, cy); break;
         }
     }
@@ -84,7 +88,7 @@ public static class Pics
     /// <summary>Dots for small counts, a bar for big ones. Returns the width used.</summary>
     public static float Progress(Objective o, int have, float x, float y, Color ink)
     {
-        if (o.Type is "talk" or "buy_rod" or "enchant" or "catch_mutation" or "catch_rarity") return 0;
+        if (o.Type is "talk" or "buy_rod" or "dig" or "legend" or "enchant" or "catch_mutation" or "catch_rarity") return 0;
         if (o.Type == "catch_heavy") { string t = $"{o.Count}+ KG"; Text.Draw(t, x, y - 4, ink); return Text.Width(t); }
         if (o.Count == 1) return 0;
         if (o.Count <= 6)
@@ -115,6 +119,7 @@ public static class Pics
             case "item": Icon(Items.ItemById[p[1]].Icon, x + 6, cy); tip = Items.ItemById[p[1]].Name; break;
             case "rod": Rod(p[1], x + 7, cy); tip = Items.RodById[p[1]].Name; n = ""; break;
             case "hat": Icon("hat", x + 6, cy); tip = Items.HatById[p[1]].Name; n = ""; break;
+            case "outfit": Icon("shirt", x + 6, cy); tip = Items.OutfitById[p[1]].Name; n = ""; break;
             case "bag": Icon("bag_up", x + 6, cy); tip = "Bigger bag"; n = ""; break;
             case "boat": Icon("boat", x + 6, cy); tip = Items.BoatById[p[1]].Name; n = ""; break;
         }

@@ -9,7 +9,7 @@ public static partial class Art
 
     static void BuildNature()
     {
-        foreach (var kind in new[] { "oak", "apple", "blossom", "autumn", "pine", "snowpine", "willow", "palm", "starpalm", "dead" })
+        foreach (var kind in new[] { "oak", "apple", "blossom", "autumn", "pine", "snowpine", "willow", "palm", "starpalm", "dead", "gloom", "bamboo" })
             for (int v = 0; v < TreeKinds(kind); v++) T[$"tree_{kind}{v}"] = TreeVar(kind, v).ToTexture();
         foreach (var (k, c) in new[] { ("grey", "9a9aa4"), ("snow", "c8d4e0"), ("dark", "5a4c54"), ("moss", "7a8a6a"), ("sand", "d8c090"), ("star", "b0a8d8") })
         {
@@ -17,7 +17,7 @@ public static partial class Art
             T["rock_mid_" + k] = Rock(c, 1, k).ToTexture();
             T["pebbles_" + k] = Rock(c, 2, k).ToTexture();
         }
-        foreach (var (k, a, b) in new[] { ("green", "7fb85c", "568a42"), ("marsh", "8a9a50", "5f6e38"), ("snow", "c8d8e4", "90a8bc"), ("star", "c0a8e8", "8c74c0"), ("dry", "a08a70", "6c5a4a"), ("palm", "8cc860", "5a9848") })
+        foreach (var (k, a, b) in new[] { ("green", "7fb85c", "568a42"), ("marsh", "8a9a50", "5f6e38"), ("snow", "c8d8e4", "90a8bc"), ("star", "c0a8e8", "8c74c0"), ("dry", "a08a70", "6c5a4a"), ("palm", "8cc860", "5a9848"), ("gloom", "8a8ab0", "5c5c84") })
             for (int v = 0; v < 3; v++) T[$"tuft_{k}{v}"] = Tuft(a, b, v).ToTexture();
         string[] petals = { "ff8fb0", "fff27a", "ffffff", "b49cff", "ff9a5a" };
         for (int v = 0; v < petals.Length; v++) T["bloom" + v] = Bloom(petals[v], v).ToTexture();
@@ -59,6 +59,7 @@ public static partial class Art
             case "apple":
             case "blossom":
             case "autumn":
+            case "gloom":
             {
                 // v0 round, v1 tall, v2 small
                 var (w, h) = v switch { 0 => (34, 42), 1 => (32, 50), _ => (24, 32) };
@@ -71,9 +72,10 @@ public static partial class Art
                 {
                     "blossom" => ("f3a6c0", "d4799c", "ffd0e0"),
                     "autumn" => ("e8924a", "c06a34", "ffc06a"),
+                    "gloom" => v == 1 ? ("5e5a94", "423e70", "7e7ab8") : ("7a5a94", "563e70", "9c7cb8"),
                     _ => v == 1 ? ("569a4c", "3c7038", "7cc062") : ("62a652", "44793c", "86c86a"),
                 };
-                Color[] acc = kind switch { "blossom" => new[] { Color.White, Pal.Hex("ffe0ec") }, "apple" => new[] { Pal.Hex("e8504a"), Pal.Hex("ff7a5a") }, "autumn" => new[] { Pal.Hex("ffd88a"), Pal.Hex("a85028") }, _ => null };
+                Color[] acc = kind switch { "blossom" => new[] { Color.White, Pal.Hex("ffe0ec") }, "apple" => new[] { Pal.Hex("e8504a"), Pal.Hex("ff7a5a") }, "autumn" => new[] { Pal.Hex("ffd88a"), Pal.Hex("a85028") }, "gloom" => new[] { Pal.Hex("8af0d0"), Pal.Hex("5ac8a8") }, _ => null };
                 var blobs = v switch
                 {
                     0 => new[] { (17f, 12f, 10.5f), (9f, 18f, 8f), (25f, 18f, 8f), (17f, 21f, 9f) },
@@ -83,6 +85,7 @@ public static partial class Art
                 c.Blit(LeafCrown(w, h, blobs, Pal.Hex(b), Pal.Hex(d), Pal.Hex(l), StableHash(kind) + v, acc, kind == "blossom" ? 16 : 7), 0, 1);
                 return c.Outlined(Pal.Outline);
             }
+            case "bamboo": return Bamboo(v);
             case "pine":
             case "snowpine":
             {

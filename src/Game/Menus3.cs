@@ -26,7 +26,7 @@ public class BestiaryMenu : Menu
         for (int i = 0; i < pages.Count; i++)
         {
             string p = pages[i];
-            var pr = new Rectangle(r.X + 8, r.Y + 30 + i * 15.4f, 112, 14);
+            var pr = new Rectangle(r.X + 8, r.Y + 26 + i * 12, 112, 11);
             bool on = i == page;
             Ui.RRect(pr, on ? Pal.WoodDark : Pal.PaperDark);
             if (Ui.Area(pr, !on) && !on) { page = i; sel = 0; Snd.Play("page"); }
@@ -34,18 +34,18 @@ public class BestiaryMenu : Menu
             Color lc = on ? Pal.PaperLight : Pal.Ink;
             if (p == "rewards")
             {
-                Text.Draw(label, pr.X + 4, pr.Y + 4, lc);
-                if (S.RewardsReady > 0) Ui.Icon(Art.Icons["excl"], pr.Right() - 13, pr.Y + 2);
+                Text.Draw(label, pr.X + 4, pr.Y + 2, lc);
+                if (S.RewardsReady > 0) Ui.Icon(Art.Icons["excl"], pr.Right() - 13, pr.Y - 1);
             }
             else
             {
                 var fl = Fish(p);
                 int c = fl.Count(f => S.P.Journal.ContainsKey(f.Id));
-                Text.Draw(Text.Fit(label, 76), pr.X + 4, pr.Y + 4, lc);
+                Text.Draw(Text.Fit(label, 76), pr.X + 4, pr.Y + 2, lc);
                 bool done = c == fl.Count;
-                Text.Draw($"{c}/{fl.Count}", pr.Right() - 4, pr.Y + 4, done ? Pal.Hex("4a9a4a") : on ? Pal.Paper : Pal.InkLight, 1, Align.Right);
+                Text.Draw($"{c}/{fl.Count}", pr.Right() - 4, pr.Y + 2, done ? Pal.Hex("4a9a4a") : on ? Pal.Paper : Pal.InkLight, 1, Align.Right);
                 var rw = Items.BestiaryRewards.FirstOrDefault(x => x.Zone == p);
-                if (rw != null && S.RewardReady(rw)) Ui.Icon(Art.Icons["excl"], pr.Right() - 34, pr.Y + 2);
+                if (rw != null && S.RewardReady(rw)) Ui.Icon(Art.Icons["excl"], pr.Right() - 34, pr.Y - 1);
             }
         }
         var body = new Rectangle(r.X + 128, r.Y + 31, r.Width - 136, r.Height - 37);
@@ -70,9 +70,8 @@ public class BestiaryMenu : Menu
             if (on) Ui.Frame(cr.Inflate(2), Pal.WoodDark);
             Ui.RRect(cr, known ? Pal.PaperLight : Pal.PaperDark);
             Raylib.DrawRectangle((int)cr.X + 2, (int)cr.Y + 2, 4, 4, Pal.Rarity(f.Rarity));
-            var tex = known ? FishArt.Get(f.Id) : FishArt.Silhouette(f.Id);
             if (known && f.Rarity is "Mythic" or "Exotic" or "Secret") Ui.Frame(cr.Inflate(-1), Pal.A(Pal.Rarity(f.Rarity), 0.5f + 0.3f * MathF.Sin(T * 4)));
-            Raylib.DrawTexturePro(tex, new Rectangle(0, 0, 24, 16), new Rectangle(cr.CX() - 24, cr.Y + 2, 48, 32), Vector2.Zero, 0, Color.White);
+            FishArt.Draw(f.Id, null, new Rectangle((int)cr.CX() - 24, cr.Y + 2, 48, 32), !known);
             if (Input.Hover(cr)) Ui.Tooltip(known ? $"{f.Name} ({f.Rarity})" : $"??? ({f.Rarity})");
             if (Ui.Area(cr, false)) sel = i;
         }
@@ -92,7 +91,7 @@ public class BestiaryMenu : Menu
         if (k)
         {
             var j = S.P.Journal[fd.Id];
-            Text.Draw(Text.Fit(fd.Desc, (int)dr.Width - 12), x, y, Pal.InkLight); y += 11;
+            y += Text.DrawWrapped(fd.Desc, x, y, (int)dr.Width - 12, Pal.InkLight, 11, 3);
             Text.Draw($"Caught {j.Count}   Best {Util.Kg(j.Best)}   Worth ~{fd.Value}c   Size {Util.Kg(fd.WMin)}-{Util.Kg(fd.WMax)}", x, y, Pal.Ink); y += 11;
             if (j.Muts.Count > 0) Text.Draw(Text.Fit("Mutations: " + string.Join(", ", j.Muts), (int)dr.Width - 12), x, y, Pal.Hex("8a5aa0"));
         }
@@ -101,10 +100,11 @@ public class BestiaryMenu : Menu
             var hints = new List<string>();
             if (fd.Time == "night") hints.Add("bites at night");
             else if (fd.Time == "day") hints.Add("bites by day");
+            if (fd.Zone == "legend") hints.Add($"a great shadow circles {Session.Legends.First(l => l.Id == fd.Id).Near}");
             if (fd.Weather != "") hints.Add($"only in {fd.Weather} weather");
             if (fd.Junk) hints.Add("found almost anywhere");
             if (!fd.Junk && fd.WMax > 20) hints.Add($"can weigh up to {fd.WMax:0} kg");
-            Text.Draw(Text.Fit("Hint: " + (hints.Count > 0 ? string.Join(", ", hints) : "keep fishing here!"), (int)dr.Width - 12), x, y, Pal.InkLight);
+            Text.DrawWrapped("Hint: " + (hints.Count > 0 ? string.Join(", ", hints) : "keep fishing here!"), x, y, (int)dr.Width - 12, Pal.InkLight, 11, 3);
         }
         if (p == "junk") return;
         // page reward
@@ -127,7 +127,7 @@ public class BestiaryMenu : Menu
             "item" => $"{p[2]}x {Items.ItemById[p[1]].Name}",
             "rod" => Items.RodById[p[1]].Name,
             "hat" => Items.HatById[p[1]].Name,
-            "bag" => "a free bag upgrade",
+            "bag" => "a free bag upgrade", "outfit" => Items.OutfitById[p[1]].Name, "boat" => Items.BoatById[p[1]].Name,
             _ => item,
         };
     }
@@ -162,6 +162,7 @@ public class MapMenu : Menu
     Vector2 dragStart, offStart;
 
     public MapMenu(Session s) : base(s) { }
+    static string SealColor(string kind) => kind switch { "current" => "8ae0f0", "mist" => "f0d0dc", "ice" => "d8f0ff", "ghost" => "80c8a8", "ash" => "a05038", "star" => "b090f0", "maelstrom" => "5a50a0", _ => "50c0d0" };
 
     protected override void Draw(float dt)
     {
@@ -203,11 +204,36 @@ public class MapMenu : Menu
             var b = S.W.LandBox(isl.Id);
             c = M(b.X + b.Width / 2, b.Y + b.Height / 2);
             for (int i = 0; i < 4; i++) Raylib.DrawEllipse((int)c.X, (int)c.Y, b.Width / 16 * 1.3f + 10 - i * 3, b.Height / 16 * 1.3f + 10 - i * 3, new Color(26, 40, 70, i == 3 ? 255 : 90));
+            if (World.SealById.TryGetValue(isl.Id, out var sq) && !S.IsOpen(sq)) continue;
             Text.DrawOutlined("???", c.X, c.Y - 4, Pal.Paper, Pal.Outline, 1, Align.Center);
         }
+        // the closed seas: a ring of weather, a lock, and who might know how to open it
+        foreach (var q in World.Seals)
+        {
+            if (S.IsOpen(q)) continue;
+            var c = M(q.Cx, q.Cy); float rx = q.Rx / 8, ry = q.Ry / 8; var col = Pal.Hex(SealColor(q.Kind));
+            for (int i = 0; i < 34; i++)
+            {
+                float a = i * MathF.PI * 2 / 34 + T * 0.12f, wob = 1 + 0.06f * MathF.Sin(i * 2.3f + T * 1.3f);
+                Raylib.DrawCircle((int)(c.X + MathF.Cos(a) * rx * wob), (int)(c.Y + MathF.Sin(a) * ry * wob), 5 + i % 3, Pal.A(col, i % 2 == 0 ? 150 : 100));
+            }
+            bool next = World.Seals.First(z => !S.IsOpen(z)) == q;
+            Pics.Icon("lock", c.X, c.Y - 4, next ? 2 : 1);
+            if (next) { Pics.Head(q.Helper, c.X + 20, c.Y - 2); Pics.Icon("excl", c.X + 30, c.Y - 12 + (int)(MathF.Sin(T * 4) * 1.5f)); }
+            if (Input.Hover(new Rectangle(c.X - rx, c.Y - ry, rx * 2, ry * 2)) && Input.Hover(view)) Ui.Tooltip(next ? $"Closed by wild weather. Help {Npcs.Name(q.Helper)}!" : "Closed by wild weather");
+        }
+        foreach (var l in Session.Legends)
+        {
+            if (!S.P.Flag("seen_" + l.Id) && !S.LegendBeaten(l.Id)) continue;
+            var c = M(l.X, l.Y); bool up = S.LegendAwake(l);
+            Raylib.DrawCircle((int)c.X, (int)c.Y, 9, Pal.Outline); Raylib.DrawCircle((int)c.X, (int)c.Y, 8, Pal.Hex(up ? "e8b83a" : "5a6478"));
+            FishArt.Draw(l.Id, null, new Rectangle((int)c.X - 12, (int)c.Y - 8, 24, 16), !up);
+            if (Input.Hover(new Rectangle(c.X - 9, c.Y - 9, 18, 18)) && Input.Hover(view)) Ui.Tooltip(l.Fish.Name + (up ? "" : $"   back on day {S.P.Stat("rest_" + l.Id)}"));
+        }
+        if (S.MapTarget() is var (xx, xy)) Pics.Icon("treasure", M(xx * 16 + 8, xy * 16 + 8).X, M(xx * 16 + 8, xy * 16 + 8).Y + (int)(MathF.Sin(T * 4) * 1.5f));
         // trench label
         var tr = M(World.Trench.cx * 16, World.Trench.cy * 16);
-        Text.DrawOutlined("Abyss Trench", tr.X, tr.Y - 4, Pal.Hex("a090e0"), Pal.Outline, 1, Align.Center);
+        if (S.IsOpen("trench")) Text.DrawOutlined("Abyss Trench", tr.X, tr.Y - 4, Pal.Hex("a090e0"), Pal.Outline, 1, Align.Center);
         foreach (var isl in World.Islands)
         {
             if (!S.P.Visited.Contains(isl.Id) && isl.Id != "willow") continue;

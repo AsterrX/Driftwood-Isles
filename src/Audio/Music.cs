@@ -10,7 +10,7 @@ public static class Composer
     static readonly int[] Lydian = { 0, 2, 4, 6, 7, 9, 11 };
     static readonly int[] PentaMaj = { 0, 2, 4, 7, 9 };
 
-    public static readonly string[] Tracks = { "title", "village", "night", "marsh", "coral", "frost", "ember", "starfall", "sailing", "cave" };
+    public static readonly string[] Tracks = { "title", "village", "night", "marsh", "coral", "frost", "ember", "starfall", "sailing", "cave", "lantern", "hollow", "thalassa", "boss" };
     public static readonly string[] Ambience = { "waves", "rain", "wind", "lava", "birds", "crickets", "drips", "frogs", "gulls" };
 
     public static float[] Build(string name) => name switch
@@ -31,6 +31,10 @@ public static class Composer
         "birds" => Birds(),
         "crickets" => Crickets(),
         "cave" => Cave(),
+        "lantern" => LanternIsle(),
+        "hollow" => Hollow(),
+        "thalassa" => Thalassa(),
+        "boss" => Boss(),
         "drips" => Drips(),
         "frogs" => Frogs(),
         "gulls" => Gulls(),
@@ -220,6 +224,88 @@ public static class Composer
         foreach (var (bt, n, len) in Melody(31, 5, PentaMaj, chords, bars, 4, 0.3f, 6))
             Synth.Pluck(b, bt * beat, M(n), 2f, 0.07f, 2.2f, new[] { 1f, 0, 0.35f, 0, 0.12f }, wrap: true);
         return Finish(b, 0.38f, 0.45f, 0.65f);
+    }
+
+    static readonly int[] Yo = { 0, 2, 4, 7, 9 }, InSen = { 0, 1, 5, 7, 10 };
+
+    /// <summary>Plucked strings, a soft flute and a festival drum a few streets away.</summary>
+    static float[] LanternIsle()
+    {
+        float bpm = 84, beat = 60 / bpm; int bars = 16;
+        var b = Synth.Buf(bars * 4 * beat);
+        var chords = new[] { Chord(50, "sus"), Chord(57, "min"), Chord(55, "maj"), Chord(50, "sus"), Chord(47, "min7"), Chord(55, "maj"), Chord(57, "sus"), Chord(50, "sus") };
+        int seed = 900;
+        for (int bar = 0; bar < bars; bar++)
+        {
+            float t0 = bar * 4 * beat; var ch = chords[bar % chords.Length];
+            Synth.Pad(b, t0, M(ch[0]), beat * 3.9f, 0.03f, true);
+            foreach (var (at, n) in new[] { (0f, 0), (0.75f, 2), (1.5f, 1), (2.5f, 2), (3f, 1) }) Synth.String(b, t0 + at * beat, M(ch[n % ch.Length] + (at > 2 ? 12 : 0)), 1.4f, 0.13f, 0.7f, true, seed++, 0.994f);
+            Synth.Tom(b, t0, 78, 0.16f, true); Synth.Tom(b, t0 + beat * 2.5f, 78, 0.1f, true); if (bar % 4 == 3) { Synth.Tom(b, t0 + beat * 3.25f, 98, 0.1f, true); Synth.Tom(b, t0 + beat * 3.5f, 98, 0.12f, true); }
+            if (bar % 2 == 1) Synth.Pluck(b, t0 + beat * 3, M(86), 1.4f, 0.03f, 3f, new[] { 1f, 0, 0.4f, 0, 0.2f }, wrap: true);
+        }
+        foreach (var (bt, n, len) in Melody(137, 2, Yo, chords, bars, 4, 0.34f, 5)) Flute(b, bt * beat, M(n), len * beat * 0.95f, 0.085f);
+        return Finish(b, 0.34f, 0.5f);
+    }
+
+    /// <summary>A creaky waltz for a ship that never left.</summary>
+    static float[] Hollow()
+    {
+        float bpm = 96, beat = 60 / bpm; int bars = 24;
+        var b = Synth.Buf(bars * 3 * beat);
+        var chords = new[] { Chord(45, "min"), Chord(45, "min"), Chord(41, "maj"), Chord(40, "maj"), Chord(45, "min"), Chord(50, "min"), Chord(40, "7"), Chord(45, "min") };
+        for (int bar = 0; bar < bars; bar++)
+        {
+            float t0 = bar * 3 * beat; var ch = chords[bar % chords.Length];
+            Synth.Tri(b, t0, M(ch[0] - 12), beat * 0.9f, 0.22f, 0.15f, true);
+            for (int k = 1; k < 3; k++) foreach (var n in ch.Skip(1)) Synth.Pluck(b, t0 + k * beat, M(n + 12), 0.4f, 0.05f, 9f, new[] { 1f, 0.2f, 0, 0.3f }, wrap: true);
+            if (bar % 4 == 2) Synth.Pad(b, t0, M(ch[2] + 12), beat * 5.5f, 0.035f, true);
+            if (bar % 8 == 7) Synth.Noise(b, t0 + beat * 2, 0.7f, 0.02f, 4, 0.12f);
+        }
+        foreach (var (bt, n, len) in Melody(63, 9, new[] { 0, 2, 3, 5, 7, 8, 11 }, chords, bars, 3, 0.34f, 5))
+        {
+            // a music box with a ghost humming along
+            Synth.Pluck(b, bt * beat, M(n + 12), 1.3f, 0.075f, 4.5f, new[] { 1f, 0, 0, 0.45f, 0, 0.2f }, wrap: true);
+            if (len >= 1) Synth.Pad(b, bt * beat, M(n), len * beat, 0.022f, true);
+        }
+        return Finish(b, 0.42f, 0.5f, 0.7f);
+    }
+
+    /// <summary>Harps and distant voices over a slow tide.</summary>
+    static float[] Thalassa()
+    {
+        float bpm = 66, beat = 60 / bpm; int bars = 16;
+        var b = Synth.Buf(bars * 4 * beat);
+        var chords = new[] { Chord(48, "maj7"), Chord(52, "min7"), Chord(53, "maj7"), Chord(55, "sus"), Chord(45, "min7"), Chord(52, "min7"), Chord(53, "maj7"), Chord(55, "maj") };
+        for (int bar = 0; bar < bars; bar++)
+        {
+            float t0 = bar * 4 * beat; var ch = chords[bar % chords.Length];
+            foreach (var n in ch) Synth.Pad(b, t0, M(n + 12), beat * 3.9f, 0.028f, true);
+            Synth.Tri(b, t0, M(ch[0] - 12), beat * 3.6f, 0.14f, 0.4f, true);
+            for (int s = 0; s < 12; s++) { int up = s < 6 ? s : 11 - s; Synth.Pluck(b, t0 + s * beat / 3, M(ch[up % ch.Length] + 12 * (1 + up / ch.Length)), 1.5f, 0.05f, 3.2f, new[] { 1f, 0.25f, 0, 0.12f }, wrap: true); }
+        }
+        foreach (var (bt, n, len) in Melody(201, 0, Lydian, chords, bars, 4, 0.24f, 5)) { Synth.Pad(b, bt * beat, M(n + 12), len * beat * 1.1f, 0.045f, true); Flute(b, bt * beat, M(n + 12), len * beat, 0.035f); }
+        return Finish(b, 0.5f, 0.5f, 0.72f);
+    }
+
+    /// <summary>Something enormous is on the line.</summary>
+    static float[] Boss()
+    {
+        float bpm = 138, beat = 60 / bpm; int bars = 16;
+        var b = Synth.Buf(bars * 4 * beat);
+        var chords = new[] { Chord(50, "min"), Chord(50, "min"), Chord(46, "maj"), Chord(48, "maj"), Chord(50, "min"), Chord(55, "min"), Chord(46, "maj"), Chord(45, "maj") };
+        int seed = 700;
+        for (int bar = 0; bar < bars; bar++)
+        {
+            float t0 = bar * 4 * beat; var ch = chords[bar % chords.Length];
+            for (int e = 0; e < 8; e++) Synth.String(b, t0 + e * beat / 2, M(ch[0] - 12 + (e % 8 == 3 ? 12 : e % 8 == 6 ? 7 : 0)), 0.22f, 0.2f, 0.5f, true, seed++, 0.98f);
+            foreach (float k in new[] { 0f, 1.5f, 2, 3.5f }) Synth.Kick(b, t0 + k * beat, 0.34f, true);
+            foreach (float k in new[] { 1f, 3 }) Synth.Noise(b, t0 + k * beat, 0.16f, 0.09f, 26, 0.6f);
+            for (int e = 0; e < 8; e++) Synth.Shaker(b, t0 + (e + 0.5f) * beat / 2, 0.035f, true, seed + e);
+            if (bar % 4 == 3) for (int k = 0; k < 4; k++) Synth.Tom(b, t0 + (3 + k * 0.25f) * beat, 160 - k * 22, 0.2f, true);
+            foreach (var n in ch) { Synth.Pulse(b, t0, M(n + 12), beat * 0.4f, 0.035f, 0.4f, 0.01f, 0.1f, wrap: true); Synth.Pulse(b, t0 + beat * 1.5f, M(n + 12), beat * 0.9f, 0.035f, 0.4f, 0.01f, 0.1f, wrap: true); }
+        }
+        foreach (var (bt, n, len) in Melody(333, 2, Minor, chords, bars, 4, 0.5f, 5)) Synth.Pulse(b, bt * beat, M(n + 12), len * beat * 0.85f, 0.075f, 0.3f, 0.01f, 0.1f, 0.006f, true);
+        return Finish(b, 0.2f, 0.55f);
     }
 
     static float[] Marsh()

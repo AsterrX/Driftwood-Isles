@@ -265,6 +265,7 @@ public sealed partial class World
         ["willow"] = ("b08a62", "94704e", "78583e", "523a2c"), ["marsh"] = ("8a8460", "706c4c", "58563c", "3a3a2a"),
         ["coral"] = ("ecc896", "d4a878", "b4865c", "82583c"), ["frost"] = ("b4c8dc", "92aac6", "7088a8", "4a5e80"),
         ["ember"] = ("6c5860", "54444c", "403238", "281e24"), ["starfall"] = ("b4a4d0", "9484b4", "746696", "4c4268"),
+        ["lantern"] = ("c4b098", "a8927c", "8a7464", "5c4a48"), ["hollow"] = ("74708e", "5a5674", "444060", "2a2640"), ["thalassa"] = ("e4dccc", "c8c0b0", "a49c90", "6c6a70"),
         ["cave_willow"] = ("80706a", "685a58", "504448", "302830"), ["cave_frost"] = ("88a8d0", "6c88b4", "506894", "303e60"),
         ["cave_ember"] = ("785048", "5c3c3a", "442c2e", "261a1e"),
     };
@@ -295,7 +296,7 @@ public sealed partial class World
         if (region is "ember" or "cave_ember" && inX == 0 && tone > 0.72f) c = Pal.Hex(inRow % 2 == 0 ? "ff7a2a" : "d8501a");
         if (region is "starfall" && Util.Hash01(px, py, 65) > 0.985f) c = Pal.Hex("fff4b0");
         if (region is "cave_frost" && Util.Hash01(px, py, 66) > 0.985f) c = Pal.Hex("d8f4ff");
-        if (region is "willow" or "marsh" or "coral" && k > FaceH - 7 && Util.Hash01(px / 2, k / 2, 67) < 0.28f) c = Pal.Mix(c, Pal.Hex("6f9a52"), 0.6f);
+        if (region is "willow" or "marsh" or "coral" or "lantern" or "thalassa" && k > FaceH - 7 && Util.Hash01(px / 2, k / 2, 67) < 0.28f) c = Pal.Mix(c, Pal.Hex("6f9a52"), 0.6f);
         return Pal.Shade(c, 1.04f - 0.26f * k / FaceH);
     }
 

@@ -5,16 +5,16 @@ namespace Driftwood;
 
 public static class Tl
 {
-    public const byte Ocean = 0, Pond = 1, FrostW = 2, MarshW = 3, Lava = 4, StarPool = 5, CaveW = 6, CrystalW = 7;
+    public const byte Ocean = 0, Pond = 1, FrostW = 2, MarshW = 3, Lava = 4, StarPool = 5, CaveW = 6, CrystalW = 7, SpringW = 8, GhostW = 9, RuinW = 31;
     public const byte Sand = 10, Grass = 11, WhiteSand = 12, StarSand = 13, Snow = 14, Ice = 15, Rock = 16, Mud = 17,
-        Path = 18, PlankH = 19, PlankV = 20, Moss = 21, CaveFloor = 22, CaveIce = 23, CaveAsh = 24, Void = 30;
-    public static bool Water(byte t) => t < 10;
+        Path = 18, PlankH = 19, PlankV = 20, Moss = 21, CaveFloor = 22, CaveIce = 23, CaveAsh = 24, Blossom = 25, Gloom = 26, Marble = 27, SeaGrass = 28, Tropic = 29, Void = 30;
+    public static bool Water(byte t) => t < 10 || t == RuinW;
     public static bool Plank(byte t) => t == PlankH || t == PlankV;
     public static string Name(byte t) => t switch
     {
         Sand => "sand", Grass => "grass", WhiteSand => "whitesand", StarSand => "starsand", Snow => "snow", Ice => "ice",
         Rock => "rock", Mud => "mud", Path => "path", PlankH => "plank_h", PlankV => "plank_v", Moss => "moss",
-        CaveFloor or Void => "cave", CaveIce => "caveice", CaveAsh => "caveash", _ => "grass",
+        CaveFloor or Void => "cave", CaveIce => "caveice", CaveAsh => "caveash", Blossom => "blossom", Gloom => "gloom", Marble => "marble", SeaGrass => "seagrass", Tropic => "tropic", _ => "grass",
     };
 }
 
@@ -54,11 +54,12 @@ public sealed partial class World
     public Texture2D Ground, DepthTex, TypeTex, FieldTex;
     public Canvas MapCanvas;
 
-    public static readonly string[] RegionIds = { "", "willow", "marsh", "coral", "frost", "ember", "starfall", "gnome", "duck", "cave_willow", "cave_frost", "cave_ember" };
+    public static readonly string[] RegionIds = { "", "willow", "marsh", "coral", "frost", "ember", "starfall", "gnome", "duck", "cave_willow", "cave_frost", "cave_ember", "lantern", "hollow", "thalassa" };
     public static readonly Dictionary<string, string> RegionNames = new()
     {
         ["willow"] = "Willowmere", ["marsh"] = "Mossy Marsh", ["coral"] = "Coral Cay", ["frost"] = "Frostpine",
         ["ember"] = "Ember Rock", ["starfall"] = "Starfall Atoll", ["gnome"] = "Gnome Isle", ["duck"] = "Duck Islet",
+        ["lantern"] = "Lantern Isle", ["hollow"] = "Hollow Reach", ["thalassa"] = "Old Thalassa",
         ["cave_willow"] = "Echo Cavern", ["cave_frost"] = "Crystal Grotto", ["cave_ember"] = "Magma Tunnels",
     };
 
@@ -71,6 +72,9 @@ public sealed partial class World
         new() { Id = "frost", Name = "Frostpine", Cx = 175, Cy = 40, Rx = 18, Ry = 11 },
         new() { Id = "ember", Name = "Ember Rock", Cx = 241, Cy = 135, Rx = 15, Ry = 12 },
         new() { Id = "starfall", Name = "Starfall Atoll", Cx = 41, Cy = 40, Rx = 14, Ry = 10 },
+        new() { Id = "lantern", Name = "Lantern Isle", Cx = 170, Cy = 106, Rx = 15, Ry = 12 },
+        new() { Id = "hollow", Name = "Hollow Reach", Cx = 107, Cy = 42, Rx = 16, Ry = 12 },
+        new() { Id = "thalassa", Name = "Old Thalassa", Cx = 24, Cy = 102, Rx = 14, Ry = 12 },
         new() { Id = "gnome", Name = "Gnome Isle", Cx = 266, Cy = 19, Rx = 3.6f, Ry = 2.6f },
         new() { Id = "duck", Name = "Duck Islet", Cx = 257, Cy = 195, Rx = 2.8f, Ry = 2.2f },
     };
@@ -146,7 +150,7 @@ public sealed partial class World
     {
         if (!In(x, y)) return false;
         byte t = T[I(x, y)];
-        if (t is Tl.Pond or Tl.MarshW or Tl.CaveW) return true;
+        if (t is Tl.Pond or Tl.MarshW or Tl.CaveW or Tl.SpringW or Tl.RuinW) return true;
         return t == Tl.Ocean && Depth[I(x, y)] <= 3 && !InTrench(x + 0.5f, y + 0.5f);
     }
 
@@ -157,13 +161,16 @@ public sealed partial class World
         GenHills();
         Place();
         Relocate();
+        GenNewIsles();
         GenCaves();
         MarkCliffs();
         FurnishCaves();
+        DressIsles();
         PlaceBallFields();
         PlaceNature();
         ComputeDepth();
-        foreach (var p in Props) AddSolid(p);
+        foreach (var p in Props) AddSolid(p.Solid);
+        foreach (var r in extraSolids) AddSolid(r);
         FileProps();
         FindHotspots();
         PlaceCritters();
@@ -474,6 +481,9 @@ public sealed partial class World
             case Tl.StarPool: return "starfall";
             case Tl.CaveW: return "cavern";
             case Tl.CrystalW: return "crystal";
+            case Tl.SpringW: return "lotus";
+            case Tl.GhostW: return "ghost";
+            case Tl.RuinW: return "ruins";
             case Tl.Ocean:
                 if (InTrench(x + 0.5f, y + 0.5f)) return "abyss";
                 float d = Depth[I(x, y)];
@@ -525,10 +535,8 @@ public sealed partial class World
         return p;
     }
 
-    static List<LightSpec> Windows(Color c) => new()
-    {
-        new() { Dx = 16, Dy = 38, R = 30, C = c }, new() { Dx = 43, Dy = 38, R = 30, C = c },
-    };
+    /// <summary>A gnome peeking out from behind the corner of a building.</summary>
+    void Beside(Prop b, int side, string key) { var s = b.Solid.Value; HideGnome(side > 0 ? s.X + s.Width + 2 : s.X - 2, s.Y + 7, key); }
 
     Prop AddSmall(string tex, float fx, float fy, int solidW, int solidH, string kind = "prop", string interact = null,
         string prompt = null, string key = null, float shadow = 0)
@@ -623,16 +631,16 @@ public sealed partial class World
         var warm = new Color(255, 200, 120, 255);
         // ---------------- Willowmere ----------------
         int baseY = 80 * TS;
-        AddBuilding("cottage", 57 * TS, baseY - 58, (7, 27, 46, 29), Windows(warm));
-        var shop = AddBuilding("shop", 76 * TS, baseY - 58, (7, 27, 46, 29), Windows(warm));
-        AddSmall("crate", 76 * TS + 62, baseY - 2, 12, 8, shadow: 6);
-        AddSmall("barrel", 76 * TS - 4, baseY - 2, 12, 6, shadow: 6);
+        House("cottage", 57 * TS + 26, baseY - 2);
+        var shop = House("shop", 76 * TS + 30, baseY - 2);
+        AddSmall("crate", 76 * TS + 74, baseY - 2, 12, 8, shadow: 6);
+        AddSmall("barrel", 76 * TS - 12, baseY - 2, 12, 6, shadow: 6);
         AddNpc("pip", 76 * TS + 48, 81 * TS + 6, Dir.Down);
         AddBuilding("stall", 76 * TS, 82 * TS + 6, (4, 29, 48, 12));
         AddNpc("marla", 76 * TS + 66, 82 * TS + 40, Dir.Left);
-        AddSmall("barrel", 76 * TS - 6, 82 * TS + 44, 12, 6, shadow: 6);
-        AddSmall("mirror", 56 * TS + 4, baseY - 6, 8, 4, "mirror", "mirror", "Change your look", shadow: 5);
-        AddSmall("mailbox", 64 * TS + 2, baseY - 4, 4, 3, "mailbox", "mailbox", "Check mail", shadow: 4);
+        AddSmall("barrel", 76 * TS - 6, 82 * TS + 48, 12, 6, shadow: 6);
+        AddSmall("mirror", 55 * TS + 4, baseY - 2, 8, 4, "mirror", "mirror", "Change your look", shadow: 5);
+        AddSmall("mailbox", 64 * TS + 10, baseY - 4, 4, 3, "mailbox", "mailbox", "Check mail", shadow: 4);
         var fire = new Prop
         {
             Frames = Art.Anim["campfire"], Fps = 7, X = 66 * TS, Y = 84 * TS, DrawX = 66 * TS - 8, DrawY = 84 * TS - 14, Sort = 84 * TS,
@@ -666,10 +674,10 @@ public sealed partial class World
         // the Driftwood Rod is buried: a patch of loose soil under a tree crown
         var bury = BehindTree("oak", 82, 74);
         AddSmall("mound", bury.X, bury.Y, 0, 0, "chest", "chest", "Dig", "driftwood").Reach = 12;
-        HideGnome(shop.X + 9, shop.Solid.Value.Y - 13, "g_willow");
+        Beside(shop, 1, "g_willow");
 
         // ---------------- Mossy Marsh ----------------
-        AddBuilding("shack", 20 * TS, 111 * TS - 10, (7, 27, 46, 29), Windows(warm));
+        House("shack", 20 * TS + 30, 111 * TS + 46);
         NpcNear("fen", 25, 114);
         var mg = BehindTree("willow", 41, 120); HideGnome(mg.X + 9, mg.Y, "g_marsh");
         SmallNear("chest", 18, 120, 14, 6, "chest", "chest", "Open chest", "marsh_chest", 8);
@@ -677,15 +685,15 @@ public sealed partial class World
         var l1 = FreeSpot(28, 116); Lantern(Px(l1.x, l1.y).X, Px(l1.x, l1.y).Y);
 
         // ---------------- Coral Cay ----------------
-        var tiki = AddBuilding("tiki", 104 * TS, 121 * TS - 46, (4, 34, 48, 14), new List<LightSpec> { new() { Dx = 28, Dy = 30, R = 44, C = warm } });
+        var tiki = House("tiki", 104 * TS + 28, 121 * TS + 4, 66, 18);
         NpcNear("nalu", 111, 125);
-        HideGnome(tiki.X + 10, tiki.Solid.Value.Y - 18, "g_coral");
+        Beside(tiki, -1, "g_coral");
         SmallNear("chest", 100, 127, 14, 6, "chest", "chest", "Open chest", "coral_chest", 8);
         var l2 = FreeSpot(115, 121); Lantern(Px(l2.x, l2.y).X, Px(l2.x, l2.y).Y);
         var s2 = FreeSpot(109, 120); Sign(Px(s2.x, s2.y).X, Px(s2.x, s2.y).Y, "coral");
 
         // ---------------- Frostpine ----------------
-        AddBuilding("hut", 112 * TS, 26 * TS - 20, (7, 27, 46, 29), Windows(warm));
+        House("hut", 112 * TS + 30, 26 * TS + 36);
         NpcNear("yuki", 118, 31);
         var fg = BehindTree("snowpine", 136, 34); HideGnome(fg.X - 4, fg.Y + 3, "g_frost");
         SmallNear("chest", 133, 21, 14, 6, "chest", "chest", "Open chest", "goldworm", 8);
@@ -693,9 +701,9 @@ public sealed partial class World
         var s3 = FreeSpot(124, 35); Sign(Px(s3.x, s3.y).X, Px(s3.x, s3.y).Y, "frost");
 
         // ---------------- Ember Rock ----------------
-        var forge = AddBuilding("forge", 160 * TS, 89 * TS, (7, 27, 46, 29), Windows(new Color(255, 150, 80, 255)));
+        var forge = House("forge", 160 * TS + 30, 89 * TS + 56);
         NpcNear("cinder", 163, 95);
-        HideGnome(forge.X - 8, forge.Solid.Value.Y - 13, "g_ember");
+        Beside(forge, 1, "g_ember");
         SmallNear("chest", 180, 89, 14, 6, "chest", "chest", "Open chest", "ember_chest", 8);
         var l4 = FreeSpot(165, 98); Lantern(Px(l4.x, l4.y).X, Px(l4.x, l4.y).Y);
         var s4 = FreeSpot(161, 98); Sign(Px(s4.x, s4.y).X, Px(s4.x, s4.y).Y, "ember");
@@ -706,13 +714,13 @@ public sealed partial class World
         var (lx, ly) = FreeSpot(31, 22);
         var lh = new Prop
         {
-            Tex = Art.T["lighthouse"], X = lx * TS + 8, Y = ly * TS + 14, DrawX = lx * TS + 8 - 17, DrawY = ly * TS + 14 - 84, Sort = ly * TS + 14,
-            Solid = new Rectangle(lx * TS - 4, ly * TS + 2, 24, 12), Kind = "lighthouse", Interact = "lighthouse", Prompt = "Look at lighthouse",
+            Tex = Art.T["lighthouse"], X = lx * TS + 8, Y = ly * TS + 14, DrawX = lx * TS + 8 - 26, DrawY = ly * TS + 14 - 122, Sort = ly * TS + 14,
+            Solid = new Rectangle(lx * TS - 8, ly * TS + 0, 32, 14), Kind = "lighthouse", Interact = "lighthouse", Prompt = "Look at lighthouse",
             InteractPos = new Vector2(lx * TS + 8, ly * TS + 12), ShadowW = 14,
         };
         Props.Add(lh);
         Reserve(lh.Solid.Value, 1);
-        LighthouseTop = new Vector2(lh.DrawX + 17, lh.DrawY + 20);
+        LighthouseTop = new Vector2(lh.DrawX + 26, lh.DrawY + 24);
         NpcNear("orla", 36, 23);
         var (tx, ty) = FreeSpot(43, 30);
         var tent = AddSmall("tent", tx * TS + 8, ty * TS + 14, 30, 10, "tent");
@@ -777,8 +785,8 @@ public sealed partial class World
         {
             const int FW = 6, FH = 6;
             (int x, int y)? best = null; float bd = 1e9f;
-            for (int y = cy - 14; y < cy + 12; y++)
-                for (int x = cx - 18; x < cx + 18; x++)
+            for (int y = cy - 44; y < cy + 12; y++)
+                for (int x = cx - 24; x < cx + 24; x++)
                 {
                     bool ok = true;
                     for (int dy = 0; dy < FH && ok; dy++)
@@ -790,7 +798,7 @@ public sealed partial class World
                     float d = (x + 3 - cx) * (x + 3 - cx) + (y + 3 - cy) * (y + 3 - cy);
                     if (d < bd) { bd = d; best = (x, y); }
                 }
-            if (best is not var (bx, by)) continue;
+            if (best is not var (bx, by) || RegionAt(bx, by) != reg) continue;
             for (int dy = 0; dy < FH; dy++) for (int dx = 0; dx < FW; dx++) Reserved.Add(I(bx + dx, by + dy));
             float gx = (bx + FW / 2f) * TS, gy = by * TS + 20;
             var t = Art.T["goal"];
@@ -803,10 +811,9 @@ public sealed partial class World
         }
     }
 
-    void AddSolid(Prop p)
+    void AddSolid(Rectangle? solid)
     {
-        if (p.Solid == null) return;
-        var r = p.Solid.Value;
+        if (solid is not Rectangle r) return;
         for (int ty = (int)r.Y / TS; ty <= (int)(r.Y + r.Height - 1) / TS; ty++)
             for (int tx = (int)r.X / TS; tx <= (int)(r.X + r.Width - 1) / TS; tx++)
             {
@@ -908,13 +915,16 @@ public sealed partial class World
             case Tl.Ocean:
             {
                 float d = DepthAtPx(px + 0.5f, py + 0.5f);
-                bool reef = RegionIds[Near[I(tx, ty)]] == "coral";
+                string nr = RegionIds[Near[I(tx, ty)]]; bool reef = nr is "coral" or "thalassa";
                 float dx = (px / 16f - Trench.cx) / Trench.rx, dy = (py / 16f - Trench.cy) / Trench.ry;
                 float tr = Math.Clamp((1.15f - MathF.Sqrt(dx * dx + dy * dy)) / 0.35f, 0, 1);
                 return OceanColor(d, px, py, reef, tr);
             }
             case Tl.Pond: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "6ac4b6" : "5fb3a6");
             case Tl.FrostW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "a0d8f0" : "7ec6e2");
+            case Tl.SpringW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "b4f0e4" : "7cdcd0");
+            case Tl.GhostW: return Pal.Hex(Util.Hash01(px / 2, py / 2, 4) < 0.05f ? "3a7a78" : "28545c");
+            case Tl.RuinW: { int q = (px / 8 + py / 8) % 2; return Pal.Hex(px % 8 == 0 || py % 8 == 0 ? "52b4cc" : q == 0 ? "6ad0e0" : "62c6da"); }
             case Tl.CaveW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "4a9aa8" : "2f7688");
             case Tl.CrystalW: return Pal.Hex(Util.Hash01(px, py) < 0.02f ? "a0c8ff" : Util.Hash01(px / 3, py / 3, 3) < 0.1f ? "5a7ae0" : "4a62c8");
             case Tl.MarshW: return Pal.Hex(Util.Hash01(px, py) < 0.06f ? "4a7058" : "55806a");
@@ -1087,16 +1097,24 @@ public sealed partial class World
                     if (In(tx + dx, ty + dy) && Tl.Water(T[I(tx + dx, ty + dy)]) != Tl.Water(t)) edgeTile = true;
                 if (edgeTile && t != Tl.Ocean && t != Tl.Mud && t != Tl.Moss) continue;
                 if (cliffNear[I(tx, ty)]) continue;
-                if (t == Tl.Grass && r < 0.14 && !Reserved.Contains(I(tx, ty)))
+                if (t is Tl.Grass or Tl.Tropic or Tl.SeaGrass && r < 0.14 && !Reserved.Contains(I(tx, ty)))
                 {
                     var c = Pal.Hex(flowers[rng.Next(flowers.Length)]);
                     int fx = X + rng.Next(2, 13), fy = Y + rng.Next(2, 13);
                     g.Set(fx, fy - 1, c); g.Set(fx - 1, fy, c); g.Set(fx + 1, fy, c); g.Set(fx, fy + 1, c); g.Set(fx, fy, Pal.Hex("ffd050"));
                 }
+                else if (t == Tl.Blossom && r < 0.55)
+                    for (int i = 0; i < 4; i++) { int fx = X + rng.Next(16), fy = Y + rng.Next(16); g.Set(fx, fy, Pal.Hex(i % 2 == 0 ? "ffc0d8" : "ffe4ee")); if (i == 0) g.Set(fx + 1, fy, Pal.Hex("ffa8c8")); }
                 else if (t == Tl.Grass && r < 0.28)
                 {
                     int fx = X + rng.Next(2, 12), fy = Y + rng.Next(4, 13);
                     for (int i = 0; i < 3; i++) { g.Set(fx + i * 2, fy - i % 2, Pal.Hex("5f9448")); g.Set(fx + i * 2, fy - 1 - i % 2, Pal.Hex("6fa356")); }
+                }
+                else if (t == Tl.SpringW && r < 0.22)
+                {
+                    int lx = X + rng.Next(2, 9), ly = Y + rng.Next(2, 10);
+                    g.Ellipse(lx + 3.5f, ly + 2.5f, 3.5f, 2.5f, Pal.Hex("5ab884")); g.Ellipse(lx + 3, ly + 2, 1.6f, 1.2f, Pal.Hex("86d8a4"));
+                    if (rng.NextDouble() < 0.6) { foreach (var (ox, oy) in new[] { (0, 0), (2, 0), (4, 0), (1, -1), (3, -1), (2, -2), (1, 1), (3, 1) }) g.Set(lx + 1 + ox, ly + 1 + oy, Pal.Hex(oy < 0 ? "ffd8ec" : "ff9ac8")); g.Set(lx + 3, ly + 1, Pal.Hex("fff08a")); }
                 }
                 else if (t == Tl.Pond && r < 0.2)
                 {
@@ -1153,12 +1171,12 @@ public sealed partial class World
                 if (Tl.Water(T[I(x, y)]) && T[I(x, y)] != Tl.Ocean) d = Math.Min(sd[I(x, y)], 6);
                 dc.Set(x, y, new Color((int)(d / 40f * 255), 0, 0, 255));
                 byte t = T[I(x, y)];
-                int TypeOf(byte tt, int xx, int yy) => tt switch { Tl.Ocean => InTrench(xx + 0.5f, yy + 0.5f) ? 7 : 1, Tl.Pond => 2, Tl.FrostW => 3, Tl.MarshW => 4, Tl.Lava => 5, Tl.StarPool => 6, Tl.CaveW => 2, Tl.CrystalW => 6, _ => 0 };
+                int TypeOf(byte tt, int xx, int yy) => tt switch { Tl.Ocean => InTrench(xx + 0.5f, yy + 0.5f) ? 7 : 1, Tl.Pond => 2, Tl.FrostW => 3, Tl.MarshW => 4, Tl.Lava => 5, Tl.StarPool => 6, Tl.CaveW => 2, Tl.CrystalW => 6, Tl.SpringW => 8, Tl.GhostW => 9, Tl.RuinW => 10, _ => 0 };
                 int type = TypeOf(t, x, y);
                 if (type == 0)   // land / docks next to water borrow the water's type (for smooth shores)
                     foreach (var (ddx, ddy) in new[] { (0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1) })
                         if (In(x + ddx, y + ddy) && Tl.Water(T[I(x + ddx, y + ddy)])) { type = TypeOf(T[I(x + ddx, y + ddy)], x + ddx, y + ddy); break; }
-                tc.Set(x, y, new Color(type * 32, 0, 0, 255));
+                tc.Set(x, y, new Color(type * 16, 0, 0, 255));
             }
         DepthTex = dc.ToTexture();
         Raylib.SetTextureFilter(DepthTex, TextureFilter.Bilinear);
