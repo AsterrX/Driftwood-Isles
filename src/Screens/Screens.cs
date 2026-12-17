@@ -13,7 +13,7 @@ public sealed class TitleScreen : IScreen
 {
     readonly Session demo;
     float t;
-    bool settings;
+    bool settings, notes;
     static readonly string[] Parade = { "lily_perch", "moonlit_koi", "glass_jelly", "pearl_clownfish", "aurora_salmon", "phoenix_koi", "starfall_koi" };
 
     public TitleScreen()
@@ -22,6 +22,7 @@ public sealed class TitleScreen : IScreen
         p.Flags.Add("intro");
         demo = new Session(p, -1, Game.W, demo: true);
         Snd.SetTrack("title");
+        if (PatchNotes.ShouldShow()) { notes = true; NotesPanel.Reset(); }
     }
 
     public void Frame(float dt)
@@ -47,7 +48,7 @@ public sealed class TitleScreen : IScreen
         {
             float x = Game.VW / 2 - Parade.Length * 22 + i * 44 + 4;
             float y = 82 + MathF.Sin(t * 2 + i) * 3;
-            Raylib.DrawTexturePro(FishArt.Get(Parade[i]), new Rectangle(0, 0, 24, 16), new Rectangle((int)x, (int)y, 36, 24), Vector2.Zero, 0, Color.White);
+            FishArt.Draw(Parade[i], null, new Rectangle((int)x - 6, (int)y - 4, 48, 32));
         }
         if (settings)
         {
@@ -57,13 +58,19 @@ public sealed class TitleScreen : IScreen
             SettingsPanel.Draw(new Rectangle(r.X + 12, r.Y + 34, r.Width - 24, r.Height - 40));
             return;
         }
+        if (notes)
+        {
+            Ui.Dim(90);
+            if (NotesPanel.Draw()) { notes = false; Snd.Play("close"); }
+            return;
+        }
         float by = 128;
         if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by, 120, 16), "Play", true, false, Pal.Accent) || Input.Pressed(KeyboardKey.Enter, KeyboardKey.Space))
         { Snd.Play("open"); Game.Screen = new SelectScreen(); return; }
         if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 21, 120, 16), "Settings")) { settings = true; }
-        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 42, 120, 16), "Quit")) Game.Running = false;
-        Text.DrawOutlined("", Game.VW / 2, Game.VH - 16, Pal.Paper, Pal.Outline, 1, Align.Center);
-        Text.Draw("v1.2", Game.VW - 4, Game.VH - 10, Pal.A(Pal.White, 120), 1, Align.Right);
+        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 42, 120, 16), "What's new")) { notes = true; NotesPanel.Reset(); }
+        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 63, 120, 16), "Quit")) Game.Running = false;
+        Text.Draw("v" + PatchNotes.Short(PatchNotes.Current), Game.VW - 4, Game.VH - 10, Pal.A(Pal.White, 120), 1, Align.Right);
     }
 }
 
@@ -105,10 +112,9 @@ public sealed class SelectScreen : IScreen
                 { Snd.Play("open"); Game.Screen = new CreatorScreen(i); return; }
                 continue;
             }
-            var sheet = People.Sheet(p.Look);
-            int frame = ((int)(t * 5)) % 3;
+            int frame = 1 + (int)(t * 7) % 4;
             Ui.RRect(new Rectangle(r.CX() - 26, r.Y + 20, 52, 52), Pal.PaperDark);
-            Raylib.DrawTexturePro(sheet, new Rectangle(frame * 16, 0, 16, 16), new Rectangle(r.CX() - 24, r.Y + 22, 48, 48), Vector2.Zero, 0, Color.White);
+            People.DrawIn(p.Look, Dir.Down, frame, new Rectangle(r.CX() - 24, r.Y + 21, 48, 50), 25);
             float y = r.Y + 78;
             Text.Draw(Text.Fit(p.Name, cw - 10), r.CX(), y, Pal.Ink, 1, Align.Center); y += 13;
             Text.Draw($"Level {p.Level}", r.CX(), y, Pal.InkLight, 1, Align.Center); y += 12;
@@ -160,7 +166,7 @@ public sealed class CreatorScreen : IScreen
         t += dt;
         Raylib.BeginTextureMode(Render.Final);
         Raylib.ClearBackground(Pal.Hex("2b3a5a"));
-        var r = Ui.Panel(Ui.Center(400, 242));
+        var r = Ui.Panel(Ui.Center(400, 258));
         Ui.Title(r, "NEW ANGLER");
         // name field
         Text.Draw("Name", r.X + 12, r.Y + 36, Pal.Ink);
@@ -183,7 +189,7 @@ public sealed class CreatorScreen : IScreen
             return;
         }
         if (Ui.Button(new Rectangle(r.X + 12, r.Bottom() - 22, 60, 15), "Back") || Input.Pressed(KeyboardKey.Escape)) Game.Screen = new SelectScreen();
-        Text.Draw("Tip: change your look any time at the mirror by your cottage.", r.CX(), r.Bottom() - 36, Pal.InkLight, 1, Align.Center);
+        Text.Draw("Tip: change your look any time at the mirror by your cottage.", r.CX(), r.Bottom() - 34, Pal.InkLight, 1, Align.Center);
     }
 }
 

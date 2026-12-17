@@ -28,6 +28,8 @@ public static class BoatArt
         ["icebreaker"] = new() { L = 19, B = 7.6f, Hh = 7, Bow = 2.6f, Hull = "c83a3a", Inner = "b8a890", Rim = "f0f0f4", Seat = "5a5a6a", SeatU = 8 },
         ["swan"] = new() { L = 16, B = 7, Hh = 6, Bow = 1, Hull = "f4f4fa", Inner = "d8cce8", Rim = "ffffff", Seat = "c8a0c8", SeatU = -3 },
         ["gondola"] = new() { L = 20, B = 5.2f, Hh = 5, Bow = 7, Hull = "342c58", Inner = "8a2a4a", Rim = "ffd050", Seat = "c84a6a", SeatU = -5 },
+        ["dragonboat"] = new() { L = 21, B = 5.4f, Hh = 5, Bow = 3, Hull = "d83a3a", Inner = "f0c070", Rim = "ffd050", Seat = "8a2a2a", SeatU = -6 },
+        ["ghostship"] = new() { L = 19, B = 7, Hh = 7, Bow = 3.4f, Hull = "4a5a64", Inner = "6a8884", Rim = "90c8b8", Seat = "3a4a50", SeatU = -10 },
         ["duckboat"] = new() { L = 15, B = 7.6f, Hh = 6, Bow = 1, Hull = "ffd830", Inner = "fff0a0", Rim = "ffe870", Seat = "e8a830", SeatU = -3 },
     };
 
@@ -125,6 +127,35 @@ public static class BoatArt
                 if (z > 4 && z < hz && (u - nu) * (u - nu) + v * v < (swan ? 3.4f : 9)) return Pal.Shade(body, 0.95f);
                 // tail and folded wings
                 if (u < -11 && u > -18 && MathF.Abs(v) < 3.4f && MathF.Abs(z - 6 - (-11 - u) * 0.75f) < 1.5f) return body;
+                return null;
+            }
+            case "dragonboat":
+            {
+                // a horned head up front, a curled tail behind, drums and shields between
+                var red = Pal.Hex("e04848"); var gold = Pal.Hex("ffd050");
+                float nu = 17.5f + MathF.Sin((z - 5) / 11 * MathF.PI) * 1.8f;
+                if (z is > 5 and < 15 && (u - nu) * (u - nu) + v * v < 3.6f) return (int)z % 3 == 0 ? gold : red;
+                if (Ball(u, v, z, 18.5f, 16.5f, 3)) return MathF.Abs(v) > 1.8f && z > 16.6f && z < 18.4f && u > 18.4f ? Color.White : red;
+                if (u is > 20 and < 24 && MathF.Abs(v) < 1.7f && MathF.Abs(z - 15.6f) < 1.4f) return z < 15 ? Pal.Hex("a02a2a") : red;
+                if (MathF.Abs(MathF.Abs(v) - 1.5f) < 0.6f && z is > 18 and < 23 && MathF.Abs(u - 17 + (z - 18) * 0.8f) < 0.9f) return gold;
+                if (z is > 6 and < 18 && MathF.Abs(v) < 0.8f && u < nu - 1 && u > nu - 3.4f) return Pal.Hex("3aa070");
+                if (u is < -15 and > -21 && MathF.Abs(v) < 1.3f && MathF.Abs(z - 6 - (-15 - u) * 1.3f) < 1.8f) return u < -19 ? gold : red;
+                if (MathF.Abs(MathF.Abs(v) - 5.4f) < 0.8f && u is > -13 and < 13) { float q = (u + 13) % 6.5f - 3.2f; if (q * q + (z - 5) * (z - 5) < 5) return q * q + (z - 5) * (z - 5) < 1 ? Color.White : (int)((u + 13) / 6.5f) % 2 == 0 ? gold : Pal.Hex("3aa070"); }
+                return null;
+            }
+            case "ghostship":
+            {
+                if (MathF.Abs(u - 2) < 1 && MathF.Abs(v) < 1 && z < 32) return Pal.Hex("3a4448");
+                if (MathF.Abs(u - 2) < 0.9f && MathF.Abs(v) < 7.5f && MathF.Abs(z - 27) < 0.8f) return Pal.Hex("3a4448");
+                // a tattered square sail, full of holes
+                if (z is > 11 and < 27 && MathF.Abs(v) < 7 && MathF.Abs(u - 3.4f - 1.8f * MathF.Cos(v * 0.22f)) < 0.9f)
+                {
+                    if (z < 14 + MathF.Sin(v * 2.1f) * 1.8f || Util.Hash01((int)(v + 20) / 2, (int)z / 2, 4) < 0.11f) return null;
+                    bool skull = MathF.Abs(v) < 2.4f && z is > 18 and < 23; bool eye = skull && MathF.Abs(MathF.Abs(v) - 1.1f) < 0.6f && z is > 19.8f and < 21.4f;
+                    return eye ? Pal.Hex("2a3a40") : skull ? Color.White : Pal.Mix(Pal.Hex("7ab0a4"), Pal.Hex("b8e8d8"), (z - 11) / 16);
+                }
+                if (MathF.Abs(u - 16) < 0.7f && MathF.Abs(v) < 0.7f && z is > 9 and < 15) return Pal.Hex("3a4448");
+                if (Ball(u, v, z, 16, 16, 1.9f)) return Pal.Hex("a0ffd8");
                 return null;
             }
             case "gondola":

@@ -5,7 +5,7 @@ const [, , relay, meet] = process.argv, wait = (ms) => new Promise((r) => setTim
 const until = async (f) => { for (let i = 0; i < 600 && !existsSync(`${meet}/${f}`); i++) await wait(100); };
 await until("code");
 const code = readFileSync(`${meet}/code`, "utf8"), pick = (a) => a[Math.floor(Math.random() * a.length)];
-const v = process.env.DI_VERSION ?? "1";
+const v = process.env.DI_VERSION ?? "2";
 const join = () => new Promise((ok) => {
   const ws = new WebSocket(`${relay}/room/${code}?how=join&v=${encodeURIComponent(v)}&key=${Math.random()}`);
   ws.onopen = () => setTimeout(() => ok(ws), 200);

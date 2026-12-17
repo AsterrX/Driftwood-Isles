@@ -116,6 +116,8 @@ public static class Hud
             bx -= 21;
         }
         Buff("tea", P.LuckHours, 3, $"+50% luck   {P.LuckHours:0.0}h");
+        Buff("brew", P.GiantHours, 3, $"Fish are 40% heavier   {P.GiantHours:0.0}h");
+        Buff("goldbrew", P.GoldHours, 3, $"Fish are worth 25% more   {P.GoldHours:0.0}h");
         Buff("coffee", P.CoffeeHours, 3, $"Faster feet & bites   {P.CoffeeHours:0.0}h");
         if (s.Company) Buff("heart", 1, 1, $"Fishing together: +{Session.CompanyLuck * 100:0}% luck");
         Buff("pan", P.FedHours, 8, $"+{P.FedLuck * 100:0}% luck, faster bites   {P.FedHours:0.0}h");
@@ -242,10 +244,10 @@ public static class Hud
             }
         }
 
-        DrawBait(s);
-        DrawHotbar(s);
+        if (s.Fish.Boss == null || s.Fish.State != "reel") { DrawBait(s); DrawHotbar(s); }   // a boss fight needs the room
         if (s.WheelOpen && play) DrawWheel(s);
         DrawBanner(s);
+        DrawLegendPlate(s);
         DrawToasts(s);
         if (s.Result != null) DrawResult(s);
     }
@@ -461,12 +463,30 @@ public static class Hud
         Text.DrawOutlined(txt, Game.VW / 2, 44 - (1 - a) * 6, Pal.A(Pal.White, a), Pal.A(Pal.Outline, a), 2, Align.Center);
         int ln = (int)(w * 0.36f * a);
         Raylib.DrawRectangle(Game.VW / 2 - ln, 62, ln * 2, 1, Pal.A(Pal.Gold, a));
+        if (s.RevealText is string says) Text.DrawOutlined(says, Game.VW / 2, 67, Pal.A(Pal.Hex("f4e6b8"), a), Pal.A(Pal.Outline, a), 1, Align.Center);
+    }
+
+    /// <summary>Whose shadow that is.</summary>
+    static void DrawLegendPlate(Session s)
+    {
+        var l = s.LegendNear;
+        if (l == null || s.Menu != null || s.Result != null || s.Fish.State == "reel" || s.BannerT > 0 && s.RevealText != null) return;
+        float k = Math.Min(1, s.LegendNearT / 0.4f);
+        string name = l.Fish.Name; bool ok = s.MaxKg >= l.Fish.WMin;
+        string sub = ok ? "Sea Legend - cast beside the shadow" : $"Sea Legend - needs a rod for {l.Fish.WMax:0} kg";
+        int w = Math.Max(Text.Width(name, 1), Text.Width(sub)) + 48;
+        var r = new Rectangle((Game.VW - w) / 2, -26 + 34 * k, w, 26);
+        Ui.Panel(r, Style.Dark, false);
+        Ui.RRect(new Rectangle(r.X + 4, r.Y + 4, 27, 18), Pal.Hex("3f7fa8"));
+        FishArt.Draw(l.Id, null, new Rectangle(r.X + 5, r.Y + 5, 24, 16), !s.LegendBeaten(l.Id));
+        Text.Draw(name, r.X + 34, r.Y + 5, Pal.Rarity(l.Fish.Rarity)); Text.Draw(sub, r.X + 34, r.Y + 15, ok ? Pal.Hex("e8dcc0") : Pal.Hex("ff9a8a"));
+        if (s.LegendBeaten(l.Id)) Pics.Icon("trophy", r.Right() - 8, r.Y + 8);
     }
 
     static void DrawToasts(Session s)
     {
         var shown = s.Toasts.TakeLast(3).ToList();
-        float y = Game.VH - 60 - 15 * (shown.Count - 1);
+        float y = Game.VH - (s.Fish.Boss != null && s.Fish.State == "reel" ? 112 : 60) - 15 * (shown.Count - 1);
         foreach (var t in shown)
         {
             float a = Math.Min(1, t.T / 0.4f);
@@ -513,13 +533,12 @@ public static class Hud
         Text.Draw(c.Snapped ? "SNAP!" : f.Junk ? "" : f.Rarity.ToUpper(), r.CX(), r.Y + 10, c.Snapped ? Pal.Red : Pal.OnPaper(rc), 1, Align.Center);
         float cx = r.CX(), cy = r.Y + 50;
         for (int i = 0; i < 3; i++) Raylib.DrawCircle((int)cx, (int)cy, 30 - i * 7, Pal.Mix(Pal.Paper, rc, 0.12f + i * 0.1f));
-        int scale = c.Item.Mut == "Giant" ? 4 : 3;
-        var tex = c.Snapped ? FishArt.Silhouette(c.Item.Fid) : FishArt.Get(c.Item.Fid, c.Item.Mut);
+        int scale = 4;
         int bob = (int)(MathF.Sin(t * 4) * 2);
         if (top && !c.Snapped)
             foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
-                Raylib.DrawTexturePro(FishArt.Silhouette(c.Item.Fid), new Rectangle(0, 0, 24, 16), new Rectangle(cx - 12 * scale + dx * 2, cy - 8 * scale + bob + dy * 2, 24 * scale, 16 * scale), Vector2.Zero, 0, Pal.A(rc, 0.6f));
-        Raylib.DrawTexturePro(tex, new Rectangle(0, 0, 24, 16), new Rectangle(cx - 12 * scale, cy - 8 * scale + bob, 24 * scale, 16 * scale), Vector2.Zero, 0, Color.White);
+                FishArt.Draw(c.Item.Fid, null, new Rectangle(cx - 12 * scale + dx * 2, cy - 8 * scale + bob + dy * 2, 24 * scale, 16 * scale), true, false, Pal.A(rc, 0.6f));
+        FishArt.Draw(c.Item.Fid, c.Item.Mut, new Rectangle(cx - 12 * scale, cy - 8 * scale + bob, 24 * scale, 16 * scale), c.Snapped);
         if (!c.Snapped && (c.Item.Mut is "Shiny" or "Rainbow" or "Golden" or "Starry" or "Celestial" || top))
             for (int i = 0; i < 6; i++)
             {
@@ -565,7 +584,7 @@ public static class Hud
             }
             if (c.Record) Pics.Icon("trophy", r.X + 16, r.Y + 18 + (int)(MathF.Sin(t * 5) * 1.5f), 2);
         }
-        if (t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.Right() - 7, r.Bottom() - 12, Pal.InkLight, 1, Align.Right);
+        if (t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.CX(), r.Bottom() + 4, Pal.White, 1, Align.Center);
     }
 
     /// <summary>Labels drawn over the lit scene (names, interaction bubbles).</summary>

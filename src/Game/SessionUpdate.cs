@@ -52,10 +52,10 @@ public sealed partial class Session
     float goT, pushT;
     public bool Travelling => going != null;
     /// <summary>Something is being played out that the player can't interrupt.</summary>
-    public bool Busy => going != null || Pl.HopT > 0;
+    public bool Busy => going != null || Pl.HopT > 0 || reveal != null;
     public bool InCave => World.InCaves(Pl.Y);
     /// <summary>How black the screen is while walking through a cave mouth.</summary>
-    public float TravelDark => going == null ? 0 : Math.Clamp(1.25f - MathF.Abs(goT - 0.35f) / 0.28f, 0, 1);
+    public float TravelDark => reveal != null ? RevealDark : going == null ? 0 : Math.Clamp(1.25f - MathF.Abs(goT - 0.35f) / 0.28f, 0, 1);
 
     void Travel(float dt)
     {
@@ -63,7 +63,7 @@ public sealed partial class Session
         goT += dt;
         Pl.Face = going.Face;
         Pl.Moving = true;
-        Pl.Anim += dt * 7;
+        Pl.Anim += dt * 9.5f;
         if (before) Pl.Y += (going.In ? -14 : 14) * dt;
         if (before && goT >= 0.35f)
         {
@@ -115,7 +115,8 @@ public sealed partial class Session
         Shake = Math.Max(0, Shake - dt);
         Pl.Squash = Math.Max(0, Pl.Squash - dt);
         bool free = Menu == null && Result == null;
-        if (going != null) Travel(dt);
+        if (reveal != null) UpdateReveal(dt);
+        else if (going != null) Travel(dt);
         else if (Pl.HopT > 0) UpdateHop(dt);
         else if (free)
         {
@@ -137,6 +138,9 @@ public sealed partial class Session
         UpdateHotspots(dt);
         UpdateDerby(dt);
         UpdateFun(dt);
+        UpdateVoyage(dt);
+        UpdateLegends(dt);
+        UpdateRanks();
         UpdateLineUp(dt);
         UpdateRace(dt);
         UpdateDerbyVerdict();
@@ -186,6 +190,8 @@ public sealed partial class Session
         P.LuckHours = Math.Max(0, P.LuckHours - hours);
         P.CoffeeHours = Math.Max(0, P.CoffeeHours - hours);
         P.FedHours = Math.Max(0, P.FedHours - hours);
+        P.GiantHours = Math.Max(0, P.GiantHours - hours);
+        P.GoldHours = Math.Max(0, P.GoldHours - hours);
         if (geodeDay != P.Day) RefreshGeodes();
         if (!IsHost) return;        // the host decides about the weather
         P.WeatherLeft -= hours;
@@ -332,8 +338,8 @@ public sealed partial class Session
         }
         if (Pl.Moving) Learn("move");
         int before = Pl.Frame;
-        Pl.Anim = Pl.Moving ? Pl.Anim + dt * 7 * SpeedMult : 0;
-        if (Pl.Moving && Pl.Frame != before && Pl.Frame != 0) Footstep();
+        Pl.Anim = Pl.Moving ? Pl.Anim + dt * 9.5f * SpeedMult : 0;
+        if (Pl.Moving && Pl.Frame != before && Pl.Frame is 1 or 3) Footstep();
     }
 
     float deepHintT;
@@ -436,6 +442,7 @@ public sealed partial class Session
             float d = Vector2.DistanceSquared(p.InteractPos, front);
             if (d < bd && d < p.Reach * p.Reach) { bd = d; best = p; }
         }
+        if (DigSpot != null && Vector2.Distance(DigSpot.InteractPos, front) is var dd && dd < DigSpot.Reach && dd * dd < bd + 60) { bd = dd * dd; best = DigSpot; }
         if (Vector2.DistanceSquared(new Vector2(Boat.X, Boat.Y), front) < 26 * 26) { best = Boat; }
         return best;
     }
@@ -528,6 +535,9 @@ public sealed partial class Session
             case "questobj":
                 InteractQuestObject(p);
                 break;
+            case "dig":
+                DigHere();
+                break;
             case "lighthouse":
                 Open(new DialogueMenu(this, null, P.Flag("lighthouse_lit")
                     ? new[] { "The Starfall Lighthouse shines brightly again, sweeping its warm light across the isles." }
@@ -537,6 +547,7 @@ public sealed partial class Session
     }
 
     int digs;
+    public void TestOpen(Prop p) => OpenChest(p);
     void OpenChest(Prop p)
     {
         string flag = "chest_" + p.Key;
@@ -556,18 +567,25 @@ public sealed partial class Session
         {
             "driftwood" => GiveReward("rod:driftwood") + " (secret rod!)",
             "goldworm" => GiveReward("bait:goldworm:5") + " (secret bait!)",
-            "marsh_chest" => GiveReward("bait:mystery:3") + " and 300c",
-            "coral_chest" => GiveReward("item:luck_tea:2") + " and 800c",
-            "ember_chest" => GiveReward("bait:magmagrub:5") + " and 1500c",
-            "starfall_chest" => GiveReward("item:star_charm:1") + " and 3000c",
-            "sandbar" => GiveReward("bait:golden:5") + " and 1000c (a swimmer's secret!)",
-            "cave_willow_chest" => GiveReward("bait:glow:8") + " and 500c",
-            "cave_frost_chest" => GiveReward("item:relic:1") + " and 2000c",
-            "cave_ember_chest" => GiveReward("bait:golden:8") + " and 3500c",
+            "marsh_chest" => GiveReward("bait:mystery:2"),
+            "coral_chest" => GiveReward("item:luck_tea:2"),
+            "lantern_chest" => GiveReward("item:treasure_map:1"),
+            "hollow_chest" => GiveReward("item:gold_brew:2"),
+            "ember_chest" => GiveReward("bait:magmagrub:5"),
+            "starfall_chest" => GiveReward("item:star_charm:1"),
+            "thalassa_chest" => GiveReward("item:relic:2"),
+            "sandbar" => GiveReward("bait:golden:3") + " (a swimmer's secret!)",
+            "cave_willow_chest" => GiveReward("bait:glow:5"),
+            "cave_frost_chest" => GiveReward("item:relic:1"),
+            "cave_ember_chest" => GiveReward("bait:golden:5"),
             _ => "Coins!",
         };
-        int coins = p.Key switch { "sandbar" => 1000, "marsh_chest" => 300, "coral_chest" => 800, "ember_chest" => 1500, "starfall_chest" => 3000, "cave_willow_chest" => 500, "cave_frost_chest" => 2000, "cave_ember_chest" => 3500, _ => 0 };
-        if (coins > 0) P.Coins += coins;
+        int coins = p.Key switch
+        {
+            "sandbar" => 200, "marsh_chest" => 120, "cave_willow_chest" => 100, "coral_chest" => 250, "lantern_chest" => 400, "cave_frost_chest" => 700,
+            "hollow_chest" => 800, "ember_chest" => 1000, "cave_ember_chest" => 1200, "starfall_chest" => 1500, "thalassa_chest" => 4000, _ => 0,
+        };
+        if (coins > 0) { P.Coins += coins; msg += $" and {coins}c"; }
         Toast("Treasure! " + msg, Pal.Gold, "chest");
         P.AddStat("chests");
     }
@@ -582,6 +600,7 @@ public sealed partial class Session
         p.Hits = 0;
         P.Stats["geode_" + p.Key] = P.Day;
         P.AddStat("geodes");
+        if (P.Stat("geodes") >= 20 && !P.Rods.Contains("prism")) { GiveReward("rod:prism"); Snd.Play("chest"); Toast("Inside the twentieth geode... a ROD?!", Pal.Gold, "rod"); }
         Snd.Play("pop"); Snd.Play("sparkle");
         int tier = p.Key.StartsWith("cave_willow") ? 1 : p.Key.StartsWith("cave_frost") ? 3 : 5;
         string got;
@@ -636,10 +655,19 @@ public sealed partial class Session
     Vector2 camLead;
     void UpdateCamera(float dt)
     {
+        if (reveal != null && RevealCamera()) return;
         float k = Math.Min(1, dt * 7);
         // in a boat, look a little ahead of where you're going
         var ahead = InBoat ? new Vector2(Boat.Vx, Boat.Vy) * 0.42f : Vector2.Zero;
         camLead += (ahead - camLead) * Math.Min(1, dt * 1.6f);
+        if (Fish.Boss != null && Fish.State == "reel")
+        {
+            // hold you and the legend in view together, above the fight panel
+            CamX += ((Pl.X + Fish.Bob.X) / 2 - Game.VW / 2f - CamX) * k * 0.5f;
+            CamY += ((Pl.Y + Fish.Bob.Y) / 2 - Game.VH * 0.43f - CamY) * k * 0.5f;
+            ClampCamera();
+            return;
+        }
         CamX += (Pl.X + camLead.X - Game.VW / 2f - CamX) * k;
         CamY += (Pl.Y - 10 + camLead.Y * 0.8f - Game.VH / 2f - CamY) * k;
         ClampCamera();
@@ -663,6 +691,7 @@ public sealed partial class Session
             if (!P.Visited.Contains(reg))
             {
                 P.Visited.Add(reg);
+                if (reg == "coral") Toast(GiveReward("outfit:flowers"), Pal.Gold, "hat");
                 if (reg != "willow")
                 {
                     Snd.Play("sparkle");
@@ -714,6 +743,7 @@ public sealed partial class Session
         Toasts.RemoveAll(t => t.T <= 0);
         foreach (var f in Floats) { f.Y -= dt * 14; f.T -= dt; }
         Floats.RemoveAll(f => f.T <= 0);
+        UpdateAmbience(dt);
         if (InCave) return;
         // fireflies over the grass on warm nights
         string here = Region;
@@ -727,9 +757,9 @@ public sealed partial class Session
         string reg = W.RegionAt((int)((CamX + Game.VW / 2) / 16), (int)((CamY + Game.VH / 2) / 16));
         bool frosty = reg == "frost" || (CamX + Game.VW / 2 > 155 * 16 && CamX + Game.VW / 2 < 197 * 16 && CamY + Game.VH / 2 < 56 * 16);
         bool embery = reg == "ember" || Vector2.Distance(new Vector2(CamX + 240, CamY + 135), new Vector2(241 * 16, 135 * 16)) < 340;
-        if (frosty && Parts.Count(p => p.Kind == "snow") < 90 && Util.Chance(dt * 60))
+        if (frosty && Parts.Count(p => p.Kind == "snow") < 90 * Busyness && Util.Chance(dt * 60 * Busyness))
             Parts.Add(new Particle { X = CamX + Util.Rand(-20, Game.VW + 20), Y = CamY - 4, Vx = Util.Rand(-6, 6), Vy = Util.Rand(12, 24), Life = 14, Max = 14, C = Color.White, Kind = "snow", Size = Util.Chance(0.3) ? 2 : 1 });
-        if (embery && Parts.Count(p => p.Kind == "ember") < 50 && Util.Chance(dt * 25))
+        if (embery && Parts.Count(p => p.Kind == "ember") < 50 * Busyness && Util.Chance(dt * 25 * Busyness))
             Parts.Add(new Particle { X = CamX + Util.Rand(0, Game.VW), Y = CamY + Game.VH + 4, Vx = Util.Rand(-8, 8), Vy = Util.Rand(-30, -16), Life = 9, Max = 9, C = Util.Chance(0.5) ? new Color(255, 170, 60, 255) : new Color(255, 110, 40, 255), Kind = "ember" });
         if (P.Weather == "starfall" && Util.Chance(dt * 1.2))
             Parts.Add(new Particle { X = CamX + Util.Rand(0, Game.VW), Y = CamY + Util.Rand(-10, 60), Vx = Util.Rand(-140, -90), Vy = Util.Rand(60, 90), Life = 1.2f, Max = 1.2f, C = new Color(255, 245, 200, 255), Kind = "star" });
@@ -782,10 +812,11 @@ public sealed partial class Session
         Snd.Ambient("frogs", reg == "marsh" ? (IsNight ? 0.8f : 0.35f) : reg == "willow" && IsNight ? 0.2f : 0);
         Snd.Ambient("gulls", !IsNight && P.Weather != "rain" && (InBoat && NearShore || !InBoat && NearestWater() < 5 && reg is "willow" or "coral") ? 0.4f : 0);
         if (InBoat && string.IsNullOrEmpty(reg)) track = "sailing";
-        else if (reg == "starfall") track = "starfall";
+        else if (reg is "starfall" or "hollow" or "lantern" or "thalassa") track = reg;
         else if (IsNight) track = "night";
-        else track = reg switch { "marsh" => "marsh", "coral" => "coral", "frost" => "frost", "ember" => "ember", _ => "village" };
+        else track = reg switch { "lantern" => "lantern", "hollow" => "hollow", "thalassa" => "thalassa", "marsh" => "marsh", "coral" => "coral", "frost" => "frost", "ember" => "ember", _ => "village" };
         if (InBoat && BoatSpeed() > 20 && !string.IsNullOrEmpty(reg) == false) track = "sailing";
+        if (Fish.Boss != null && Fish.State is "reel") track = "boss";
         Snd.SetTrack(track);
 
         float shore = Math.Min(1, 4f / Math.Max(1, NearestWater()));
@@ -816,7 +847,7 @@ public static class Signs
     public static string Title(string k) => k switch
     {
         "welcome" => "Willowmere", "pond" => "Lily Pond", "dock" => "Willow Dock", "marsh" => "Mossy Marsh",
-        "coral" => "Coral Cay", "frost" => "Frostpine", "ember" => "Ember Rock", _ => "Sign",
+        "coral" => "Coral Cay", "frost" => "Frostpine", "ember" => "Ember Rock", "lantern" => "Lantern Isle", "hollow" => "Hollow Reach", "thalassa" => "Old Thalassa", _ => "Sign",
     };
 
     public static string[] Text(string k) => k switch
@@ -828,6 +859,9 @@ public static class Signs
         "coral" => new[] { "Coral Cay! The lagoon around this island is the Coral Lagoon. Bright fish, big rays." },
         "frost" => new[] { "Frostpine. The lake fish are cold, quick and heavy. Bring a strong rod." },
         "ember" => new[] { "Ember Rock. DANGER: lava. Only heat-proof rods can fish the caldera." },
+        "lantern" => new[] { "Lantern Isle. The Lotus Springs are warm, the tea is warmer. The festival never really ends." },
+        "hollow" => new[] { "Hollow Reach. Fish the Ghostlight Pools at your own risk. Lost property: ask at the wreck." },
+        "thalassa" => new[] { "OLD THALASSA, pearl of the sea. Population: crabs, mostly. Please do not wake the fountain." },
         _ => new[] { "..." },
     };
 }

@@ -1,6 +1,6 @@
 namespace Driftwood;
 
-public enum LineStyle { Solid, Dashed, Dotted, Thick, Glow, Rainbow, Candy, Sparkle, Bubbles, Embers, Ice, Gold, Duck, Moon }
+public enum LineStyle { Solid, Dashed, Dotted, Thick, Glow, Rainbow, Candy, Sparkle, Bubbles, Embers, Ice, Gold, Duck, Moon, Leaf, Petals, Spark, Ghost, Rope, Gear, Wave, Prism }
 
 public sealed class RodDef
 {
@@ -48,6 +48,12 @@ public sealed class HatDef
     public string Id, Name, Unlock;
 }
 
+/// <summary>Something to wear besides hats: a set of clothes, or something on the face.</summary>
+public sealed class OutfitDef
+{
+    public string Id, Name, Unlock;
+}
+
 public sealed class Reward
 {
     public string Id, Title, Desc;
@@ -67,30 +73,51 @@ public static class Items
         new() { Id = "bamboo", Name = "Bamboo Rod", Price = 250, Shop = "pip", Control = 0.27f, Luck = 0.1f, Lure = 1.15f, Resil = 0.1f, MaxKg = 20,
             Color = "c8c060", LineA = "c8f0a0", Line = LineStyle.Solid, Bobber = "e6a030",
             Desc = "Light and reliable. A real angler's first rod." },
-        new() { Id = "clover", Name = "Clover Rod", Price = 1000, Shop = "pip", Control = 0.26f, Luck = 0.5f, Lure = 1.1f, Resil = 0.1f, MaxKg = 30,
+        new() { Id = "clover", Name = "Clover Rod", Price = 900, Shop = "pip", Control = 0.26f, Luck = 0.5f, Lure = 1.1f, Resil = 0.1f, MaxKg = 30,
             Color = "5ab85a", LineA = "90e080", LineB = "3a9a3a", Line = LineStyle.Dotted, Bobber = "5ab85a",
             Ability = "Lucky", AbilityDesc = "+50% luck for rarer fish.", Desc = "Four leaves, five times the luck. (Roughly.)" },
-        new() { Id = "swift", Name = "Swiftcast Rod", Price = 1800, Shop = "pip", Control = 0.29f, Luck = 0.25f, Lure = 1.6f, Resil = 0.2f, MaxKg = 50,
+        new() { Id = "mosswood", Name = "Mosswood Rod", Price = 700, Shop = "fen", Control = 0.29f, Luck = 0.15f, Lure = 1.2f, Resil = 0.2f, MaxKg = 36,
+            Color = "6a8a4a", LineA = "b8e088", LineB = "5a7a3a", Line = LineStyle.Leaf, Bobber = "8ac05a",
+            Ability = "Rain Dance", AbilityDesc = "In the rain: bites 60% faster and +50% luck.", Desc = "Still growing. Water it now and then." },
+        new() { Id = "swift", Name = "Swiftcast Rod", Price = 2200, Shop = "pip", Control = 0.29f, Luck = 0.25f, Lure = 1.6f, Resil = 0.2f, MaxKg = 50,
             Color = "5ab0e0", LineA = "a0e0ff", LineB = "3a80c0", Line = LineStyle.Dashed, Bobber = "40a0e0",
             Ability = "Quick Lure", AbilityDesc = "Fish bite 60% faster.", Desc = "Fish can't resist how fast it lands." },
-        new() { Id = "steady", Name = "Steady Oak Rod", Price = 3500, Shop = "pip", Control = 0.37f, Luck = 0.25f, Lure = 1.2f, Resil = 0.45f, MaxKg = 120,
+        new() { Id = "steady", Name = "Steady Oak Rod", Price = 4800, Shop = "pip", Control = 0.37f, Luck = 0.25f, Lure = 1.2f, Resil = 0.45f, MaxKg = 120,
             Color = "8a5a3a", LineA = "e8d0a0", LineB = "a07850", Line = LineStyle.Thick, Bobber = "a06030",
             Ability = "Steady Grip", AbilityDesc = "Huge catch bar. Fish escape slower.", Desc = "Built like a tree. Hard for fish to escape." },
         new() { Id = "coral", Name = "Coral Rod", Price = 3000, Shop = "nalu", Control = 0.30f, Luck = 0.4f, Lure = 1.3f, Resil = 0.2f, MaxKg = 70,
             Color = "ff7aa0", LineA = "ffb0c8", LineB = "ffffff", Line = LineStyle.Bubbles, Bobber = "ff7aa0",
             Ability = "Coral Bloom", AbilityDesc = "+75% chance of mutations.", Desc = "Grown, not carved, from living coral." },
-        new() { Id = "frostbite", Name = "Frostbite Rod", Price = 4500, Shop = "yuki", Control = 0.31f, Luck = 0.35f, Lure = 1.25f, Resil = 0.3f, MaxKg = 200,
+        new() { Id = "sakura", Name = "Sakura Rod", Price = 4200, Shop = "hana", Control = 0.32f, Luck = 0.45f, Lure = 1.3f, Resil = 0.25f, MaxKg = 120,
+            Color = "c87898", LineA = "ffd0e0", LineB = "ff8ab8", Line = LineStyle.Petals, Bobber = "ff9ac0",
+            Ability = "Full Bloom", AbilityDesc = "Every catch in a row is worth 6% more, up to +60%.", Desc = "It flowers when you do well." },
+        new() { Id = "festival", Name = "Festival Rod", Price = 0, Shop = "quest", Control = 0.33f, Luck = 0.4f, Lure = 1.35f, Resil = 0.25f, MaxKg = 150,
+            Color = "e04a6a", LineA = "ffe070", LineB = "e04a8a", Line = LineStyle.Candy, Bobber = "ffc040",
+            Ability = "Opening Act", AbilityDesc = "A perfect cast brings a bite right away.", Desc = "Taro built it out of leftover rockets. It's fine. Probably." },
+        new() { Id = "frostbite", Name = "Frostbite Rod", Price = 5500, Shop = "yuki", Control = 0.31f, Luck = 0.35f, Lure = 1.25f, Resil = 0.3f, MaxKg = 200,
             Color = "90d8f8", LineA = "c8f0ff", LineB = "ffffff", Line = LineStyle.Ice, Bobber = "90d8f8",
             Ability = "Freeze", AbilityDesc = "Hooked fish are slowed for the first 3 seconds.", Desc = "Carved from ice that never melts." },
-        new() { Id = "magma", Name = "Magma Rod", Price = 8000, Shop = "cinder", Control = 0.31f, Luck = 0.4f, Lure = 1.3f, Resil = 0.35f, MaxKg = 450, Heatproof = true,
+        new() { Id = "phantom", Name = "Phantom Rod", Price = 7500, Shop = "willa", Control = 0.32f, Luck = 0.5f, Lure = 1.3f, Resil = 0.3f, MaxKg = 290,
+            Color = "8ab8a8", LineA = "c0ffe8", LineB = "50c0a0", Line = LineStyle.Ghost, Bobber = "a0f0d0",
+            Ability = "Echo", AbilityDesc = "20% chance a catch comes twice.", Desc = "You can see your hand through the handle." },
+        new() { Id = "harpoon", Name = "Harpooner", Price = 12000, Shop = "bones", Control = 0.30f, Luck = 0.3f, Lure = 1.2f, Resil = 0.5f, MaxKg = 950,
+            Color = "8a7a6a", LineA = "e0d0b0", LineB = "8a6a4a", Line = LineStyle.Rope, Bobber = "c0c0c8",
+            Ability = "Whaler", AbilityDesc = "Fish over 50 kg are reeled in 45% faster.", Desc = "Took six crew to lift it. Then there were no crew." },
+        new() { Id = "magma", Name = "Magma Rod", Price = 9500, Shop = "cinder", Control = 0.31f, Luck = 0.4f, Lure = 1.3f, Resil = 0.35f, MaxKg = 450, Heatproof = true,
             Color = "ff6a2a", LineA = "ffb040", LineB = "ff4a1a", Line = LineStyle.Embers, Bobber = "ff6a2a",
             Ability = "Heatproof", AbilityDesc = "Can fish in lava!", Desc = "Forged in the caldera. Glows when it's happy." },
-        new() { Id = "moon", Name = "Moon Rod", Price = 12000, Shop = "moon", Control = 0.33f, Luck = 0.6f, Lure = 1.3f, Resil = 0.3f, MaxKg = 600,
+        new() { Id = "clockwork", Name = "Clockwork Rod", Price = 16000, Shop = "cinder", Control = 0.32f, Luck = 0.45f, Lure = 1.4f, Resil = 0.35f, MaxKg = 700, Heatproof = true,
+            Color = "d0a050", LineA = "ffe0a0", LineB = "a07030", Line = LineStyle.Gear, Bobber = "e0b060",
+            Ability = "Wind-Up", AbilityDesc = "The catch bar helps itself along. Works in lava.", Desc = "Tick. Tick. Tick. Fish." },
+        new() { Id = "moon", Name = "Moon Rod", Price = 14000, Shop = "moon", Control = 0.33f, Luck = 0.6f, Lure = 1.3f, Resil = 0.3f, MaxKg = 600,
             Color = "c8c8e8", LineA = "e8e8ff", LineB = "a0a0d0", Line = LineStyle.Moon, Bobber = "c8c8e8",
             Ability = "Night Lure", AbilityDesc = "At night: bites 50% faster and +50% luck.", Desc = "Sold only by moonlight." },
-        new() { Id = "abyss", Name = "Abyss Rod", Price = 22000, Shop = "orla", Control = 0.33f, Luck = 0.5f, Lure = 1.35f, Resil = 0.45f, MaxKg = 4000,
+        new() { Id = "abyss", Name = "Abyss Rod", Price = 26000, Shop = "orla", Control = 0.33f, Luck = 0.5f, Lure = 1.35f, Resil = 0.45f, MaxKg = 4000,
             Color = "5a3aa0", LineA = "a080ff", LineB = "40208a", Line = LineStyle.Glow, Bobber = "8060e0",
             Ability = "Pressure Proof", AbilityDesc = "Deep & abyss fish bite 50% faster. Holds 4000 kg.", Desc = "Tested at the bottom of the trench." },
+        new() { Id = "tidecaller", Name = "Tidecaller", Price = 48000, Shop = "thalia", Control = 0.36f, Luck = 0.8f, Lure = 1.5f, Resil = 0.5f, MaxKg = 9000,
+            Color = "3ab0c0", LineA = "c0fff8", LineB = "2a80b0", Line = LineStyle.Wave, Bobber = "ffe080",
+            Ability = "High Tide", AbilityDesc = "Once half reeled in, a fish can't slip back below a third.", Desc = "The sea does half the work." },
         new() { Id = "starlight", Name = "Starlight Rod", Price = 0, Shop = "story", Control = 0.40f, Luck = 1.1f, Lure = 1.7f, Resil = 0.55f, MaxKg = 99999, Heatproof = true,
             Color = "c8a0ff", LineA = "ffffff", Line = LineStyle.Rainbow, Bobber = "ffe080",
             Ability = "Moonblessed", AbilityDesc = "Luck doubles at night. Heatproof. Unbreakable line.", Desc = "Woven from the fallen star itself." },
@@ -111,6 +138,18 @@ public static class Items
             Color = "ffd050", LineA = "ffe890", LineB = "c89020", Line = LineStyle.Gold, Bobber = "ffd050",
             Ability = "Collector", AbilityDesc = "Species you haven't caught yet are twice as likely.", Desc = "Awarded to true fish scholars.",
             SecretHint = "Only a true scholar of fish will ever hold it." },
+        new() { Id = "prism", Name = "Prism Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.32f, Luck = 0.5f, Lure = 1.3f, Resil = 0.3f, MaxKg = 320,
+            Color = "a0b8ff", LineA = "ffffff", LineB = "ffa0e0", Line = LineStyle.Prism, Bobber = "b0c8ff",
+            Ability = "Refraction", AbilityDesc = "Mutations are 2.5x as likely, and rainbows far more so.", Desc = "Grown one crystal at a time.",
+            SecretHint = "Knock, knock, knock. Twenty stones that glitter inside." },
+        new() { Id = "storm", Name = "Stormcaller", Price = 0, Shop = "secret", Secret = true, Control = 0.34f, Luck = 0.6f, Lure = 1.45f, Resil = 0.35f, MaxKg = 1200,
+            Color = "5a6a9a", LineA = "ffffa0", LineB = "80a0ff", Line = LineStyle.Spark, Bobber = "ffe850",
+            Ability = "Thunderstruck", AbilityDesc = "In the rain: luck doubles, and lightning stuns what you hook.", Desc = "Hums before the rain does.",
+            SecretHint = "When the sky roars, stay out and keep catching." },
+        new() { Id = "leviathan", Name = "Leviathan Rod", Price = 0, Shop = "secret", Secret = true, Control = 0.42f, Luck = 1.3f, Lure = 1.7f, Resil = 0.6f, MaxKg = 99999, Heatproof = true,
+            Color = "2a8ab0", LineA = "a0fff0", LineB = "ffe070", Line = LineStyle.Wave, Bobber = "ffe070",
+            Ability = "Sea's Own", AbilityDesc = "Every fish is 30% heavier and worth 20% more.", Desc = "A gift from something very large.",
+            SecretHint = "Eight great shadows circle the isles. Best them all." },
     };
 
     public static readonly List<BaitDef> Baits = new()
@@ -120,9 +159,12 @@ public static class Items
         new() { Id = "glow", Name = "Glowworm", Price = 90, Qty = 5, Shop = "pip", Luck = 0.45f, Lure = 1.3f, Color = "d0ff70", Desc = "+45% luck and faster bites." },
         new() { Id = "golden", Name = "Golden Fly", Price = 300, Qty = 3, Shop = "pip", Luck = 1.2f, Lure = 1.15f, Color = "ffd040", Desc = "+120% luck. The good stuff." },
         new() { Id = "reef", Name = "Reef Squid", Price = 120, Qty = 5, Shop = "nalu", Luck = 0.5f, Lure = 1.2f, Mutation = 0.5f, Color = "ff9ad0", Desc = "+50% luck and +50% mutations." },
+        new() { Id = "mochi", Name = "Sakura Mochi", Price = 130, Qty = 5, Shop = "hana", Luck = 0.6f, Lure = 1.35f, Color = "ffb8d0", Desc = "+60% luck and faster bites. Try not to eat it." },
         new() { Id = "frostgrub", Name = "Frost Grub", Price = 140, Qty = 5, Shop = "yuki", Luck = 0.4f, Lure = 1.6f, Color = "c0f0ff", Desc = "Fish bite 60% faster. +40% luck." },
+        new() { Id = "gravemoss", Name = "Grave Moss", Price = 200, Qty = 5, Shop = "willa", Luck = 0.5f, Lure = 1.2f, Mutation = 1.2f, Color = "80d0a8", Desc = "+50% luck and more than double the mutations." },
         new() { Id = "magmagrub", Name = "Magma Grub", Price = 260, Qty = 5, Shop = "cinder", Luck = 0.8f, Lure = 1.3f, Color = "ff7a2a", Desc = "+80% luck. Toasty." },
         new() { Id = "moonbait", Name = "Moon Bait", Price = 400, Qty = 5, Shop = "moon", Luck = 0.3f, Lure = 1.2f, NightLuck = 1.5f, Color = "e8e8ff", Desc = "At night: +180% luck." },
+        new() { Id = "pearl", Name = "Singing Pearl", Price = 650, Qty = 5, Shop = "thalia", Luck = 1.6f, Lure = 1.5f, Color = "e8f8ff", Desc = "+160% luck and 50% faster bites. They come to listen." },
         new() { Id = "cattreat", Name = "Cat Treat", Price = 0, Qty = 10, Shop = "secret", Secret = true, Luck = 0.6f, Lure = 1.4f, Color = "ffb070",
             Desc = "+60% luck, faster bites. Whiskery fish love it.", SecretHint = "A furry friend remembers kindness." },
         new() { Id = "goldworm", Name = "Golden Worm", Price = 0, Qty = 5, Shop = "secret", Secret = true, Luck = 2.0f, Lure = 1.3f, Mutation = 1.0f, Color = "fff060",
@@ -137,11 +179,14 @@ public static class Items
         new() { Id = "sun_charm", Name = "Sun Charm", Kind = "charm", Price = 150, Shop = "pip", Weather = "clear", Icon = "sun", Desc = "Clears the sky right away." },
         new() { Id = "fog_charm", Name = "Mist Charm", Kind = "charm", Price = 1500, Shop = "orla", Weather = "fog", Icon = "fog", Desc = "Rolls in thick fog. Something ancient stirs..." },
         new() { Id = "star_charm", Name = "Starfall Charm", Kind = "charm", Price = 2500, Shop = "moon", Weather = "starfall", Icon = "star", Desc = "Calls a shower of falling stars." },
-        new() { Id = "luck_tea", Name = "Lucky Tea", Kind = "potion", Price = 200, Shop = "marla", Hours = 3, Icon = "tea", Desc = "+50% luck for 3 in-game hours." },
+        new() { Id = "luck_tea", Name = "Lucky Tea", Kind = "potion", Price = 200, Shop = "marla,hana", Hours = 3, Icon = "tea", Desc = "+50% luck for 3 in-game hours." },
         new() { Id = "coffee", Name = "Sea Salt Coffee", Kind = "potion", Price = 120, Shop = "marla", Hours = 3, Icon = "coffee", Desc = "Walk 30% faster and fish bite 20% faster for 3 hours." },
-        new() { Id = "firework", Name = "Firework", Kind = "fun", Price = 60, Shop = "pip,nalu,orla", Icon = "rocket", Desc = "Whoosh... BANG! Best at night, with friends." },
+        new() { Id = "giant_brew", Name = "Giant's Brew", Kind = "potion", Price = 600, Shop = "willa", Hours = 3, Icon = "brew", Desc = "Fish are 40% heavier for 3 hours. Mind your line!" },
+        new() { Id = "gold_brew", Name = "Midas Brew", Kind = "potion", Price = 900, Shop = "willa", Hours = 3, Icon = "goldbrew", Desc = "Fish are worth 25% more for 3 hours." },
+        new() { Id = "treasure_map", Name = "Treasure Map", Kind = "map", Price = 0, Icon = "treasure", Desc = "An X on a torn map. Use it to see where to dig." },
+        new() { Id = "firework", Name = "Firework", Kind = "fun", Price = 60, Shop = "pip,nalu,hana,orla", Icon = "rocket", Desc = "Whoosh... BANG! Best at night, with friends." },
         new() { Id = "shard", Name = "Lens Shard", Kind = "key", Price = 0, Icon = "shard", Desc = "A glowing piece of the lighthouse lens." },
-        new() { Id = "relic", Name = "Enchantment Stone", Kind = "relic", Price = 4000, Shop = "moon,orla", Icon = "relic", Desc = "Use it at the Enchanting Altar in Willowmere to give your rod a random enchantment." },
+        new() { Id = "relic", Name = "Enchantment Stone", Kind = "relic", Price = 4000, Shop = "moon,orla,willa", Icon = "relic", Desc = "Use it at the Enchanting Altar in Willowmere to give your rod a random enchantment." },
     };
 
     public static readonly List<BoatDef> Boats = new()
@@ -153,6 +198,8 @@ public static class Items
         new() { Id = "icebreaker", Name = "Icebreaker", Price = 9500, Speed = 200, Shop = "yuki", Color = "c83a3a", Desc = "Built for northern seas. Cozy cabin, hot cocoa included." },
         new() { Id = "swan", Name = "Swan Boat", Price = 6000, Speed = 195, Shop = "moon", Color = "ffffff", Desc = "Graceful, fast and extremely fancy." },
         new() { Id = "gondola", Name = "Starlight Gondola", Price = 18000, Speed = 240, Shop = "orla", Color = "2a2440", Desc = "Glides like a whisper of starlight. The fastest boat on the isles." },
+        new() { Id = "dragonboat", Name = "Dragon Boat", Price = 0, Speed = 225, Shop = "level", Color = "d83a3a", Desc = "Carved for the festival races. Roars. (That's you. You have to roar.)" },
+        new() { Id = "ghostship", Name = "The Last Laugh", Price = 0, Speed = 232, Shop = "quest", Color = "5a7a78", Desc = "Captain Bones' old ship. It barely touches the water." },
         new() { Id = "duckboat", Name = "Duck Boat", Price = 0, Speed = 210, Shop = "secret", Secret = true, Color = "ffd830", Desc = "QUACK. (Somebody must really like you.)" },
     };
 
@@ -189,9 +236,34 @@ public static class Items
         new() { Id = "frog", Name = "Frog Hat", Unlock = "Discover 25 species." },
         new() { Id = "gnome", Name = "Gnome Hat", Unlock = "Find all 6 gnomes." },
         new() { Id = "crown", Name = "Starfall Crown", Unlock = "Complete the Starfall Pool page." },
+        new() { Id = "kasa", Name = "Reed Kasa", Unlock = "Complete the Lotus Springs page." },
+        new() { Id = "witch", Name = "Witch Hat", Unlock = "Finish Willa's request on Hollow Reach." },
+        new() { Id = "pirate", Name = "Pirate Hat", Unlock = "Dig up 5 treasure maps." },
+        new() { Id = "shark", Name = "Shark Cap", Unlock = "Reach level 16." },
+        new() { Id = "flame", Name = "Flame Hair", Unlock = "Complete the Ember Caldera page." },
+        new() { Id = "diver", Name = "Diving Helmet", Unlock = "Reach level 24." },
+        new() { Id = "laurel", Name = "Golden Laurel", Unlock = "Complete the Sunken City page." },
+        new() { Id = "halo", Name = "Halo", Unlock = "Beat all the sea legends." },
     };
 
-    public static readonly string[] HairStyles = { "short", "long", "bun", "spiky" };
+    public static readonly string[] HairStyles = { "short", "long", "bun", "spiky", "ponytail", "braids", "curly", "mohawk", "bald" };
+    public static readonly string[] Extras = { "none", "glasses", "shades", "freckles", "beard", "mustache", "patch" };
+
+    public static readonly List<OutfitDef> Outfits = new()
+    {
+        new() { Id = "plain", Name = "T-Shirt", Unlock = "" },
+        new() { Id = "overalls", Name = "Overalls", Unlock = "" },
+        new() { Id = "stripes", Name = "Sailor Stripes", Unlock = "" },
+        new() { Id = "hoodie", Name = "Hoodie", Unlock = "" },
+        new() { Id = "vest", Name = "Angler Vest", Unlock = "Reach level 5." },
+        new() { Id = "flowers", Name = "Island Shirt", Unlock = "Reach Coral Cay." },
+        new() { Id = "kimono", Name = "Festival Kimono", Unlock = "Finish Hana's request on Lantern Isle." },
+        new() { Id = "coat", Name = "Captain's Coat", Unlock = "Reach level 12." },
+        new() { Id = "diver", Name = "Diving Suit", Unlock = "Finish Atlas's request in Old Thalassa." },
+        new() { Id = "robe", Name = "Star Robe", Unlock = "Reach level 20." },
+        new() { Id = "knight", Name = "Tide Knight", Unlock = "Beat 3 sea legends." },
+        new() { Id = "starry", Name = "Starlit Shirt", Unlock = "Reach level 30." },
+    };
 
     public static readonly string[] SkinTones = { "f6cfa8", "eab48a", "c98a62", "9a6444", "6e4630", "f4dcc8" };
     public static readonly string[] HairColors = { "7a4a2a", "2a1e1a", "c98a3a", "e8c878", "b04a30", "e8e8e8", "5a7ac0", "e080b0" };
@@ -206,11 +278,15 @@ public static class Items
         new() { Id = "z_cavern", Zone = "cavern", Title = "Echo Cavern Complete", Coins = 1200, Item = "bait:glow:15" },
         new() { Id = "z_ocean", Zone = "ocean", Title = "Open Sea Complete", Coins = 1500, Item = "bait:golden:5" },
         new() { Id = "z_frost", Zone = "frost", Title = "Frostpine Complete", Coins = 2000, Item = "bait:frostgrub:10" },
+        new() { Id = "z_lotus", Zone = "lotus", Title = "Lotus Springs Complete", Coins = 1800, Item = "hat:kasa" },
+        new() { Id = "z_ghost", Zone = "ghost", Title = "Ghostlight Pools Complete", Coins = 3500, Item = "bait:gravemoss:15" },
         new() { Id = "z_crystal", Zone = "crystal", Title = "Crystal Grotto Complete", Coins = 4000, Item = "item:relic:2" },
         new() { Id = "z_deep", Zone = "deep", Title = "Deep Blue Complete", Coins = 3000, Item = "item:fog_charm:1" },
-        new() { Id = "z_lava", Zone = "lava", Title = "Ember Caldera Complete", Coins = 5000, Item = "bait:magmagrub:10" },
+        new() { Id = "z_lava", Zone = "lava", Title = "Ember Caldera Complete", Coins = 5000, Item = "hat:flame" },
         new() { Id = "z_abyss", Zone = "abyss", Title = "Abyss Trench Complete", Coins = 8000, Item = "item:star_charm:2" },
         new() { Id = "z_starfall", Zone = "starfall", Title = "Starfall Pool Complete", Coins = 12000, Item = "hat:crown" },
+        new() { Id = "z_ruins", Zone = "ruins", Title = "Sunken City Complete", Coins = 16000, Item = "hat:laurel" },
+        new() { Id = "z_legend", Zone = "legend", Title = "All Sea Legends", Coins = 25000, Item = "rod:leviathan" },
         new() { Id = "m10", Species = 10, Title = "10 Species", Coins = 250, Item = "bait:worm:20" },
         new() { Id = "m25", Species = 25, Title = "25 Species", Coins = 800, Item = "hat:frog" },
         new() { Id = "m40", Species = 40, Title = "40 Species", Coins = 2000, Item = "bag:free" },
@@ -219,6 +295,7 @@ public static class Items
         new() { Id = "m70", Species = 70, Title = "70 Species", Coins = 10000, Item = "rod:collector" },
         new() { Id = "m90", Species = 90, Title = "90 Species", Coins = 20000, Item = "item:relic:3" },
         new() { Id = "m110", Species = 110, Title = "110 Species", Coins = 40000, Item = "item:relic:5" },
+        new() { Id = "m150", Species = 150, Title = "150 Species", Coins = 60000, Item = "item:relic:6" },
         new() { Id = "mall", Species = FishData.All.Count, Title = "Every Species!", Coins = 100000, Item = "item:star_charm:5" },
     };
 
@@ -227,6 +304,7 @@ public static class Items
     public static readonly Dictionary<string, ItemDef> ItemById = Consumables.ToDictionary(r => r.Id);
     public static readonly Dictionary<string, BoatDef> BoatById = Boats.ToDictionary(r => r.Id);
     public static readonly Dictionary<string, HatDef> HatById = Hats.ToDictionary(r => r.Id);
+    public static readonly Dictionary<string, OutfitDef> OutfitById = Outfits.ToDictionary(r => r.Id);
 
     public static readonly Dictionary<string, (float mult, double weight, string color)> Mutations = new()
     {
@@ -238,6 +316,9 @@ public static class Items
         ["Scorched"] = (1.7f, 0, "ff6e3c"),
         ["Abyssal"] = (2.2f, 0, "8060e0"),
         ["Starry"] = (2.5f, 0, "c8c0ff"),
+        ["Blossom"] = (1.8f, 0, "ffb0d0"),
+        ["Ghostly"] = (2.0f, 0, "90f0d0"),
+        ["Ancient"] = (2.6f, 0, "e0c070"),
         ["Rainbow"] = (5.0f, 3, "ff78c8"),
         ["Celestial"] = (8.0f, 0.4, "fff4b0"),
     };
@@ -256,7 +337,14 @@ public static class Items
         "moon" => "Moon Merchant (night, Starfall Atoll)",
         "marla" => "Marla (Willowmere)",
         "tobias" => "Old Tobias (Willow Dock)",
+        "fen" => "Fen (Mossy Marsh)",
+        "hana" => "Hana (Lantern Isle)",
+        "willa" => "Willa (Hollow Reach)",
+        "bones" => "Captain Bones (Hollow Reach)",
+        "thalia" => "Thalia (Old Thalassa)",
+        "quest" => "Quest reward",
         "story" => "Story reward",
+        "level" => "Reach level 25",
         "start" => "You start with it",
         _ => "???",
     };

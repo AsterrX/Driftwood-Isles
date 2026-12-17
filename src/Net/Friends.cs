@@ -93,7 +93,7 @@ public sealed class Friend
         var c = k < 0.5f ? a : b;
         p.Pl.Face = c.Face; p.Pl.Swimming = c.Swimming;
         p.Pl.Moving = c.Moving && b.T > t - 0.5;
-        p.Pl.Anim = p.Pl.Moving ? p.Pl.Anim + dt * 7 : 0;
+        p.Pl.Anim = p.Pl.Moving ? p.Pl.Anim + dt * 9.5f : 0;
         P.InBoat = p.Boat.Occupied = c.InBoat;
         P.Boat = p.Boat.Id = c.Boat;
         p.Boat.Boosting = c.Boosting;
@@ -450,6 +450,7 @@ public sealed partial class Session
             {
                 Hat = Items.Hats.Any(x => x.Id == l.Hat) ? l.Hat : d.Hat, Hair = Items.HairStyles.Contains(l.Hair) ? l.Hair : d.Hair,
                 HatColor = Col(l.HatColor, d.HatColor), HairColor = Col(l.HairColor, d.HairColor), Skin = Col(l.Skin, d.Skin), Shirt = Col(l.Shirt, d.Shirt), Pants = Col(l.Pants, d.Pants),
+                Outfit = Items.Outfits.Any(x => x.Id == l.Outfit) ? l.Outfit : d.Outfit, Extra = Items.Extras.Contains(l.Extra) ? l.Extra : d.Extra,
             },
         };
     }

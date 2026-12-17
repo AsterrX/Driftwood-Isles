@@ -33,7 +33,7 @@ public class Bounty
 public class Profile
 {
     public int Version { get; set; } = 1;
-    public int MapVersion { get; set; } = 2;
+    public int MapVersion { get; set; } = 3;
     public string Name { get; set; } = "Angler";
     public Look Look { get; set; } = new();
     public double PlayTime { get; set; }
@@ -74,12 +74,15 @@ public class Profile
     public Dictionary<string, long> Stats { get; set; } = new();
     public float LuckHours { get; set; }
     public float CoffeeHours { get; set; }
+    public float GiantHours { get; set; }
+    public float GoldHours { get; set; }
     public float FedHours { get; set; }
     public float FedLuck { get; set; }
     public Dictionary<string, int> Perks { get; set; } = new();
     public Dictionary<string, float> Records { get; set; } = new();     // personal bests
     public Dictionary<string, string> Ghosts { get; set; } = new();     // best laps
     public List<string> Visited { get; set; } = new();
+    public List<int> Dig { get; set; } = new();        // where the open treasure map leads: x and y in tiles
     public long SoldTotal { get; set; }
     public string LastIsland { get; set; } = "Willowmere";
     public string TrackedQuest { get; set; }
@@ -137,7 +140,7 @@ public class Profile
         if (!Driftwood.Items.BoatById.ContainsKey(Boat)) Boat = "rowboat";
         Look ??= new Look();
         Perks = (Perks ?? new()).Where(kv => Driftwood.Perks.All.Any(p => p.Id == kv.Key)).ToDictionary(kv => kv.Key, kv => Math.Clamp(kv.Value, 0, Driftwood.Perks.Max));
-        Records ??= new(); Ghosts ??= new();
+        Records ??= new(); Ghosts ??= new(); Dig ??= new();
         BagLevel = Math.Clamp(BagLevel, 0, Driftwood.Items.BagSizes.Length - 1);
         Hotbar ??= new();
         while (Hotbar.Count < 10) Hotbar.Add("");

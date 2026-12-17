@@ -145,12 +145,18 @@ public sealed partial class Session
                 break;
             case "potion":
                 if (id == "luck_tea") { P.LuckHours += it.Hours; Toast("Lucky Tea: +50% luck!", Pal.Gold, "tea"); }
+                else if (id == "giant_brew") { P.GiantHours += it.Hours; Toast("Giant's Brew: fish are 40% heavier!", Pal.Gold, "brew"); }
+                else if (id == "gold_brew") { P.GoldHours += it.Hours; Toast("Midas Brew: fish are worth 25% more!", Pal.Gold, "goldbrew"); }
                 else { P.CoffeeHours += it.Hours; Toast("Sea Salt Coffee: zoom!", Pal.Gold, "coffee"); }
                 Snd.Play("drink");
                 break;
             case "fun":
                 if (!LaunchFirework()) return false;
+                QuestEvent("firework");
                 break;
+            case "map":
+                Open(new TreasureMenu(this));
+                return false;
             case "relic":
                 if (NearAltar()) { TouchAltar(); return false; }
                 Snd.Play("error");
@@ -167,7 +173,7 @@ public sealed partial class Session
 
     // ------------------------------------------------------------------ enchanting
     public EnchantDef Enchant => P.Enchants.TryGetValue(P.Rod, out var e) && Items.EnchantById.TryGetValue(e, out var d) ? d : null;
-    public float MaxKg => Rod.MaxKg * (Enchant?.MaxKgMult ?? 1f) * (1 + Perk("muscle"));
+    public float MaxKg => Rod.MaxKg * (Enchant?.MaxKgMult ?? 1f) * (1 + Perk("muscle")) * (1 + RodStars * 0.06f);
 
     // Enchanting is a mid-to-late game thing: the altar sleeps until 3 of the 4 Lens Shards are found.
     public const int AltarShards = 3;
@@ -287,42 +293,18 @@ public sealed partial class Session
 
     void InteractQuestObject(Prop p)
     {
-        string group = p.Key.Split('#')[0];
-        string qid = group switch { "necklace" => "lost_necklace", "marsh_lamp" => "marsh_lights", "star_stone" => "stargazing", _ => null };
-        string flag = "found_" + p.Key;
-        if (P.Flag(flag))
-        {
-            Toast(group switch { "marsh_lamp" => "This lamp is already glowing.", "star_stone" => "You've already read this stone.", _ => "Nothing more here." }, Pal.Paper);
-            return;
-        }
-        if (qid == null || !P.Quests.ContainsKey(qid))
-        {
-            Open(new DialogueMenu(this, null, group switch
-            {
-                "marsh_lamp" => new[] { "An old, cold marsh lamp. Someone in the marsh might know how to light it." },
-                "star_stone" => new[] { "An ancient stone carved with stars. The carvings are too faint to read." },
-                _ => new[] { "Something sparkles in the sand." },
-            }, group switch { "marsh_lamp" => "Marsh Lamp", "star_stone" => "Star Stone", _ => "Sparkle" }));
-            return;
-        }
-        if (group is "marsh_lamp" or "star_stone" && !IsNight)
-        {
-            Snd.Play("error");
-            Toast(group == "marsh_lamp" ? "The wisp-light only catches at night." : "The constellation only glows at night.", Pal.Paper, "moon");
-            return;
-        }
+        string group = p.Key.Split('#')[0], flag = "found_" + p.Key;
+        var h = Hunt.All[group];
+        if (P.Flag(flag)) { Toast(h.Already, Pal.Paper); return; }
+        if (!P.Quests.ContainsKey(h.Quest)) { Open(new DialogueMenu(this, null, new[] { h.Idle }, h.Title)); return; }
+        if (h.Night && !IsNight) { Snd.Play("error"); Toast(h.NightMsg, Pal.Paper, "moon"); return; }
+        int n = FoundCount(group), need = Quests.ById[h.Quest].Objectives.First(o => o.Type == "find").Count;
         P.SetFlag(flag);
         ApplyWorldFlags();
-        Snd.Play(group == "necklace" ? "chest" : "sparkle");
-        Burst(p.X, p.Y - 10, group == "marsh_lamp" ? Pal.Hex("a0ffd0") : Pal.Gold, 18);
-        int n = FoundCount(group), need = Quests.ById[qid].Objectives[0].Count;
-        Toast(group switch
-        {
-            "necklace" => "You found Nalu's pearl necklace!",
-            "marsh_lamp" => $"The lamp glows with wisp-light! ({n}/{need})",
-            _ => $"Constellation: {(n == 1 ? "The Koi" : n == 2 ? "The Whale" : "The Crown")} ({n}/{need})",
-        }, Pal.Gold, group == "necklace" ? "sparkle" : group == "marsh_lamp" ? "excl" : "star");
-        RefreshQuest(qid);
+        Snd.Play(h.Sound);
+        Burst(p.X, p.Y - 10, Pal.Hex(h.Color), 18);
+        Toast(h.Found[Math.Min(n, h.Found.Length - 1)] + (need > 1 ? $" ({n + 1}/{need})" : ""), Pal.Gold, h.Icon);
+        RefreshQuest(h.Quest);
     }
 
     public void ApplyQuestObjects()
@@ -341,6 +323,18 @@ public sealed partial class Session
                     p.Tex = Art.T[found ? "lamp_on" : "lamp_off"];
                     p.LightList.Clear();
                     if (found) p.LightList.Add(new LightSpec { Dx = 5, Dy = 4, R = 44, C = new Color(120, 255, 190, 255) });
+                    break;
+                case "log_page":
+                    p.Hidden = found || !P.Quests.ContainsKey("last_voyage");
+                    break;
+                case "spirit_lantern":
+                    p.LightList.Clear();
+                    if (found) p.LightList.Add(new LightSpec { Dx = 9, Dy = 12, R = 56, C = new Color(255, 176, 96, 255), Flicker = true });
+                    break;
+                case "tide_rune":
+                    p.Tex = Art.T[found ? "tide_rune_on" : "tide_rune"];
+                    p.LightList.Clear();
+                    if (found) p.LightList.Add(new LightSpec { Dx = 8, Dy = 8, R = 46, C = new Color(112, 230, 255, 255) });
                     break;
                 case "star_stone":
                     p.Tex = Art.T[found ? "star_stone_on" : "star_stone"];

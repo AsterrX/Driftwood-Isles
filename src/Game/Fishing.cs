@@ -13,7 +13,7 @@ public sealed class CatchResult
     public float MaxKg;
 }
 
-public sealed class Fishing
+public sealed partial class Fishing
 {
     readonly Session S;
     public string State = "idle";
@@ -39,7 +39,7 @@ public sealed class Fishing
     // The rod is a stick in the hand that tilts between straight ahead (0), straight up (90) and over the shoulder (150).
     // It leans along the direction you're aiming, so it looks right from every side.
     float pitch = 118, bend;
-    const float RodLen = 17;
+    const float RodLen = 24;
 
     float PitchGoal() => State switch
     {
@@ -53,6 +53,7 @@ public sealed class Fishing
 
     void UpdatePose(float dt)
     {
+        S.Pl.Holding = State != "idle";
         float goal = PitchGoal(), rate = State == "cast" ? 34 : State == "charge" ? 18 : 12;
         pitch += (goal - pitch) * Math.Min(1, dt * rate);
         float b = State switch { "reel" => 6.5f + 1.5f * MathF.Sin(S.Time * 19), "bite" => 4.5f + MathF.Sin(S.Time * 30), "wait" => nibble > 0 ? 2.5f : 0.8f, _ => 0 };
@@ -66,7 +67,8 @@ public sealed class Fishing
     {
         var body = S.Body;
         var f = S.Pl.Face;
-        var hand = body + (f switch { Dir.Down => new Vector2(4, -4), Dir.Up => new Vector2(4, -5), Dir.Right => new Vector2(3, -4), _ => new Vector2(-3, -4) });
+        bool idle = State == "idle" || S.Pl.Moving;
+        var hand = body + (f switch { Dir.Down => new Vector2(idle ? 6 : 1, idle ? -7 : -8), Dir.Up => new Vector2(6, -9), Dir.Right => new Vector2(idle ? 1 : 5, idle ? -7 : -10), _ => new Vector2(idle ? -1 : -5, idle ? -7 : -10) });
         var aim = RodAim;
         float a = pitch * MathF.PI / 180, ahead = MathF.Cos(a), up = MathF.Sin(a);
         // facing us or away, let it lean out to the side so the head doesn't hide it
@@ -142,7 +144,7 @@ public sealed class Fishing
     {
         if (msg != null) S.Toast(msg, Pal.Paper);
         State = "idle";
-        Catch = null;
+        Catch = null; Boss = null;
     }
 
     public void Press(Vector2? aimWorld)
@@ -201,6 +203,12 @@ public sealed class Fishing
             S.FloatAt("?", Bob.X, Bob.Y - 8, Pal.White);
             return;
         }
+        if (S.SealOver(Bob.X, Bob.Y) != null)
+        {
+            Snd.PlayVar("whoosh", 0.1f);
+            Cancel("The wild weather swallows your line!");
+            return;
+        }
         // can't land on your own boat
         if (S.InBoat && Raylib.CheckCollisionPointRec(Bob, S.Boat.Hull(S.Boat.X, S.Boat.Y)))
         {
@@ -221,6 +229,9 @@ public sealed class Fishing
         Splash(Bob, tile == Tl.Lava ? new Color(255, 160, 80, 255) : new Color(235, 250, 255, 255));
         State = "wait";
         NewWait();
+        Boss = S.LegendUnder(Bob);
+        if (Boss != null) { T = 1.6f; nibbleT = 0.3f; S.Shake = 0.15f; }
+        else if (Perfect && Rod.Ability == "Opening Act") { T = 0.35f; S.Burst(Bob.X, Bob.Y - 4, Pal.Hex("ffc040"), 14, 60); Snd.Play("pop"); }
         zoneLabel = 2.4f;
     }
 
@@ -235,6 +246,7 @@ public sealed class Fishing
         if (S.P.CoffeeHours > 0) m *= 1.2f;
         if (S.P.FedHours > 0) m *= 1.1f;
         if (Rod.Ability == "Night Lure" && S.IsNight) m *= 1.5f;
+        if (Rod.Ability == "Rain Dance" && S.P.Weather == "rain") m *= 1.6f;
         if (Rod.Ability == "Pressure Proof" && Zone is "deep" or "abyss") m *= 1.5f;
         var en = S.Enchant;
         if (en != null) { m *= en.Lure; if (Zone is "deep" or "abyss") m *= en.DeepLure; }
@@ -250,7 +262,10 @@ public sealed class Fishing
         if (Perfect) l += 0.15f;
         if (S.P.LuckHours > 0) l += 0.5f;
         if (Rod.Ability == "Night Lure" && S.IsNight) l += 0.5f;
+        if (Rod.Ability == "Rain Dance" && S.P.Weather == "rain") l += 0.5f;
+        l += S.RodStars * 0.05f;
         if (Rod.Ability == "Moonblessed" && S.IsNight) l *= 2f;
+        if (Rod.Ability == "Thunderstruck" && S.P.Weather == "rain") l *= 2f;
         if (S.P.Weather == "starfall" && Zone == "starfall") l += 0.8f;
         l += S.MasteryLuck(Zone);
         var en = S.Enchant;
@@ -272,9 +287,14 @@ public sealed class Fishing
 
     FishItem Roll()
     {
+        if (Boss != null)
+        {
+            var lf = Boss.Fish;
+            return new FishItem { Fid = lf.Id, W = MathF.Round(Util.Rand(lf.WMin, lf.WMax) * 100) / 100f, Value = lf.Value };
+        }
         float luck = Luck();
         FishDef f;
-        float junkChance = Zone is "lava" or "starfall" or "abyss" ? 0 : 0.085f / (1 + luck);
+        float junkChance = Zone is "lava" or "starfall" or "abyss" or "ruins" ? 0 : 0.085f / (1 + luck);
         if (Rod.Ability == "Treasure Sense") junkChance *= 1.6f;
         if (Util.Chance(junkChance))
         {
@@ -299,7 +319,7 @@ public sealed class Fishing
         float wn = MathF.Pow((float)Util.Rng.NextDouble(), 2.2f);
         float kg = f.WMin + (f.WMax - f.WMin) * wn;
         string mut = null;
-        float mutChance = 0.05f * (1 + luck * 0.6f) * (1 + (S.Bait?.Mutation ?? 0) + (Rod.Ability == "Coral Bloom" ? 0.75f : 0)) * (S.Enchant?.Mutation ?? 1f);
+        float mutChance = 0.05f * (1 + luck * 0.6f) * (1 + (S.Bait?.Mutation ?? 0) + (Rod.Ability == "Coral Bloom" ? 0.75f : 0)) * (Rod.Ability == "Refraction" ? 2.5f : 1) * (S.Enchant?.Mutation ?? 1f);
         if (!f.Junk && Util.Chance(mutChance))
         {
             var names = Items.Mutations.Keys.ToList();
@@ -309,6 +329,10 @@ public sealed class Fishing
             if (Zone == "lava") Boost("Scorched", 35);
             if (Zone == "abyss") Boost("Abyssal", 35);
             if (Zone == "starfall") Boost("Starry", 35);
+            if (Zone == "lotus") Boost("Blossom", 35);
+            if (Zone == "ghost") Boost("Ghostly", 35);
+            if (Zone == "ruins") Boost("Ancient", 35);
+            if (Rod.Ability == "Refraction") Boost("Rainbow", 22);
             mut = Util.Weighted(names, w);
             if (mut == "Giant") { kg *= 2.5f; wn = 1.5f; }
         }
@@ -316,6 +340,10 @@ public sealed class Fishing
         var en = S.Enchant;
         if (en != null) { kg *= en.Weight_; mult *= en.Value; }
         mult *= 1 + S.Perk("coin");
+        if (S.P.GiantHours > 0) kg *= 1.4f;
+        if (S.P.GoldHours > 0) mult *= 1.25f;
+        if (Rod.Ability == "Full Bloom") mult *= 1 + 0.06f * Math.Min(10, S.Streak);
+        if (Rod.Ability == "Sea's Own") { kg *= 1.3f; mult *= 1.2f; }
         int value = Math.Max(1, (int)MathF.Round(f.Value * (0.75f + 0.6f * wn) * mult));
         return new FishItem { Fid = f.Id, W = MathF.Round(kg * 100) / 100f, Mut = mut, Value = value };
     }
@@ -326,6 +354,9 @@ public sealed class Fishing
         Catch = it ?? Roll();
         StartReel();
     }
+
+    /// <summary>For the tests: straight into a boss fight.</summary>
+    public void DebugBoss(Legend l, Vector2 bob) { Zone = "ocean"; Bob = bob; Hotspot = null; Perfect = false; Boss = l; Catch = Roll(); StartReel(); }
 
     void StartReel()
     {
@@ -344,7 +375,12 @@ public sealed class Fishing
         float wn = f.WMax > f.WMin ? Math.Clamp((Catch.W - f.WMin) / (f.WMax - f.WMin), 0, 1.5f) : 0;
         Gain = 0.30f * (1.12f - 0.22f * wn) * (en?.Reel ?? 1f) * (1 + S.Perk("reel")) * (f.Rarity == "Secret" ? 0.8f : f.Rarity == "Exotic" ? 0.88f : 1f);
         Loss = 0.20f * Math.Max(0.15f, 1 - Rod.Resil - (en?.Resil ?? 0)) * (1 + sp * 0.05f);
-        Freeze = Rod.Ability == "Freeze";
+        Gain *= 1 + S.RodStars * 0.04f;
+        if (Rod.Ability == "Whaler" && Catch.W > 50) Gain *= 1.45f;
+        Freeze = Rod.Ability == "Freeze" || Rod.Ability == "Thunderstruck" && S.P.Weather == "rain";
+        if (Freeze && Rod.Ability == "Thunderstruck") { S.Lightning = 0.8f; Snd.PlayVar("thunder", 0.1f, 0.5f); }
+        peak = 0; dashT = 0;
+        if (Boss != null) StartBoss();
         SnapAt = Catch.W > S.MaxKg ? Util.Rand(0.9f, 1.7f) : -1;
     }
 
@@ -412,11 +448,15 @@ public sealed class Fishing
         }
     }
 
+    float peak;
     void UpdateReel(float dt, bool holding)
     {
+        if (Boss != null && UpdateBoss(dt)) return;
         ReelT += dt;
         const float acc = 2.6f;
-        BarV += (holding ? acc : -acc) * dt;
+        BarV += (holding ? acc * (heavyT > 0 && Boss != null ? 0.72f : 1) : -acc * (heavyT > 0 && Boss != null ? 1.3f : 1)) * dt;
+        // clockwork: the bar leans towards the fish by itself
+        if (Rod.Ability == "Wind-Up") BarV += Math.Clamp((FishX - BarX - BarW / 2) * 4, -1, 1) * 0.85f * dt;
         BarV = Math.Clamp(BarV, -1.3f, 1.3f);
         BarX += BarV * dt;
         if (BarX < 0) { BarX = 0; if (BarV < 0) BarV = -BarV * 0.25f; }
@@ -432,7 +472,8 @@ public sealed class Fishing
             FishRetarget = Util.Rand(0.35f, 1.5f) * (1.3f - sp * 0.07f);
         }
         float d = FishTarget - FishX;
-        float step = FishSpeed * slow * dt * (MathF.Abs(d) > 0.3f ? 1.6f : 1f);
+        dashT = Math.Max(0, dashT - dt);
+        float step = FishSpeed * slow * dt * (MathF.Abs(d) > 0.3f ? 1.6f : 1f) * (dashT > 0 ? 2.3f : 1);
         FishX += Math.Clamp(d, -step, step) + MathF.Sin(S.Time * (3 + sp)) * 0.0015f * sp * slow;
         FishX = Math.Clamp(FishX, 0.02f, 0.98f);
         bool inside = BarX <= FishX && FishX <= BarX + BarW;
@@ -448,28 +489,31 @@ public sealed class Fishing
             Progress -= Loss * dt;
             ShakeT = 1;
         }
+        peak = Math.Max(peak, Progress);
+        if (Rod.Ability == "High Tide" && peak >= 0.5f) Progress = Math.Max(Progress, 0.34f);
         if (SnapAt > 0 && ReelT >= SnapAt)
         {
             Snd.Play("snap");
             S.Shake = 0.25f;
             S.Result = new CatchResult { Item = Catch, Zone = Zone, Snapped = true, MaxKg = S.MaxKg };
-            S.ResultT = 0;
+            S.ResultT = 0; S.Streak = 0;
             State = "idle";
-            Catch = null;
+            Catch = null; Boss = null;
             return;
         }
-        if (Progress >= 1)
+        if (Progress >= 1 && (Boss == null || NextRound()))
         {
             var c = new CatchResult { Item = Catch, Zone = Zone };
             State = "idle";
-            Catch = null;
+            Catch = null; Boss = null;
             S.Learn("reel");
             S.OnCatch(c);
         }
         else if (Progress <= 0)
         {
             Snd.Play("escape");
-            Cancel();
+            if (Boss != null) S.Toast($"{Boss.Fish.Name} slips away. Try again!", Pal.Paper, "fish");
+            Cancel(); S.Streak = 0;
             S.FloatAt("Got away!", S.Pl.X, S.Pl.Y - 26, Pal.Paper);
         }
     }
@@ -530,6 +574,7 @@ public sealed class Fishing
             if (State == "wait") dip = (MathF.Sin(t * 3) > 0 ? 1 : 0) + (nibble > 0 ? 1 : 0);
             else if (State == "bite") dip = 3;
             else if (State == "reel") { b.X += MathF.Sin(t * 13) * 2; dip = 2; }
+            DrawLeap(cx, cy);
             float sag = State == "wait" ? 6 : 1;
             DrawLine(tip - new Vector2(cx, cy), b - new Vector2(cx, cy), sag, t);
             if (dip >= 3) Raylib.DrawTextureRec(btex, new Rectangle(0, 0, btex.Width, 3), new Vector2((int)(b.X - cx) - 3, (int)(b.Y - cy) - 1), Color.White);
@@ -589,6 +634,37 @@ public sealed class Fishing
                     Raylib.DrawLineV(p0, p1, A);
                     if (i % 5 == 0) Raylib.DrawCircleLines((int)p0.X, (int)(p0.Y - 2 - (t * 6 + i) % 6), 1.5f, Pal.A(B, 180));
                     break;
+                case LineStyle.Leaf:
+                case LineStyle.Petals:
+                    Raylib.DrawLineV(p0, p1, rod.Line == LineStyle.Leaf ? B : A);
+                    if (i % 4 == 2) { int sd = i % 8 == 2 ? 1 : -2; Raylib.DrawRectangle((int)p0.X, (int)p0.Y + sd, 2, 1, rod.Line == LineStyle.Leaf ? A : B); Raylib.DrawRectangle((int)p0.X + (sd > 0 ? 1 : 0), (int)p0.Y + sd + (sd > 0 ? 1 : -1), 1, 1, A); }
+                    if (rod.Line == LineStyle.Petals && i % 7 == 0 && Util.Chance(0.03)) S.Parts.Add(new Particle { X = p0.X + S.CamX, Y = p0.Y + S.CamY, Vx = Util.Rand(-12, 4), Vy = Util.Rand(6, 14), Life = 1.4f, Max = 1.4f, C = B, Kind = "petal" });
+                    break;
+                case LineStyle.Spark:
+                {
+                    // it never hangs quite still
+                    var j0 = new Vector2(0, ((i * 13 + (int)(t * 18)) % 5 - 2) * (i is 0 or N ? 0 : 0.8f)); var j1 = new Vector2(0, (((i + 1) * 13 + (int)(t * 18)) % 5 - 2) * (i + 1 == N ? 0 : 0.8f));
+                    Raylib.DrawLineEx(p0 + j0, p1 + j1, 3, Pal.A(B, 80)); Raylib.DrawLineV(p0 + j0, p1 + j1, A);
+                    break;
+                }
+                case LineStyle.Ghost:
+                    Raylib.DrawLineEx(p0, p1, 3, Pal.A(B, 50 + (int)(45 * MathF.Sin(t * 2.5f + i * 0.5f))));
+                    Raylib.DrawLineV(p0, p1, Pal.A(A, 120 + (int)(100 * MathF.Sin(t * 2.5f + i * 0.5f)))); break;
+                case LineStyle.Rope:
+                    Raylib.DrawLineEx(p0, p1, 2, i % 2 == 0 ? A : B); break;
+                case LineStyle.Gear:
+                    Raylib.DrawLineV(p0, p1, A);
+                    if (i % 5 == (int)(t * 4) % 5) { Raylib.DrawRectangle((int)p0.X - 1, (int)p0.Y, 3, 1, B); Raylib.DrawRectangle((int)p0.X, (int)p0.Y - 1, 1, 3, B); }
+                    break;
+                case LineStyle.Wave:
+                {
+                    var w0 = new Vector2(0, MathF.Sin(i * 0.9f - t * 7) * (i is 0 or N ? 0 : 1.6f)); var w1 = new Vector2(0, MathF.Sin((i + 1) * 0.9f - t * 7) * (i + 1 == N ? 0 : 1.6f));
+                    Raylib.DrawLineEx(p0 + w0, p1 + w1, 2, Pal.A(B, 130)); Raylib.DrawLineV(p0 + w0, p1 + w1, A);
+                    break;
+                }
+                case LineStyle.Prism:
+                    Raylib.DrawLineV(p0 + new Vector2(0, -1), p1 + new Vector2(0, -1), Pal.A(Pal.Hex("ff90a0"), 150)); Raylib.DrawLineV(p0 + new Vector2(0, 1), p1 + new Vector2(0, 1), Pal.A(Pal.Hex("80d0ff"), 150));
+                    Raylib.DrawLineV(p0, p1, (int)(t * 10 + i) % 9 == 0 ? Pal.HSV(i / (float)N, 0.5f, 1) : A); break;
                 case LineStyle.Embers:
                     Raylib.DrawLineEx(p0, p1, 2, Pal.A(B, 110));
                     Raylib.DrawLineV(p0, p1, A);
@@ -618,7 +694,7 @@ public sealed class Fishing
         if (zoneLabel > 0 && Zone != null && State != "idle" && State != "charge")
         {
             float a = Math.Min(1, zoneLabel);
-            string name = FishData.ZoneById[Zone].Name;
+            string name = Boss != null ? Boss.Fish.Name : FishData.ZoneById[Zone].Name;
             if (Hotspot != null) name = "* " + name + " *";
             Text.DrawOutlined(name, Bob.X - cx, Bob.Y - cy - 20, Pal.A(Color.White, a), Pal.Outline, 1, Align.Center);
         }
@@ -628,7 +704,7 @@ public sealed class Fishing
     {
         if (State != "reel" || Catch == null) return;
         const int W = 240;
-        int x0 = (Game.VW - W) / 2, y0 = Game.VH - 104;
+        int x0 = (Game.VW - W) / 2, y0 = Game.VH - (Boss != null ? 42 : 104);
         int sx = (int)(MathF.Sin(t * 50) * ShakeT * 1.2f);
         var panel = new Rectangle(x0 - 10 + sx, y0 - 9, W + 20, 45);
         Ui.Panel(panel);
@@ -654,10 +730,12 @@ public sealed class Fishing
         Raylib.DrawRectangle(bx, (int)track.Y, bw, 16, inside ? new Color(150, 220, 150, 150) : new Color(230, 235, 230, 110));
         Ui.Frame(new Rectangle(bx, track.Y, bw, 16), inside ? Pal.Hex("e8ffe8") : Pal.PaperLight);
         // fish icon, kept fully inside the track
+        if (Boss != null) DrawBossPlate(panel, t);
         var icon = FishArt.Silhouette(Catch.Fid);
         int fx = (int)(track.X + FishX * W) - 12;
         fx = Math.Clamp(fx, (int)track.X, (int)track.Right() - 24);
         Raylib.DrawTextureRec(icon, new Rectangle(0, 1, 24, 15), new Vector2(fx, track.Y + 1), Color.White);
+        if (Boss != null) DrawBossTrack(track, t);
         // progress
         var pr = new Rectangle(x0 + sx, y0 + 22, W, 6);
         Ui.Bar(pr, Progress, Pal.Mix(Pal.Hex("d07060"), Pal.Hex("7ab87a"), Progress));

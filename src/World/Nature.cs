@@ -91,7 +91,10 @@ public sealed partial class World
             var (kind, edge, loner) = (reg, t) switch
             {
                 ("willow", Tl.Grass) => ("oak", 0.53f, 0.016),
-                ("coral", Tl.Grass) => ("palm", 0.50f, 0.03),
+                ("coral", Tl.Tropic) => ("palm", 0.50f, 0.03),
+                ("lantern", Tl.Blossom) => ("sakura", 0.50f, 0.03),
+                ("hollow", Tl.Gloom) => ("hollow", 0.55f, 0.02),
+                ("thalassa", Tl.SeaGrass) => ("palm", 0.56f, 0.02),
                 ("gnome", Tl.Grass) => ("apple", 0.30f, 0.05),
                 ("frost", Tl.Snow) => ("snowpine", 0.49f, 0.02),
                 ("marsh", Tl.Mud or Tl.Moss) => ("willow", 0.56f, 0.016),
@@ -113,6 +116,8 @@ public sealed partial class World
                 kind = Hgt[I(tx, ty)] >= 2 ? "autumn" : Hgt[I(tx, ty)] == 1 && g > 0.55f ? "autumn" : g < 0.4f ? "blossom" : g > 0.62f ? "apple" : "oak";
                 if (r.NextDouble() < 0.12) kind = "oak";
             }
+            if (kind == "sakura") kind = Noise(p.X / 110f + 40, p.Y / 110f) > 0.6f ? "bamboo" : "blossom";
+            if (kind == "hollow") kind = r.NextDouble() < 0.3 ? "dead" : "gloom";
             if (kind == "snowpine" && r.NextDouble() < 0.12) kind = "pine";
             int v = kind == "dead" ? r.Next(2) : deep ? r.Next(5) switch { 0 => 2, 1 or 2 => 1, _ => 0 } : r.Next(3) == 0 ? 0 : 2;
             PlantTree(kind, p, v);
@@ -123,7 +128,7 @@ public sealed partial class World
         {
             int tx = (int)(p.X / TS), ty = (int)(p.Y / TS);
             byte t = T[I(tx, ty)];
-            string stone = t switch { Tl.Grass => "grey", Tl.Sand or Tl.WhiteSand => "sand", Tl.Snow or Tl.Ice => "snow", Tl.Rock => "dark", Tl.Mud or Tl.Moss => "moss", Tl.StarSand => "star", _ => null };
+            string stone = t switch { Tl.Grass or Tl.Tropic or Tl.Blossom or Tl.Gloom or Tl.SeaGrass => "grey", Tl.Sand or Tl.WhiteSand => "sand", Tl.Snow or Tl.Ice => "snow", Tl.Rock => "dark", Tl.Mud or Tl.Moss => "moss", Tl.StarSand => "star", _ => null };
             if (stone == null || !Plantable(p, 0)) continue;
             bool foot = Hgt[I(tx, ty - 3)] > Hgt[I(tx, ty)];
             float n = Noise(p.X / 44f + 200, p.Y / 44f);
@@ -146,9 +151,15 @@ public sealed partial class World
             float w = Wood(p), flower = Noise(p.X / 34f + 400, p.Y / 34f + 120), grass = Noise(p.X / 26f + 900, p.Y / 26f);
             double q = r.NextDouble();
             int v = r.Next(3);
-            if (t == Tl.Grass)
+            if (t == Tl.Gloom)
             {
-                bool palm = reg == "coral";
+                if (w > 0.48f && q < 0.05 && Clear(p, 8)) { var c = Plant(r.Next(2) == 0 ? "shroom" : "shroom2", p, 8, kind: "glow"); c.LightList.Add(new LightSpec { Dx = 10, Dy = 9, R = 30, C = new Color(90, 220, 190, 255) }); }
+                else if (q is > 0.1 and < 0.106 && Clear(p, 18)) Plant(r.Next(2) == 0 ? "log" : "stump", p, 14, new Rectangle(p.X - 8, p.Y - 6, 16, 6), shadow: 9);
+                else if (grass > 0.5f && q is > 0.2 and < 0.45 && Clear(p, 4)) Plant("tuft_gloom" + v, p, 3, sway: 1);
+            }
+            else if (t is Tl.Grass or Tl.Tropic or Tl.Blossom or Tl.SeaGrass)
+            {
+                bool palm = reg is "coral" or "thalassa";
                 if (w > 0.5f && q < 0.10 && Clear(p, 6)) Plant(palm ? "fern_palm" : "fern", p, 5, sway: 1);
                 else if (w > 0.48f && q is > 0.1 and < 0.125 && !palm && Clear(p, 7)) Plant(r.Next(2) == 0 ? "mushroom" : "mushroom2", p, 6);
                 else if (w > 0.44f && q is > 0.13 and < 0.155 && Plantable(p, 1) && Clear(p, 13)) Plant(palm ? "hibiscus" : r.Next(3) == 0 ? "bush_berry" : "bush", p, 9, new Rectangle(p.X - 6, p.Y - 5, 12, 5), shadow: 8, sway: 0.6f);

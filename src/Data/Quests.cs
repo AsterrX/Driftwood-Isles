@@ -19,7 +19,7 @@ public sealed class QuestDef
     public int Shards;   // only offered once this many Lens Shards are found
 }
 
-public static class Quests
+public static partial class Quests
 {
     public static readonly List<QuestDef> All = new()
     {
@@ -264,6 +264,8 @@ public static class Quests
     static Quests()
     {
         All.AddRange(Interactive);
+        Listed = All.Concat(Voyage).Select(q => q.Id).ToArray();
+        AddVoyage();
         ById = All.ToDictionary(q => q.Id);
     }
 
@@ -315,7 +317,10 @@ public static class Quests
             case "talk": return $"Talk to {Npcs.Name(o.Target)}";
             case "have_item": return $"Bring {o.Count} Lens Shards";
             case "deliver": return $"Bring {o.Count}x {FishData.ById[o.Target].Name}";
-            case "find": return o.Target switch { "necklace" => "Find the pearl necklace", "marsh_lamp" => $"Light {o.Count} marsh lamps at night", "star_stone" => $"Read {o.Count} star stones at night", _ => "Find it" };
+            case "find": return FindText(o.Target, o.Count);
+            case "legend": return $"Win against {FishData.ById[o.Target].Name}";
+            case "dig": return "Dig up a treasure";
+            case "firework": return $"Launch {o.Count} fireworks";
             case "enchant": return "Enchant your rod at the altar";
             case "catch_mutation": return "Catch a mutated fish";
             case "catch_rarity": return $"Catch a {o.Target} (or rarer) fish";
@@ -338,6 +343,7 @@ public static class Npcs
         "cinder" => "Cinder",
         "orla" => "Orla",
         "moon" => "Moon Merchant",
+        "hana" => "Hana", "taro" => "Taro", "willa" => "Willa", "bones" => "Captain Bones", "thalia" => "Thalia", "atlas" => "Atlas",
         "gnomeking" => "Gnome King",
         "nib" => "Nib", "wren" => "Wren", "bram" => "Bram", "moss" => "Moss", "kiki" => "Kiki", "sven" => "Sven", "ash" => "Ash", "lumi" => "Lumi",
         _ => key,
@@ -393,5 +399,29 @@ public static class Npcs
             "The lighthouse light makes sailing at night much easier." },
         ["moon"] = new[] { "Shhh... I only sell under the moon. Browse quietly." },
         ["gnomeking"] = new[] { "Hm? You can see me? How rude. I mean... hello." },
+        ["hana"] = new[] {
+            "The springs are warm all year. The turtles insist on it.",
+            "The Thunder Catfish only bites in the rain. Bring an umbrella.",
+            "Keep a streak going with a Sakura Rod and watch it bloom." },
+        ["taro"] = new[] {
+            "I counted. We have nine hundred fireworks. It's not enough.",
+            "Ryu circles the isle. He's shy, but he LOVES rockets.",
+            "Two sticks of dango a day. That's the secret." },
+        ["willa"] = new[] {
+            "Giant's Brew makes your fish heavier. Check your rod first, dear.",
+            "The graves are empty, mostly. Everyone's at work.",
+            "Headless Seahorse? Harmless. It just wants directions." },
+        ["bones"] = new[] {
+            "A sailor without a ship is just a fellow with wet socks.",
+            "Harpooner's the rod for big game. Fifty kilos and up.",
+            "I'd offer you a drink, but it goes right through me." },
+        ["thalia"] = new[] {
+            "We had streets of pearl once. The crabs kept them very clean.",
+            "The Siren Ray sings at night. Don't hum along.",
+            "The sea took the city, and the sea gave it back. She's like that." },
+        ["atlas"] = new[] {
+            "The trench? Been there. Dark. Wet. Ten out of ten.",
+            "Something down here has a heartbeat. I can feel it in my boots.",
+            "Never trust a clean diving suit." },
     };
 }

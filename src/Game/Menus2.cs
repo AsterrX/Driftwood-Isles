@@ -49,7 +49,7 @@ public static class FishGrid
         var f = FishData.ById[it.Fid];
         var rc = Pal.Rarity(f.Rarity);
         for (int i = 0; i < 3; i++) Raylib.DrawCircle((int)r.CX(), (int)r.Y + 30, 24 - i * 6, Pal.Mix(Pal.PaperDark, rc, 0.15f + i * 0.12f));
-        Raylib.DrawTexturePro(FishArt.Get(it.Fid, it.Mut), new Rectangle(0, 0, 24, 16), new Rectangle(r.CX() - 36, r.Y + 6, 72, 48), Vector2.Zero, 0, Color.White);
+        FishArt.Draw(it.Fid, it.Mut, new Rectangle((int)r.CX() - 48, r.Y - 1, 96, 64));
         float y = r.Y + 58;
         Text.Draw(Text.Fit((it.Mut != null ? it.Mut + " " : "") + f.Name, (int)r.Width - 6), r.CX(), y, Pal.OnPaper(rc), 1, Align.Center); y += 12;
         Text.Draw(f.Rarity.ToUpper(), r.CX(), y, Pal.OnPaper(rc), 1, Align.Center); y += 11;
@@ -376,18 +376,21 @@ public class BagMenu : Menu
     void RodsTab(Rectangle body)
     {
         float y = body.Y;
-        float off = Ui.BeginScroll("bag_rods", body, S.P.Rods.Count * 30);
+        float off = Ui.BeginScroll("bag_rods", body, S.P.Rods.Count * 39);
         foreach (var id in S.P.Rods)
         {
             var rd = Items.RodById[id];
-            var rr = new Rectangle(body.X, y - off, body.Width - 8, 27);
+            var rr = new Rectangle(body.X, y - off, body.Width - 8, 36);
             bool eq = S.P.Rod == id;
             Ui.Panel(rr, eq ? Style.Paper : Style.Inset, false);
             Raylib.DrawLineEx(new Vector2(rr.X + 6, rr.Bottom() - 5), new Vector2(rr.X + 18, rr.Y + 5), 2, Pal.Hex(rd.Color));
             Text.Draw(rd.Name, rr.X + 26, rr.Y + 4, Pal.Ink);
-            Text.Draw(rd.MaxKg >= 99999 ? "unlimited kg" : $"max {rd.MaxKg:0} kg", rr.X + 150, rr.Y + 4, Pal.InkLight);
-            Text.Draw(Text.Fit(rd.Ability != null ? rd.Ability + ": " + rd.AbilityDesc : rd.Desc, (int)rr.Width - 176), rr.X + 26, rr.Y + 15, Pal.InkLight);
-            if (Ui.Button(new Rectangle(rr.Right() - 70, rr.Y + 7, 62, 13), eq ? "Equipped" : "Equip", !eq, eq))
+            Text.Draw(rd.MaxKg >= 99999 ? "unlimited kg" : $"max {rd.MaxKg:0} kg", rr.X + 160, rr.Y + 4, Pal.InkLight);
+            int stars = Ranks.Stars(S.RodCatches(id));
+            for (int k = 0; k < 5; k++) Raylib.DrawPoly(new Vector2((int)rr.X + 124 + k * 6, rr.Y + 8), 4, 2.6f, 0, k < stars ? Pal.Hex("e0a020") : Pal.A(Pal.InkLight, 60));
+            if (Input.Hover(new Rectangle(rr.X + 120, rr.Y + 2, 34, 12))) Ui.Tooltip(stars < 5 ? $"{S.RodCatches(id)}/{Ranks.StarAt[stars]} fish to the next star" + (stars > 0 ? $"   now +{stars * 5}% luck, +{stars * 4}% reeling, +{stars * 6}% max kg" : "") : "Mastered! +25% luck, +20% reeling, +30% max kg");
+            Text.DrawWrapped(rd.Ability != null ? rd.Ability + ": " + rd.AbilityDesc : rd.Desc, rr.X + 26, rr.Y + 14, (int)rr.Width - (S.P.Hotbar.Contains("rod:" + id) ? 172 : 106), Pal.InkLight, 10, 2);
+            if (Ui.Button(new Rectangle(rr.Right() - 70, rr.Y + 16, 62, 13), eq ? "Equipped" : "Equip", !eq, eq))
             {
                 if (S.Fish.Busy) S.Fish.Cancel();
                 S.AddToHotbar("rod:" + id, true, S.P.Hotbar.Contains("rod:" + id));
@@ -395,18 +398,18 @@ public class BagMenu : Menu
             if (S.P.Hotbar.Contains("rod:" + id))
             {
                 bool can = S.CanRemoveFromHotbar("rod:" + id);
-                var ub = new Rectangle(rr.Right() - 136, rr.Y + 7, 62, 13);
+                var ub = new Rectangle(rr.Right() - 136, rr.Y + 16, 62, 13);
                 if (Ui.Button(ub, "Unequip", can, false, null, "Take it out of your hotbar. You still own it.")) S.RemoveFromHotbar("rod:" + id);
                 else if (!can && Input.Hover(ub)) Ui.Tooltip("Your hotbar always needs at least one rod.");
             }
             if (S.P.Enchants.TryGetValue(id, out var enc))
             {
                 var ed = Items.EnchantById[enc];
-                Text.Draw(ed.Name, rr.Right() - 142, rr.Y + 4, Pal.Shade(Pal.Hex(ed.Color), 0.7f), 1, Align.Right);
+                Text.Draw(ed.Name, rr.Right() - 8, rr.Y + 4, Pal.Shade(Pal.Hex(ed.Color), 0.7f), 1, Align.Right);
             }
-            y += 30;
+            y += 39;
         }
-        Ui.EndScroll("bag_rods", body, S.P.Rods.Count * 30);
+        Ui.EndScroll("bag_rods", body, S.P.Rods.Count * 39);
     }
 
     void BaitTab(Rectangle body)
@@ -524,7 +527,7 @@ public class RequestsMenu : Menu
             bool known = S.P.Journal.ContainsKey(b.Fid);
             var rr = new Rectangle(r.X + 10, r.Y + 44 + i * 58, r.Width - 20, 54);
             Ui.Panel(rr, Style.Inset, false);
-            Raylib.DrawTexturePro(known ? FishArt.Get(b.Fid) : FishArt.Silhouette(b.Fid), new Rectangle(0, 0, 24, 16), new Rectangle(rr.X + 4, rr.Y + 6, 48, 32), Vector2.Zero, 0, Color.White);
+            FishArt.Draw(b.Fid, null, new Rectangle(rr.X + 4, rr.Y + 6, 48, 32), !known);
             string name = known ? f.Name : "??? fish";
             Text.Draw($"Catch {b.Need}x {name}", rr.X + 58, rr.Y + 6, Pal.Ink);
             string tm = f.Time == "night" ? " - at night" : f.Time == "day" ? " - by day" : "";

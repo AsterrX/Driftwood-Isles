@@ -102,13 +102,14 @@ public sealed partial class Session
     void SlideAlong(float dt)
     {
         float nx = Boat.X + Boat.Vx * dt, ny = Boat.Y + Boat.Vy * dt;
-        if (!W.BoatBlocked(Boat.Hull(nx, ny))) { Boat.X = nx; Boat.Y = ny; return; }
+        if (!SeaBlocked(nx, ny)) { Boat.X = nx; Boat.Y = ny; return; }
+        if (SealAhead(nx, ny) is Seal wall) SealHint(wall);
         float sp = Boat.Speed, a = MathF.Atan2(Boat.Vy, Boat.Vx);
         for (int k = 1; k <= 8; k++)
             for (int d = -1; d <= 1; d += 2)
             {
                 float b = a + d * k * 0.19f, keep = MathF.Cos(k * 0.19f), vx = MathF.Cos(b) * sp * keep, vy = MathF.Sin(b) * sp * keep;
-                if (sp * keep < 1 || W.BoatBlocked(Boat.Hull(Boat.X + vx * dt, Boat.Y + vy * dt))) continue;
+                if (sp * keep < 1 || SeaBlocked(Boat.X + vx * dt, Boat.Y + vy * dt)) continue;
                 if (k >= 4) Bump(sp);
                 Boat.X += vx * dt; Boat.Y += vy * dt;
                 Boat.Vx = vx; Boat.Vy = vy;
