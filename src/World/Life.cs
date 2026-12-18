@@ -35,7 +35,7 @@ public sealed class Npc : Entity
         ["nib"] = (110, 52, new[] { "star", "music", "heart" }), ["wren"] = (14, 18, new[] { "heart", "sun", "leaf" }), ["bram"] = (60, 22, new[] { "leaf", "sun", "music" }),
         ["moss"] = (64, 18, new[] { "leaf", "dots", "fish" }), ["kiki"] = (90, 46, new[] { "music", "sun", "star" }), ["sven"] = (30, 20, new[] { "fish", "snow", "coffee" }),
         ["ash"] = (54, 22, new[] { "fire", "relic", "dots" }), ["lumi"] = (44, 20, new[] { "starfall", "moon", "heart" }),
-        ["olive"] = (0, 0, new[] { "tea", "leaf", "sun" }), ["rusty"] = (26, 18, new[] { "wheel", "boot", "dots" }), ["dot"] = (0, 0, new[] { "ticket", "star", "music" }),
+        ["olive"] = (0, 0, new[] { "tea", "leaf", "sun" }), ["rusty"] = (26, 18, new[] { "wheel", "boot", "dots" }), ["dot"] = (0, 0, new[] { "ticket", "star", "music" }), ["vera"] = (0, 0, new[] { "coin", "star", "heart" }),
         ["momo"] = (0, 0, new[] { "ticket", "heart", "star" }), ["coco"] = (0, 0, new[] { "smoothie", "sun", "music" }), ["greta"] = (0, 0, new[] { "fire", "fish", "coin" }),
         ["edda"] = (0, 0, new[] { "wind", "cloud", "snow" }), ["robin"] = (22, 16, new[] { "sun", "fish", "anchor" }),
     };

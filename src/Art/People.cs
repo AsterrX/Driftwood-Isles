@@ -676,6 +676,7 @@ public static class People
         ["thalia"] = new Look { Hat = "laurel", HatColor = "ffd050", Hair = "curly", HairColor = "3a5ab0", Skin = "c98a62", Shirt = "f4f0e8", Pants = "c8c0b0", Outfit = "robe" },
         ["olive"] = new Look { Hat = "straw", HatColor = "e8c878", Hair = "braids", HairColor = "b04a30", Skin = "f6cfa8", Shirt = "fbe8c0", Pants = "5a8a5a", Outfit = "overalls", Extra = "freckles" },
         ["rusty"] = new Look { Hat = "cap", HatColor = "a05a3a", Hair = "spiky", HairColor = "8a4a2a", Skin = "c98a62", Shirt = "7a7a88", Pants = "4a4038", Outfit = "vest", Extra = "shades" },
+        ["vera"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1a2a", Skin = "c88a5a", Shirt = "c83a4a", Pants = "2a2a3a", Outfit = "vest" },
         ["dot"] = new Look { Hat = "cat", Hair = "curly", HairColor = "e080b0", Skin = "9a6444", Shirt = "30c0c8", Pants = "3a3a6a", Outfit = "hoodie" },
         ["momo"] = new Look { Hat = "cat", Hair = "ponytail", HairColor = "2a1e1a", Skin = "f4dcc8", Shirt = "e05a8a", Pants = "5a2a5a", Outfit = "kimono" },
         ["coco"] = new Look { Hat = "bandana", HatColor = "ffb030", Hair = "curly", HairColor = "2a1e1a", Skin = "6e4630", Shirt = "ff8a5a", Pants = "f4f0e8", Outfit = "flowers" },

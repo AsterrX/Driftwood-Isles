@@ -27,13 +27,14 @@ public sealed partial class Session
     public Seal SealOver(float x, float y) => World.Seals.FirstOrDefault(q => q.Reach(x, y) < 1.02f && !IsOpen(q));
 
     float sealHintT;
-    void SealHint(Seal q)
+    void SealHint(Seal q) => SealHint(q, new Vector2(Boat.X, Boat.Y));
+    void SealHint(Seal q, Vector2 at)
     {
         if (Time < sealHintT) return;
         sealHintT = Time + 5;
         Shake = Math.Max(Shake, 0.15f);
         Snd.PlayVar("whoosh", 0.1f, 0.8f);
-        for (int i = 0; i < 12; i++) Parts.Add(new Particle { X = Boat.X + Util.Rand(-16, 16), Y = Boat.Y + Util.Rand(-10, 8), Vx = Util.Rand(-40, 40), Vy = Util.Rand(-55, -15), G = 130, Life = 0.6f, Max = 0.6f, C = new Color(240, 250, 255, 240), Kind = "drop" });
+        for (int i = 0; i < 12; i++) Parts.Add(new Particle { X = at.X + Util.Rand(-16, 16), Y = at.Y + Util.Rand(-10, 8), Vx = Util.Rand(-40, 40), Vy = Util.Rand(-55, -15), G = 130, Life = 0.6f, Max = 0.6f, C = new Color(240, 250, 255, 240), Kind = "drop" });
         string what = q.Kind switch
         {
             "current" => "The currents are too wild!", "mist" => "The mist turns you around!", "ice" => "Pack ice! No way through.", "ghost" => "The fog whispers: go back...",

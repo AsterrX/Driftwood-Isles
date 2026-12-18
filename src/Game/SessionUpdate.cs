@@ -317,7 +317,10 @@ public sealed partial class Session
     /// <summary>The stretch of mountain path underfoot, -1 when not on the mountain.</summary>
     public int Climbing = -1;
     /// <summary>Standing where the path turns: up goes on round the mountain.</summary>
-    public bool AtTurn => !InBoat && Climbing >= 0 && W.Peak.Turn(Climbing, Pl.X, Pl.Y, true) >= 0;
+    public bool AtTurn => TurnWay != 0;
+    /// <summary>At a turn of the mountain path: which way to keep walking to go on up (0 elsewhere).</summary>
+    public int TurnWay => InBoat || Climbing < 0 ? 0 : W.Peak.UpWay(Climbing, Pl.X, Pl.Y);
+    Vector2 turnedAt = new(-999, -999);
 
     float SpeedMult => (P.CoffeeHours > 0 ? 1.3f : 1f) * (AdminMenu.Fast ? 3 : 1);
 
@@ -334,16 +337,20 @@ public sealed partial class Session
             if (W.Peak.Side(Pl.X, Pl.Y) > 0)
             {
                 int leg = W.Peak.LegAt(Pl.X, Pl.Y, Climbing);
-                // at a turn, up goes round the back to the next stretch and down comes back
-                if (my != 0 && W.Peak.Turn(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; Learn("climb"); }
+                // at a turn, keep walking off the end to go round the corner (W and S work too)
+                bool clear = Vector2.Distance(new(Pl.X, Pl.Y), turnedAt) > 12;
+                if (clear && W.Peak.Round(leg, Pl.X, Pl.Y, mx) is int r and >= 0) { leg = r; Pl.Y = W.Peak.YOn(r, Pl.X); turnedAt = new(Pl.X, Pl.Y); Learn("climb"); }
+                else if (my != 0 && W.Peak.Turn(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; turnedAt = new(Pl.X, Pl.Y); Learn("climb"); }
                 Climbing = leg;
                 if (mx != 0) { float up = W.Peak.SlopeOf(leg) * vx; if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y + up))) Pl.Y += up; }
             }
             else Climbing = -1;
-            if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y), true)) { Pl.X += vx; Pl.Moving = true; }
+            if (SwimSealed(Pl.X + vx, Pl.Y)) { }
+            else if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y), true)) { Pl.X += vx; Pl.Moving = true; }
             else if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y))) { }
             else DeepWaterHint(Pl.X + vx * 4, Pl.Y);
-            if (!W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true)) { Pl.Y += vy; Pl.Moving = true; }
+            if (SwimSealed(Pl.X, Pl.Y + vy)) { }
+            else if (!W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true)) { Pl.Y += vy; Pl.Moving = true; }
             else DeepWaterHint(Pl.X, Pl.Y + vy * 4);
             // lean against a ledge for a moment to hop down
             pushT = my > 0 && !Pl.Swimming && W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true) ? pushT + dt : 0;
@@ -362,6 +369,29 @@ public sealed partial class Session
         int before = Pl.Frame;
         Pl.Anim = Pl.Moving ? Pl.Anim + dt * 9.5f * SpeedMult : 0;
         if (Pl.Moving && Pl.Frame != before && Pl.Frame is 1 or 3) Footstep();
+    }
+
+    /// <summary>From the summit straight down to the foot of the mountain, in a whoosh of snow.</summary>
+    void SledDown()
+    {
+        for (int i = 0; i < 18; i++) Parts.Add(new Particle { X = Pl.X + Util.Rand(-10, 10), Y = Pl.Y - 2, Vx = Util.Rand(-50, 50), Vy = Util.Rand(-70, -20), G = 160, Life = 0.6f, Max = 0.6f, C = new Color(245, 250, 255, 255), Kind = "drop" });
+        Snd.Play("whoosh"); Snd.PlayVar("step_snow", 0.3f);
+        var to = W.Peak.Bottom;
+        Pl.X = to.X; Pl.Y = to.Y; Pl.Face = Dir.Down; Pl.Moving = false;
+        Climbing = -1; turnedAt = new(-999, -999);
+        CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - 10 - Game.VH / 2f; camLead = Vector2.Zero; ClampCamera();
+        Fade = 0.9f; Shake = Math.Max(Shake, 0.2f);
+        P.AddStat("sled_rides");
+        Toast("Wheee!", Pal.Paper, "snow");
+    }
+
+    /// <summary>The walls of weather stop swimmers too: no swimming round the story.</summary>
+    bool SwimSealed(float x, float y)
+    {
+        if (!W.SwimmablePx(x, y - 2)) return false;
+        foreach (var q in World.Seals)
+            if (!IsOpen(q) && q.Reach(x, y) is var r && r < 1.1f && r < q.Reach(Pl.X, Pl.Y)) { SealHint(q, new Vector2(Pl.X, Pl.Y - 8)); return true; }
+        return false;
     }
 
     float deepHintT;
@@ -553,6 +583,9 @@ public sealed partial class Session
                 break;
             case "bulk":
                 Open(new BulkMenu(this, p.Key));
+                break;
+            case "sled":
+                SledDown();
                 break;
             case "niche":
                 if (P.Rods.Contains(p.Key)) Toast("An empty stand. You have what was on it.", Pal.Paper, "rod"); else Open(new NicheMenu(this, p.Key));

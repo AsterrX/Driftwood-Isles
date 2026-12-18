@@ -13,6 +13,16 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.1.0", "18 Dec 2026", "High Rollers", new[]
+        {
+            L("coin", "The Shell Casino", "Lucky Vera opens her doors on Coral Cay, north of the square. Play roulette, blackjack and Casino Hold'em poker for coins. Bets go from 10 to 5,000."),
+            L("snow", "A taller mountain", "Frostpine's mountain is now twice as tall and slimmer, with a path cut into the rock. Keep walking and you go round the back on your own, with no need to hold W."),
+            L("ferry", "Sled down", "A sled waits by Edda at the summit. Hop on and you're at the foot of the mountain in a second."),
+            L("fish", "Swim anywhere", "Swim out into the open sea. Only lava and the Starfall lake stop you. Boats are still much faster, and in your boat you can press E far from shore to jump in."),
+            L("map", "Zoom the map", "Scroll the mouse wheel over the Sea Chart to zoom toward the cursor. A slider shows the zoom as a percentage, and + and - work too."),
+            L("gear", "Fullscreen fixed", "On Mac, fullscreen no longer changes your computer's screen resolution."),
+            L("door", "Save & main menu", "The pause menu can save and take you back to the title screen, or save and quit."),
+        }),
         new("3.0.0", "18 Dec 2026", "Homeport", new[]
         {
             L("key", "Accounts", "Make an account and your anglers follow you to any computer, Mac or Windows. You can still play as a guest."),

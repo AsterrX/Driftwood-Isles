@@ -346,7 +346,7 @@ public static class Npcs
         "hana" => "Hana", "taro" => "Taro", "willa" => "Willa", "bones" => "Captain Bones", "thalia" => "Thalia", "atlas" => "Atlas",
         "gnomeking" => "Gnome King",
         "nib" => "Nib", "wren" => "Wren", "bram" => "Bram", "moss" => "Moss", "kiki" => "Kiki", "sven" => "Sven", "ash" => "Ash", "lumi" => "Lumi",
-        "olive" => "Olive", "rusty" => "Rusty", "dot" => "Dot", "momo" => "Momo", "coco" => "Coco", "greta" => "Greta", "edda" => "Edda", "robin" => "Robin",
+        "olive" => "Olive", "rusty" => "Rusty", "dot" => "Dot", "vera" => "Vera", "momo" => "Momo", "coco" => "Coco", "greta" => "Greta", "edda" => "Edda", "robin" => "Robin",
         _ => key,
     };
 
@@ -432,6 +432,10 @@ public static class Npcs
             "Boots, cans, old rope: I pay half as much again as anyone else.",
             "One mushroom out west has a door in it. I'm not joking.",
             "Nothing's junk. It's just lost." },
+        ["vera"] = new[] {
+            "Roulette, blackjack or poker, sweetheart? The cards don't care either way.",
+            "Single zero on my wheel. I run an honest house.",
+            "Stop while you're smiling. That's the only system that works." },
         ["dot"] = new[] {
             "Five games a day win tickets. After that it's just for glory.",
             "The crabs agreed to this. We have a contract.",

@@ -178,9 +178,21 @@ public sealed partial class Session
         return best;
     }
 
+    /// <summary>Open water right beside the boat, to jump into.</summary>
+    Vector2? SplashSpot()
+    {
+        for (int k = 0; k < 16; k++)
+        {
+            float a = Boat.Heading + MathF.PI / 2 + k * MathF.PI / 8, x = Boat.X + MathF.Cos(a) * 24, y = Boat.Y + MathF.Sin(a) * 18 + 4;
+            if (W.SwimmablePx(x, y - 2) && !W.Collides(Pl.Feet(x, y), true) && SealOver(x, y) == null) return new Vector2(x, y);
+        }
+        return null;
+    }
+
     void TryDisembark()
     {
-        if (LandingSpot() is not Vector2 best) { Snd.Play("error"); Toast("No shore to hop to here.", Pal.Paper, "anchor"); return; }
+        // no shore close by: jump in and swim
+        if ((LandingSpot() ?? SplashSpot()) is not Vector2 best) { Snd.Play("error"); Toast("No room to hop out here.", Pal.Paper, "anchor"); return; }
         var from = Boat.Seat(Time);
         P.InBoat = false;
         Boat.Occupied = false;

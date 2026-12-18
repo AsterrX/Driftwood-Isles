@@ -91,7 +91,7 @@ public static partial class Game
     /// <summary>Uses the window size picked in the settings, or the biggest comfortable one when it's on Auto.</summary>
     public static void ApplyWindowSize()
     {
-        if (Raylib.IsWindowState(ConfigFlags.BorderlessWindowMode)) return;
+        if (fsOn) return;
         var (mw, mh) = Monitor();
         int w = Settings.WinW, h = Settings.WinH;
         if (w < MinVW || h < MinVH || w > mw || h > mh)
@@ -170,6 +170,7 @@ public static partial class Game
         if (ForcedSize is (int fw, int fh)) SetView(fw, fh); else FitView();
         Input.Update(scale, offset);
         if (Raylib.IsKeyPressed(KeyboardKey.F11)) { Settings.Fullscreen = !Settings.Fullscreen; ApplyFullscreen(); }
+        FollowFullscreen();
         Snd.Update(dt);
         Account.Update();
         Ui.BeginFrame();
@@ -193,12 +194,35 @@ public static partial class Game
         Screen = new PlayScreen(s);
     }
 
+    static bool fsOn;
+    static double fsAsked = -10;
+
+    /// <summary>
+    /// Fullscreen that never touches the screen's own resolution. (raylib's ToggleBorderlessWindowed hands the
+    /// window to the monitor, and on a Mac that switches the whole display to another mode.)
+    /// Mac: the system's own fullscreen, like the green button. Windows and Linux: a borderless window as big as the screen.
+    /// </summary>
     public static void ApplyFullscreen()
     {
-        bool isFs = Raylib.IsWindowState(ConfigFlags.BorderlessWindowMode);
-        if (Settings.Fullscreen == isFs) return;
-        Raylib.ToggleBorderlessWindowed();
-        if (!Settings.Fullscreen) ApplyWindowSize();
+        if (Settings.Fullscreen == fsOn) return;
+        fsOn = Settings.Fullscreen; fsAsked = Raylib.GetTime();
+        if (OperatingSystem.IsMacOS()) { MacWindow.ToggleFullscreen(); return; }
+        if (fsOn)
+        {
+            int m = Raylib.GetCurrentMonitor(); var at = Raylib.GetMonitorPosition(m);
+            Raylib.SetWindowState(ConfigFlags.UndecoratedWindow);
+            Raylib.SetWindowPosition((int)at.X, (int)at.Y);
+            Raylib.SetWindowSize(Raylib.GetMonitorWidth(m), Raylib.GetMonitorHeight(m));
+        }
+        else { Raylib.ClearWindowState(ConfigFlags.UndecoratedWindow); ApplyWindowSize(); }
+    }
+
+    /// <summary>On a Mac you can also leave fullscreen with the green button or Ctrl+Cmd+F: keep the setting in step.</summary>
+    static void FollowFullscreen()
+    {
+        if (!OperatingSystem.IsMacOS() || Raylib.GetTime() - fsAsked < 2) return;
+        bool real = MacWindow.IsFullscreen();
+        if (real != fsOn) { fsOn = Settings.Fullscreen = real; if (!real) ApplyWindowSize(); }
     }
 
     /// <summary>64x64 pixel-art app icon: a koi leaping over a moonlit sea.</summary>

@@ -235,6 +235,7 @@ public sealed partial class World
         Trail(1.8f, (0, 4), (4, 8), (9, 8.6f), (15, 9));
         Trail(2, (0, 3), (-7, 5.8f), (-13, 5.4f), (-20, 9));
         Trail(1.8f, (0, 3), (5, -1), (10, 0.4f), (14, Foot(13)));
+        Trail(1.8f, (0, 2), (0.5f, -2));
         Trail(1.4f, (14, Head(13)), (17, -7), (20, -8.5f));
 
         On("lantern");
@@ -367,7 +368,8 @@ public sealed partial class World
         On("coral");
         var tiki = Build("tiki", 9.5f, 7.6f, 66, 18); Who("nalu", 6, 9.4f); Beside(tiki, 1, "g_coral");
         Basket("bait:reef", 13, 8); Basket("item:firework", 14.4f, 8);
-        Neon(Build("arcade", -12.5f, 4.2f)); At("dot", -9, 5.2f); Build("juicebar", -5.2f, 0.6f, 44, 12); At("coco", -2.6f, 1.2f, Dir.Left);
+        Neon(Build("arcade", -12.5f, 4.2f)); At("dot", -9, 5.2f); Build("juicebar", -5.2f, 0.6f, 44, 12);
+        var casino = Build("casino", 0.5f, -2.4f, 104, 30); Neon(casino); Reserve(new Rectangle(casino.DrawX, casino.DrawY, casino.Width, casino.Height), 0); At("vera", 5.4f, -1.9f, Dir.Left); At("coco", -2.6f, 1.2f, Dir.Left);
         Post(5, 10.6f, "coral"); Who("kiki", -3, 8);
         Loot(22, -9, "coral_chest"); Find("necklace", "necklace", "Pick up", 0, 0, (-24, 8));
         foreach (var (x, y) in new[] { (-9, 11), (12, 13), (22, 3), (-20, 12), (8, 13) }) M("parasol", x, y, 8, 4);
@@ -393,16 +395,17 @@ public sealed partial class World
     {
         On("frost");
         // nothing grows on the mountain, at its foot or behind its path
-        for (int y = -22; y <= -2; y++) for (int x = -5; x <= 19; x++) if (y >= -7 && x is >= -4 and <= 17 || Peak.Covers((ox + x) * TS + 8, (oy + y) * TS + 8) || Peak.Covers((ox + x) * TS + 8, (oy + y) * TS + 24)) { Reserved.Add(I((int)ox + x, (int)oy + y)); occupied.Add(I((int)ox + x, (int)oy + y)); }
+        for (int y = -30; y <= -2; y++) for (int x = -5; x <= 19; x++) if (y >= -7 && x is >= -4 and <= 17 || Peak.Covers((ox + x) * TS + 8, (oy + y) * TS + 8) || Peak.Covers((ox + x) * TS + 8, (oy + y) * TS + 24)) { Reserved.Add(I((int)ox + x, (int)oy + y)); occupied.Add(I((int)ox + x, (int)oy + y)); }
         Peak.Raise(); Props.Add(Peak.Lips); Props.Add(Peak.Body);
         void Up(Prop p) { p.Sort = Peak.SortFor(p.X, p.Y) ?? p.Sort; p.Solid = null; }
-        Vector2 a = Peak.Ledge(1, 0.5f), b = Peak.Ledge(2, 0.62f), top = Peak.Summit;
+        Vector2 a = Peak.Ledge(2, 0.5f), top = Peak.Summit;
         Up(AddSmall("chest", a.X, a.Y, 0, 0, "chest", "chest", "Open chest", "goldworm"));
-        var lamp = AddSmall("lantern", b.X, b.Y - 3, 0, 0, "lantern"); lamp.LightList.Add(new LightSpec { Dx = 5, Dy = 5, R = 46, C = new Color(255, 190, 120, 255) }); Up(lamp);
-        foreach (var (t, k) in new[] { (0, 0.3f), (0, 0.85f), (1, 0.12f), (2, 0.2f) }) { var q = Peak.Ledge(t, k); var l = AddSmall("lantern", q.X, q.Y - 4, 0, 0, "lantern"); l.LightList.Add(new LightSpec { Dx = 5, Dy = 5, R = 40, C = new Color(255, 190, 120, 255) }); Up(l); }
+        foreach (var (t, k) in new[] { (0, 0.3f), (0, 0.85f), (1, 0.15f), (2, 0.8f), (3, 0.3f), (4, 0.7f) }) { var q = Peak.Ledge(t, k); var l = AddSmall("lantern", q.X, q.Y - 4, 0, 0, "lantern"); l.LightList.Add(new LightSpec { Dx = 5, Dy = 5, R = 40, C = new Color(255, 190, 120, 255) }); Up(l); }
         var tent = AddSmall("summit_tent", top.X - 17, top.Y - 1, 0, 0, "deco"); Up(tent); Glowing(tent, 14, 14, 34, "ffb060");
-        var flag = AddSmall("summit_flag", top.X + 24, top.Y - 3, 0, 0, "deco"); Up(flag);
-        AddNpc("edda", top.X + 9, top.Y);
+        var flag = AddSmall("summit_flag", top.X + 22, top.Y - 5, 0, 0, "deco"); Up(flag);
+        AddNpc("edda", top.X + 3, top.Y);
+        // the quick way down
+        var sled = AddSmall("sled", top.X + 13, top.Y + 6, 0, 0, "sled", "sled", "Slide down"); sled.Reach = 22; Up(sled);
 
         Build("hut", -15, 3); Who("yuki", -11, 4.6f); Basket("bait:frostgrub", -10, 2.2f);
         Build("smokehouse", 5, 12.5f, 44, 16); At("greta", 8, 13.3f);

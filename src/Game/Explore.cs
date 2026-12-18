@@ -103,16 +103,21 @@ public class MapMenu : Menu
         var view = new Rectangle(r.X + 8, r.Y + 30, r.Width - 16, r.Height - 38);
         var tex = S.W.MapTex;
         if (!init) { init = true; var at = S.W.Surface(S.Pl.X, S.Pl.Y); mid = new(at.X / 8, at.Y / 8); }
-        bool over = Input.Hover(view);
+        float least = Math.Max(0.25f, Math.Min(1, view.Width / tex.Width));
+        zoom = Math.Clamp(zoom, least, MaxZoom);
+        var bar = ZoomBarRect(view);
+        bool over = Input.Hover(view) && !Input.Hover(bar);
         if (over && Input.Click) { dragging = true; dragStart = Input.Mouse; midStart = mid; Input.ClickConsumed = true; }
         if (!Input.MouseDown) dragging = false;
         if (dragging) mid = midStart - (Input.Mouse - dragStart) / zoom;
-        float least = Math.Max(0.5f, view.Width / tex.Width);
         if (over && Input.Wheel != 0)
         {
-            float z = Math.Clamp(zoom * (Input.Wheel > 0 ? 1.25f : 0.8f), least, 2);
+            // zoom towards the mouse, so what's under it stays under it
+            float z = Math.Clamp(zoom * (Input.Wheel > 0 ? 1.25f : 0.8f), least, MaxZoom);
             var m = (Input.Mouse - new Vector2(view.CX(), view.CY())); mid += m / zoom - m / z; zoom = z;
         }
+        if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd)) zoom = Math.Clamp(zoom * 1.25f, least, MaxZoom);
+        if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract)) zoom = Math.Clamp(zoom * 0.8f, least, MaxZoom);
         float pan = 200 * dt / zoom;
         if (Input.Down(KeyboardKey.W, KeyboardKey.Up)) mid.Y -= pan;
         if (Input.Down(KeyboardKey.S, KeyboardKey.Down)) mid.Y += pan;
@@ -217,6 +222,39 @@ public class MapMenu : Menu
         Raylib.EndScissorMode();
         Ui.Frame(view.Inflate(1), Pal.Outline);
         Text.DrawOutlined($"{S.ExploredShare * 100:0}% charted", view.Right() - 6, view.Bottom() - 14, Pal.Paper, Pal.Hex("4a3020"), 1, Align.Right);
+        ZoomBar(bar, least);
+    }
+
+    public const float MaxZoom = 4;
+    public static float Zoom => zoom;
+    public static Rectangle ZoomBarRect(Rectangle view) => new(view.X + 5, view.Bottom() - 19, 168, 15);
+    static bool slide;
+
+    /// <summary>-, a track you can drag, +, and how close you are, in percent.</summary>
+    void ZoomBar(Rectangle bar, float least)
+    {
+        Ui.Soft(bar.Inflate(1), Pal.Outline); Ui.Soft(bar, Pal.PaperLight);
+        var minus = new Rectangle(bar.X + 3, bar.Y + 2, 13, 11);
+        var plus = new Rectangle(bar.Right() - 52, bar.Y + 2, 13, 11);
+        if (Ui.Button(minus, "-")) zoom = Math.Clamp(zoom * 0.8f, least, MaxZoom);
+        if (Ui.Button(plus, "+")) zoom = Math.Clamp(zoom * 1.25f, least, MaxZoom);
+        var track = new Rectangle(minus.Right() + 7, bar.CY() - 2, plus.X - minus.Right() - 14, 4);
+        // a log scale, so every step of the wheel moves the knob the same distance
+        float span = MathF.Log(MaxZoom / least), k = span <= 0 ? 1 : MathF.Log(zoom / least) / span;
+        var hit = new Rectangle(track.X - 4, bar.Y, track.Width + 8, bar.Height);
+        if (Input.Hover(hit) && Input.Click) { slide = true; Input.ClickConsumed = true; }
+        if (!Input.MouseDown) slide = false;
+        if (slide) { k = Math.Clamp((Input.Mouse.X - track.X) / track.Width, 0, 1); zoom = least * MathF.Exp(k * span); }
+        if (Input.Hover(bar) && Input.Wheel != 0) zoom = Math.Clamp(zoom * (Input.Wheel > 0 ? 1.25f : 0.8f), least, MaxZoom);
+        Ui.RRect(track.Inflate(1), Pal.Outline); Raylib.DrawRectangleRec(track, Pal.PaperDark);
+        Raylib.DrawRectangle((int)track.X, (int)track.Y, (int)(track.Width * k), (int)track.Height, Pal.HullLight);
+        // a tick where the chart is drawn at its real size
+        float one = span <= 0 ? -1 : MathF.Log(1 / least) / span;
+        if (one is > 0 and < 1) Raylib.DrawRectangle((int)(track.X + track.Width * one), (int)track.Y - 2, 1, (int)track.Height + 4, Pal.InkLight);
+        var knob = new Rectangle(track.X + track.Width * k - 3, bar.Y + 2, 7, 11);
+        Ui.RRect(knob.Inflate(1), Pal.Outline); Ui.RRect(knob, slide || Input.Hover(hit) ? Pal.Select : Pal.Paper);
+        Text.Draw($"{zoom * 100:0}%", bar.Right() - 5, bar.Y + 3, Pal.Ink, 1, Align.Right);
+        if (Input.Hover(bar)) Ui.Tooltip("Zoom: scroll the wheel, drag the slider, or press + and -");
     }
 
     /// <summary>Little ink drawings on the empty parts of the chart.</summary>

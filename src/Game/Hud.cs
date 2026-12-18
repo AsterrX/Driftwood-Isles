@@ -259,16 +259,21 @@ public static class Hud
 
     static float promptT;
     /// <summary>A small invitation when you drift up to a starting buoy. It never starts by itself.</summary>
-    /// <summary>Where the mountain path turns: a little W with an arrow, until you've gone round a few times.</summary>
+    /// <summary>Where the mountain path turns: a curling arrow round the corner, until you've gone round a few times.</summary>
     static void DrawTurnHint(Session s)
     {
-        if (!s.AtTurn || s.Menu != null || s.P.Stat("h_climb") > 600) return;
-        float x = s.Pl.X - s.CamX, y = s.Pl.Y - s.CamY - 44 + MathF.Round(MathF.Sin(s.Time * 4) * 1.5f);
-        Pics.Key("W", x - 6, y, s.Time % 1 < 0.3f);
-        Raylib.DrawTriangle(new(x + 10, y + 6), new(x + 16, y + 6), new(x + 13, y + 2), Pal.Outline);
-        Raylib.DrawRectangle((int)x + 12, (int)y + 6, 3, 4, Pal.Outline);
-        Raylib.DrawTriangle(new(x + 11, y + 5), new(x + 15, y + 5), new(x + 13, y + 3), Pal.White);
-        Raylib.DrawRectangle((int)x + 13, (int)y + 5, 1, 4, Pal.White);
+        int way = s.TurnWay;
+        if (way == 0 || s.Menu != null || s.P.Stat("h_climb") > 600) return;
+        float x = s.Pl.X - s.CamX + way * 16, y = s.Pl.Y - s.CamY - 30 + MathF.Round(MathF.Sin(s.Time * 4) * 1.5f);
+        // a hook: out to the side, then up and back round
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var c = pass == 0 ? Pal.Outline : Pal.White; int o = pass == 0 ? 1 : 0;
+            for (int i = 0; i <= 10; i++) { float a = i / 10f * MathF.PI; Raylib.DrawRectangle((int)(x + way * MathF.Sin(a) * 6) - o, (int)(y - i * 1.4f) - o, 2 + o * 2, 2 + o * 2, c); }
+            float hx = x - way * 1, hy = y - 15;
+            for (int j = 0; j < 4; j++) Raylib.DrawRectangle((int)(hx - way * (4 - j)) - o, (int)hy - j - o, 1 + o * 2, j * 2 + 1 + o * 2, c);   // the head points back the way you'll walk
+        }
+        Pics.Key(way > 0 ? "D" : "A", x - 6 + way * 10, y - 4, s.Time % 1 < 0.3f);
     }
 
     static void DrawRacePrompt(Session s)
