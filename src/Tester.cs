@@ -43,13 +43,12 @@ public static partial class Tester
         Raylib.ClearWindowState(ConfigFlags.VSyncHint);
 
         Game.W.MapCanvas.Scaled(2).SavePng(Path.Combine(dir, "00_fullmap.png"));
-        Try("ground", () =>
+        if (Environment.GetEnvironmentVariable("DI_QUICK") is null or "1" or "ground") Try("ground", () =>
         {
-            var img = Raylib.LoadImageFromTexture(Game.W.Ground);
-            Raylib.ExportImage(img, Path.Combine(dir, "00_ground.png"));
-            Raylib.UnloadImage(img);
+            foreach (var i in World.Islands.Take(9)) Game.W.Picture((int)i.Cx - 40, (int)i.Cy - 34, 80, 68).SavePng(Path.Combine(dir, $"00_ground_{i.Id}.png"));
         });
         var quick = Environment.GetEnvironmentVariable("DI_QUICK");
+        if (quick == "ground") return;
         if (quick == "people") { PeopleSheet(); PropSheet(); return; }
         if (quick == "fish") { FishSheet(); return; }
         if (quick == "bench") { Bench(); return; }
@@ -59,20 +58,20 @@ public static partial class Tester
         if (quick == "2") { RideShots(); return; }
         if (quick == "3") { UiShots(); return; }
         if (quick == "4") { Game.StartSession(new Profile { Name = "Robin" }, 2); var qs = ((PlayScreen)Game.Screen).S; Frames(5); qs.Menu = null; FunFeatures(qs); return; }
+        if (quick == "guide")
+        {
+            Game.StartSession(new Profile { Name = "Robin" }, 2); var gs = ((PlayScreen)Game.Screen).S; Frames(5);
+            var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Roam");
+            g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
+        }
         if (quick == "6") { Try("friends", FriendsTest); return; }
         if (quick == "7") { Voyage(); return; }
+        if (quick == "8") { Home(); return; }
+        if (quick == "balance") { Balance(); return; }
+        if (quick == "account") { Accounts(); return; }
+        if (quick == "title") { Try("menus", () => { Titles(); }); return; }
         if (quick == "5") { OldSaves(Environment.GetEnvironmentVariable("DI_SAVES")); return; }
-        Try("title", () => { Game.Screen = new TitleScreen(); Frames(20); Shot("01_title"); });
-        Try("patch notes", PatchNotesTest);
-        Try("select", () =>
-        {
-            var demo = new Profile { Name = "Marina", Coins = 12850, Level = 14, PlayTime = 3 * 3600 + 742, LastIsland = "Coral Cay" };
-            demo.Look = new Look { Hat = "bucket", HatColor = "e06050", Hair = "long", HairColor = "c98a3a", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a" };
-            for (int i = 0; i < 37; i++) demo.Journal[FishData.All[i].Id] = new JournalEntry { Count = 1, Best = 1 };
-            demo.Save(0);
-            Game.Screen = new SelectScreen(); Frames(10); Shot("02_select");
-        });
-        Try("creator", () => { Game.Screen = new CreatorScreen(1); Frames(10); Shot("03_creator"); });
+        Titles();
 
         var p = new Profile { Name = "Tester" };
         Game.StartSession(p, 1);
@@ -98,7 +97,7 @@ public static partial class Tester
         Try("snap", () => { S.Result = new CatchResult { Item = new FishItem { Fid = "manta_ray", W = 180 }, Snapped = true, MaxKg = 8 }; S.ResultT = 1; Frames(2); Shot("07_snap"); S.Result = null; });
         Try("reel", () =>
         {
-            S.Pl.X = 99 * 16 + 8; S.Pl.Y = 124 * 16 + 8; S.Pl.Face = Dir.Down; Frames(30);
+            S.Pl.X = Deck.X; S.Pl.Y = Deck.Y; S.Pl.Face = Dir.Down; Frames(30);
             S.Fish.DebugStart(new FishItem { Fid = "sailfin_tuna", W = 40, Value = 150 }, new Vector2(S.Pl.X + 4, S.Pl.Y + 70), "ocean");
             Frames(40); Shot("08_reel"); S.Fish.Cancel();
         });
@@ -112,6 +111,17 @@ public static partial class Tester
         Try("shop", () => { S.Menu = new ShopMenu(S, "pip", "Pip"); Frames(5); Shot("11_shop"); S.Menu = null; });
         Try("sell", () => { S.Menu = new SellMenu(S, "Marla"); Frames(5); Shot("12_sell"); S.Menu = null; });
         Try("bag", () => { S.Menu = new BagMenu(S); Frames(5); Shot("13_bag"); S.Menu = null; });
+        Try("biggest bag", () =>
+        {
+            // buying the last bag from inside the Bag once crashed it
+            int lv = S.P.BagLevel; long coins = S.P.Coins;
+            S.P.BagLevel = Items.BagSizes.Length - 2; S.P.Coins = 1_000_000;
+            S.Menu = new BagMenu(S); Frames(5);
+            Click(new Vector2(BagMenu.LastUpgrade.CX(), BagMenu.LastUpgrade.CY())); Frames(5);
+            Check(S.P.BagLevel == Items.BagSizes.Length - 1, $"the biggest bag can be bought from the Bag ({S.BagCap} fish)");
+            Check(S.Menu is BagMenu, "and the Bag stays open");
+            S.Menu = null; S.P.BagLevel = lv; S.P.Coins = coins;
+        });
         Try("bestiary", () => { S.Menu = new BestiaryMenu(S); Frames(5); Shot("14_bestiary"); S.Menu = null; });
         Try("map", () => { S.P.Visited.AddRange(new[] { "willow", "marsh", "coral" }); S.Menu = new MapMenu(S); Frames(5); Shot("15_map"); S.Menu = null; });
         Try("quests", () => { S.Menu = new QuestMenu(S); Frames(5); Shot("16_quests"); S.Menu = null; });
@@ -146,58 +156,55 @@ public static partial class Tester
             S.Toasts.Clear();
             S.AutoHotbar("item:rain_charm"); S.AutoHotbar("item:luck_tea"); S.AutoHotbar("item:relic"); S.AutoHotbar("rod:magma");
             S.AddToHotbar("fish:" + S.P.Bag.OrderByDescending(f => f.Value).First().Uid, true, true);
-            S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16; S.P.Clock = 11;
+            S.Pl.X = Sq.X; S.Pl.Y = Sq.Y; S.P.Clock = 11;
             Frames(40); Shot("45_hotbar_hold");
             S.SelectSlot(0);
         });
 
-        void Go(int tx, int ty, float clock, string weather, string name)
+        void Go(string isle, float lx, float ly, float clock, string weather, string name)
         {
-            var (mdx, mdy) = World.MoveFor(tx, ty); tx += mdx; ty += mdy;
-            S.Pl.X = tx * 16 + 8; S.Pl.Y = ty * 16 + 8;
+            var at = World.Spot(isle, lx, ly); S.Pl.X = at.X; S.Pl.Y = at.Y;
             S.P.Clock = clock; S.P.Weather = weather; S.P.WeatherLeft = 99;
             S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
             Frames(70);
             Shot(name);
         }
         S.AddToHotbar("fish:" + S.P.Bag.OrderByDescending(f => f.W).First().Uid, true, true);
-        Try("held", () => Go(68, 82, 10, "clear", "23_held_fish"));
+        Try("held", () => Go("willow", -1.5f, 6.4f, 10, "clear", "23_held_fish"));
         S.SelectSlot(0);
-        Try("night", () => Go(68, 82, 22, "clear", "24_night_village"));
-        Try("night_simple", () => { Game.Settings.Fancy = false; Go(68, 82, 22, "clear", "25_night_simple"); Game.Settings.Fancy = true; });
-        Try("rain", () => Go(70, 86, 13, "rain", "26_rain"));
-        Try("marsh", () => Go(27, 116, 15, "clear", "27_marsh"));
-        Try("coral", () => Go(111, 125, 12, "clear", "28_coral"));
-        Try("frost", () => Go(120, 32, 11, "clear", "29_frost"));
-        Try("ember", () => Go(167, 97, 21, "clear", "30_ember_night"));
-        Try("starfall", () => { S.P.SetFlag("lighthouse_lit"); S.ApplyWorldFlags(); Go(33, 25, 23, "starfall", "31_starfall_night"); });
-        Try("fog", () => Go(160, 50, 15, "fog", "32_fog_sea"));
+        Try("night", () => Go("willow", -1.5f, 6.4f, 22, "clear", "24_night_village"));
+        Try("night_simple", () => { Game.Settings.Fancy = false; Go("willow", -1.5f, 6.4f, 22, "clear", "25_night_simple"); Game.Settings.Fancy = true; });
+        Try("rain", () => Go("willow", 2, 11, 13, "rain", "26_rain"));
+        Try("marsh", () => Go("marsh", 0, 6, 15, "clear", "27_marsh"));
+        Try("coral", () => Go("coral", 3, 10, 12, "clear", "28_coral"));
+        Try("frost", () => Go("frost", -3, 8, 11, "clear", "29_frost"));
+        Try("ember", () => Go("ember", -3, 13, 21, "clear", "30_ember_night"));
+        Try("starfall", () => { S.P.SetFlag("lighthouse_lit"); S.ApplyWorldFlags(); Go("starfall", 0, 14, 23, "starfall", "31_starfall_night"); });
+        Try("fog", () => Go("willow", 60, -20, 15, "fog", "32_fog_sea"));
         Try("boat", () =>
         {
-            S.Boat.X = 99 * 16 + 8; S.Boat.Y = 131 * 16; S.P.InBoat = true; S.Boat.Occupied = true;
+            S.Boat.X = Sea.X; S.Boat.Y = Sea.Y; S.P.InBoat = true; S.Boat.Occupied = true;
             S.Pl.X = S.Boat.X; S.Pl.Y = S.Boat.Y; S.Boat.Vx = 60;
             S.P.Clock = 16; S.P.Weather = "cloudy";
             S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
             Frames(40); Shot("33_boat");
             S.P.InBoat = false; S.Boat.Occupied = false;
         });
-        Try("gnome", () => Go(186, 17, 12, "clear", "34_gnome_isle"));
+        Try("gnome", () => Go("gnome", 0, 1, 12, "clear", "34_gnome_isle"));
         Try("swim", () =>
         {
-            int sx = 87;
-            while (sx > 67 && !(S.W.Swimmable(sx, 115) && !S.W.Walkable(sx, 115))) sx--;
-            S.Pl.X = (sx + 2) * 16; S.Pl.Y = 115 * 16 + 8; S.P.Clock = 12; S.P.Weather = "clear";
+            var sh = Shore(S); S.Pl.X = sh.X + 16; S.Pl.Y = sh.Y; S.P.Clock = 12; S.P.Weather = "clear";
             S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
             Frames(5);
             Hold(KeyboardKey.A, 40);
             Frames(30);
             Shot("46_swimming");
         });
-        Try("altar", () => Go(70, 73, 21, "clear", "47_altar_night"));
-        Try("marsh_lamps", () => { S.P.SetFlag("found_marsh_lamp#1"); S.ApplyWorldFlags(); Go(19, 114, 22, "clear", "48_marsh_lamps"); });
-        Try("derby_hud", () => { S.AcceptQuest("fishing_derby", true); Go(68, 82, 12, "clear", "49_derby_hud"); S.P.Quests.Remove("fishing_derby"); S.DerbyT = 0; });
-        Try("duck", () => Go(98, 65, 12, "clear", "35_duck_islet"));
-        Try("dock", () => Go(72, 92, 9, "clear", "36_dock"));
+        Try("altar", () => Go("willow", 0, -13, 21, "clear", "47_altar_night"));
+        Try("marsh_lamps", () => { S.P.SetFlag("found_marsh_lamp#1"); S.ApplyWorldFlags(); Go("marsh", -13, 1, 22, "clear", "48_marsh_lamps"); });
+        Try("derby_hud", () => { S.AcceptQuest("fishing_derby", true); Go("willow", -1.5f, 6.4f, 12, "clear", "49_derby_hud"); S.P.Quests.Remove("fishing_derby"); S.DerbyT = 0; });
+        Try("duck", () => Go("duck", 0, 1, 12, "clear", "35_duck_islet"));
+        Try("dock", () => Go("willow", 4, 15, 9, "clear", "36_dock"));
         foreach (var d in S.W.Docks)
             Try("dock_" + d.Region, () =>
             {
@@ -252,8 +259,8 @@ public static partial class Tester
             float mx = (c.X0 + c.X1) / 2f * 16, y = World.SeaH * 16;
             At($"92_{c.Id}_door", c.Entry.X, c.Entry.Y); At($"92_{c.Id}_main", mx + 8, y + 27.5f * 16); At($"92_{c.Id}_west", mx - 25 * 16, y + 20 * 16); At($"92_{c.Id}_east", mx + 27 * 16, y + 12 * 16);
         }
-        foreach (var (n, x, y) in new[] { ("village", 97, 113), ("pond", 91, 104), ("marsh", 35, 167), ("coral", 156, 177), ("frost", 172, 42), ("ember", 239, 136), ("starfall", 41, 33) }) At("93_" + n, x * 16, y * 16);
-        At("94_night", 97 * 16, 113 * 16, 22); At("94_sunset", 97 * 16, 95 * 16, 18.9f);
+        foreach (var (n, x, y) in new[] { ("willow", 0, 5), ("willow", -13, 0), ("marsh", 0, 5), ("coral", -5, 5), ("lantern", 0, 5), ("frost", 0, 5), ("hollow", 0, 5), ("ember", 0, 12), ("starfall", 0, 12), ("thalassa", 0, 10) }) { var at = World.Spot(n, x, y); At($"93_{n}{x}", at.X, at.Y); };
+        At("94_night", Sq.X, Sq.Y, 22); At("94_sunset", Sq.X, Sq.Y - 300, 18.9f);
         Console.WriteLine(fails == 0 ? "ALL OK" : "FAILURES");
     }
 
@@ -276,7 +283,7 @@ public static partial class Tester
         var S = ((PlayScreen)Game.Screen).S;
         S.P.Clock = 12; S.P.WeatherLeft = 99;
         // rods: each way, each state
-        S.Pl.X = 99 * 16 + 8; S.Pl.Y = 125 * 16;
+        S.Pl.X = Deck.X; S.Pl.Y = Deck.Y;
         foreach (var d in new[] { Dir.Down, Dir.Up, Dir.Left, Dir.Right })
         {
             S.Fish.Cancel(); S.Pl.Face = d; Frames(40); Crop($"r_{d}_0idle", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
@@ -292,7 +299,7 @@ public static partial class Tester
             S.P.Boats.Add(b.Id); S.P.Boat = b.Id; S.Boat.Id = b.Id; S.P.InBoat = true; S.Boat.Occupied = true;
             for (int k = 0; k < 8; k++)
             {
-                S.Boat.X = 70 * 16; S.Boat.Y = 150 * 16; S.Boat.Wake.Clear();
+                S.Boat.X = Sea.X; S.Boat.Y = Sea.Y; S.Boat.Wake.Clear();
                 float a = k * MathF.PI / 4;
                 S.Boat.Heading = a; S.Boat.Vx = MathF.Cos(a) * b.Speed; S.Boat.Vy = MathF.Sin(a) * b.Speed;
                 int mx = Math.Sign(MathF.Round(MathF.Cos(a))), my = Math.Sign(MathF.Round(MathF.Sin(a)));
@@ -305,6 +312,19 @@ public static partial class Tester
         }
         S.P.Boat = S.Boat.Id = "sailboat"; S.Boat.Heading = 0.3f; Hold(KeyboardKey.D, 60); Shot("c_sailing");
         Console.WriteLine("ALL OK");
+    }
+
+    /// <summary>Places the tests like to stand: the village square, a clear lane across it, the end of the pier, open water.</summary>
+    internal static Vector2 Sq => World.Spot("willow", -1.5f, 6.4f);
+    internal static Vector2 Lane => World.Spot("willow", -3.5f, 1.4f);
+    internal static Vector2 Sea => World.Spot("willow", -10, 42);
+    internal static Vector2 Deck { get { var d = ((PlayScreen)Game.Screen).S.W.Docks[0]; return d.Moor - new Vector2(0, 30); } }
+    /// <summary>The last dry step on Willowmere's west beach.</summary>
+    internal static Vector2 Shore(Session S)
+    {
+        int ty = (int)World.IslandById["willow"].Cy + 6;
+        for (int tx = (int)World.IslandById["willow"].Cx - 18; tx > 180; tx--) if (S.W.Swimmable(tx, ty) && !S.W.Walkable(tx, ty)) return new((tx + 1) * 16 + 8, ty * 16 + 8);
+        return Sq;
     }
 
     static void Key(KeyboardKey k) { Input.SimPressed.Add(k); Frames(1); }
@@ -333,6 +353,21 @@ public static partial class Tester
         Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Key(KeyboardKey.Down); Frames(2); Shot("01c_notes_end");
         Key(KeyboardKey.Escape); Frames(5); Shot("01d_title");
         Check(Game.Settings.SeenNotes == PatchNotes.Current, "patch notes remembered");
+    }
+
+    static void Titles()
+    {
+        Try("title", () => { Game.Screen = new TitleScreen(); Frames(60); Shot("01_title"); });
+        Try("patch notes", PatchNotesTest);
+        Try("select", () =>
+        {
+            var demo = new Profile { Name = "Marina", Coins = 12850, Level = 14, PlayTime = 3 * 3600 + 742, LastIsland = "Coral Cay" };
+            demo.Look = new Look { Hat = "bucket", HatColor = "e06050", Hair = "long", HairColor = "c98a3a", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a" };
+            for (int i = 0; i < 37; i++) demo.Journal[FishData.All[i].Id] = new JournalEntry { Count = 1, Best = 1 };
+            demo.Save(0);
+            Game.Screen = new SelectScreen(); Frames(60); Shot("02_select"); Game.Screen = new FriendsScreen(); Frames(20); Shot("02b_friends"); Game.Screen = new AccountScreen(true); Frames(20); Shot("02c_account");
+        });
+        Try("creator", () => { Game.Screen = new CreatorScreen(1); Frames(10); Shot("03_creator"); });
     }
 
     static void Check(bool ok, string what)
@@ -364,7 +399,7 @@ public static partial class Tester
 
         // walk down the dock
         var dock = S.W.Docks[0];
-        S.Pl.X = 99 * 16 + 8; S.Pl.Y = 120 * 16; S.Pl.Face = Dir.Down;
+        S.Pl.X = S.W.Docks[0].Landing.X; S.Pl.Y = S.W.Docks[0].Landing.Y; S.Pl.Face = Dir.Down;
         Frames(2);
         y0 = S.Pl.Y;
         Hold(KeyboardKey.S, 60);
@@ -450,7 +485,7 @@ public static partial class Tester
         Check(S.P.Visited.Contains("marsh"), "Mossy Marsh discovered");
         // call boat back via dock post
         var post = S.W.Props.First(pp => pp.Kind == "post" && pp.Key == "willow");
-        S.Boat.X = 10 * 16; S.Boat.Y = 10 * 16;
+        S.Boat.X = 160; S.Boat.Y = 160;
         S.CallBoat("willow");
         Check(Vector2.Distance(new Vector2(S.Boat.X, S.Boat.Y), S.W.Docks[0].Moor) < 1, "dock post calls the boat");
 
@@ -465,17 +500,17 @@ public static partial class Tester
         {
             n.GoHome();
             string reg = S.W.RegionAt((int)(n.X / 16), (int)(n.Y / 16));
-            bool reach = Reachable(S, n);
+            bool reach = n.Key == "edda" ? Climb(S, n) : Reachable(S, n);
             Check(reach, $"{n.Name} ({reg}) is reachable on foot");
         }
         foreach (var pr in S.W.Props.Where(pp => pp.Interact != null))
         {
-            bool ok = Reachable(S, pr.InteractPos);
+            bool ok = Reachable(S, pr.InteractPos) || Swims(S, pr.InteractPos, S.W.Docks.MinBy(d => Vector2.Distance(d.Landing, pr.InteractPos)));
             if (!ok) Check(false, $"{pr.Kind} {pr.Key} at {pr.InteractPos} reachable");
         }
 
         // ---- hotbar: number keys + SPACE use
-        S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16; S.P.InBoat = false; S.Menu = null; S.Result = null;
+        S.Pl.X = Sq.X; S.Pl.Y = Sq.Y; S.P.InBoat = false; S.Menu = null; S.Result = null;
         S.P.AddItem("luck_tea", 1);
         S.AutoHotbar("item:luck_tea");
         int teaSlot = S.P.Hotbar.IndexOf("item:luck_tea");
@@ -488,10 +523,7 @@ public static partial class Tester
         Check(S.RodSelected, "slot 1 is the rod again");
 
         // ---- swimming
-        S.Pl.X = 85 * 16; S.Pl.Y = 113 * 16;
-        bool foundShore = false;
-        for (int tx = 87; tx > 72 && !foundShore; tx--)
-            if (S.W.Swimmable(tx, 113) && !S.W.Walkable(tx, 113)) { S.Pl.X = (tx + 1) * 16 + 8; foundShore = true; }
+        var beach = Shore(S); S.Pl.X = beach.X; S.Pl.Y = beach.Y;
         while (S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y))) S.Pl.X += 4;
         Hold(KeyboardKey.A, 70);
         Check(S.Pl.Swimming, $"walking into shallow water starts swimming (x={S.Pl.X:0})");
@@ -597,7 +629,7 @@ public static partial class Tester
 
         // performance
         Game.Settings.Fancy = true;
-        S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16; S.P.Clock = 22;
+        S.Pl.X = Sq.X; S.Pl.Y = Sq.Y; S.P.Clock = 22;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Frames(300);
         double fancyMs = sw.Elapsed.TotalMilliseconds / 300;
@@ -624,7 +656,7 @@ public static partial class Tester
         Vector2 Mid(int i) { var r = Hud.SlotRect(i); return new Vector2(r.CX(), r.CY()); }
         S.Menu = null; S.Result = null; S.P.InBoat = false; S.Boat.Occupied = false; S.Toasts.Clear();
         // ---- dragging the hotbar
-        S.Pl.X = 95 * 16; S.Pl.Y = 113 * 16;
+        S.Pl.X = Sq.X; S.Pl.Y = Sq.Y;
         S.P.Hotbar = new() { "rod:willow", "rod:bamboo", "", "item:luck_tea", "", "", "menu:bag", "menu:bestiary", "menu:map", "menu:quests" };
         S.P.Items["luck_tea"] = 2; S.P.HotbarSel = 0; S.P.Rod = "willow";
         Drag(Mid(0), Mid(4));
@@ -682,18 +714,10 @@ public static partial class Tester
 
         // ---- secrets
         S.P.Visited.Remove("gnome"); S.P.Visited.Remove("duck");
-        string Around(string id)
-        {
-            var isl = World.Islands.First(i => i.Id == id);
-            var img = Raylib.LoadImageFromTexture(S.W.MapFor(S.P));
-            var c = Raylib.GetImageColor(img, (int)(isl.Cx * 2), (int)(isl.Cy * 2));
-            Raylib.UnloadImage(img);
-            return $"{c.R},{c.G},{c.B}";
-        }
-        string sea = "26,58,104";
-        Check(Around("duck") == sea && Around("gnome") == sea, $"undiscovered secret islets aren't on the map ({Around("duck")} / {Around("gnome")})");
-        S.P.Visited.Add("duck");
-        Check(Around("duck") != sea && Around("gnome") == sea, "a secret islet appears on the map once it's been visited");
+        var duckIsle = World.Spot("duck", 0, 0);
+        Check(!S.Explored(duckIsle.X, duckIsle.Y), "undiscovered secret islets lie under fog on the chart");
+        S.Uncover(duckIsle, 16);
+        Check(S.Explored(duckIsle.X, duckIsle.Y) && !S.Explored(World.Spot("gnome", 0, 0).X, World.Spot("gnome", 0, 0).Y), "sailing past lifts the fog there, and only there");
         S.Menu = new MapMenu(S); Frames(3); Shot("53_map_secrets"); S.Menu = null;
         var mound = S.W.Props.First(q => q.Key == "driftwood");
         S.Pl.X = mound.X; S.Pl.Y = mound.Y - 8; S.Pl.Face = Dir.Down; Frames(3);
@@ -739,16 +763,16 @@ public static partial class Tester
         var ends = new List<float>(); var boats = new List<float>();
         foreach (int fps in new[] { 30, 60, 144, 240 })
         {
-            S.Pl.X = 90 * 16; S.Pl.Y = 113 * 16 + 8; S.Pl.Swimming = false; Game.Step(1f / 60);
-            S.Pl.X = 90 * 16; S.Pl.Y = 113 * 16 + 8;
+            S.Pl.X = Lane.X; S.Pl.Y = Lane.Y; S.Pl.Swimming = false; Game.Step(1f / 60);
+            S.Pl.X = Lane.X; S.Pl.Y = Lane.Y;
             Input.SimDown.Add(KeyboardKey.D); for (int i = 0; i < fps; i++) Game.Step(1f / fps); Input.SimDown.Clear();
             ends.Add(S.Pl.X);
-            S.P.InBoat = true; S.Boat.Occupied = true; S.Boat.X = 70 * 16; S.Boat.Y = 150 * 16; S.Boat.Vx = S.Boat.Vy = 0; S.Boat.Heading = 0;
+            S.P.InBoat = true; S.Boat.Occupied = true; S.Boat.X = Sea.X; S.Boat.Y = Sea.Y; S.Boat.Vx = S.Boat.Vy = 0; S.Boat.Heading = 0;
             Input.SimDown.Add(KeyboardKey.D); for (int i = 0; i < fps * 2; i++) Game.Step(1f / fps); Input.SimDown.Clear();
             boats.Add(S.Boat.X); S.P.InBoat = false; S.Boat.Occupied = false;
         }
-        Check(ends.Max() - ends.Min() < 2 && ends.Min() > 90 * 16 + 40, $"walking is the same at 30/60/144/240 fps ({string.Join(", ", ends.Select(e => $"{e:0.0}"))})");
-        Check(boats.Max() - boats.Min() < 4 && boats.Min() > 70 * 16 + 60, $"sailing is the same at 30/60/144/240 fps ({string.Join(", ", boats.Select(e => $"{e:0.0}"))})");
+        Check(ends.Max() - ends.Min() < 2 && ends.Min() > Lane.X + 40, $"walking is the same at 30/60/144/240 fps ({string.Join(", ", ends.Select(e => $"{e:0.0}"))})");
+        Check(boats.Max() - boats.Min() < 4 && boats.Min() > Sea.X + 60, $"sailing is the same at 30/60/144/240 fps ({string.Join(", ", boats.Select(e => $"{e:0.0}"))})");
 
         // ---- upgrading the bag from inside the bag
         S.P.BagLevel = 0; S.P.Coins = 500;
@@ -813,7 +837,7 @@ public static partial class Tester
                 var start = c.Gates[0]; var back = Vector2.Normalize(c.Gates[0] - c.Gates[1]);
                 S.Boat.X = start.X + back.X * 26; S.Boat.Y = start.Y + back.Y * 26; S.Boat.Vx = -back.X * 60; S.Boat.Vy = -back.Y * 60; S.Boat.Heading = MathF.Atan2(-back.Y, -back.X); S.Boat.Wind = 1;
                 S.P.InBoat = true; S.Boat.Occupied = true; S.Pl.X = S.Boat.X; S.Pl.Y = S.Boat.Y;
-                for (int i = 0; i < 60 * 6; i++) { if (S.Race != null) break; Steer(S, start); Frames(1); }
+                for (int i = 0; i < 60 * 6; i++) { if (S.Race != null) break; if (S.RaceHere == c) S.AskRace(); Steer(S, start); Frames(1); }
                 int g = 0;
                 while (S.Race != null && g++ < 60 * 200) { Steer(S, c.Gates[S.Race.Next % c.Gates.Count]); for (int k = 0; k < 3; k++) Game.Step(1 / 60f); if (boat == "skiff" && c.Id == "willow" && g == 60) Shot("c_race"); }
                 Input.SimDown.Clear();
@@ -832,7 +856,7 @@ public static partial class Tester
     {
         foreach (var f in Directory.GetFiles(folder, "*.json"))
         {
-            File.Copy(f, Profile.PathFor(1), true);
+            Profile.Delete(1); File.Copy(f, Path.Combine(Paths.GuestSaves, "slot1.json"), true);
             var p = Profile.Load(1);
             Check(p != null, "an old save loads"); if (p == null) continue;
             long coins = p.Coins; int fish = p.Bag.Count, level = p.Level;
@@ -864,7 +888,7 @@ public static partial class Tester
         void At(float x, float y) { S.Pl.X = x; S.Pl.Y = y; S.CamX = x - Game.VW / 2; S.CamY = y - Game.VH / 2; }
         Frames(90); Shot("a_intro"); S.Menu = null;
         Frames(10); Shot("b_start"); S.P.Stats["h_move"] = 500;
-        At(99 * 16 + 8, 125 * 16); S.Pl.Face = Dir.Right; Frames(60 * 7); Shot("b_dock");
+        At(Deck.X, Deck.Y); S.Pl.Face = Dir.Right; Frames(60 * 7); Shot("b_dock");
         Input.SimDown.Add(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Frames(40); Shot("b_charge"); Input.SimDown.Clear(); Input.SimReleased.Add(KeyboardKey.Space); Frames(5);
         S.Fish.DebugStart(new FishItem { Fid = "sunny_snapper", W = 2, Value = 12 }, new Vector2(S.Pl.X + 60, S.Pl.Y), "coast"); Frames(30); Shot("b_reel"); S.Fish.Cancel();
         S.OnCatch(new CatchResult { Item = new FishItem { Fid = "moonlit_koi", W = 6.42f, Value = 140, Mut = "Shiny" }, Zone = "pond" }); S.ResultT = 1.6f; Frames(2); Shot("c_result"); S.Result = null;
@@ -888,7 +912,7 @@ public static partial class Tester
         S.P.Clock = 22; S.P.AddItem("firework", 3); for (int i = 0; i < 3; i++) { S.UseItem("firework"); Frames(14); } Frames(45); Shot("f_fireworks");
         S.P.Clock = 12; var c = S.Courses[0]; var g0 = c.Gates[0]; S.Boat.X = g0.X - 40; S.Boat.Y = g0.Y - 20; S.P.InBoat = true; S.Boat.Occupied = true; S.Boat.Wind = 0.6f; Frames(40); Shot("g_gate");
         S.P.InBoat = false; S.Boat.Occupied = false;
-        foreach (var (w, h) in new[] { (1280, 720), (1440, 900), (3440, 1440), (2560, 1600) }) { Game.ForcedSize = (w, h); At(97 * 16, 113 * 16); Frames(40); Shot($"h_{w}x{h}"); S.Open(new NpcMenu(S, tob)); Frames(40); Shot($"h_{w}x{h}_npc"); S.Menu = null; }
+        foreach (var (w, h) in new[] { (1280, 720), (1440, 900), (3440, 1440), (2560, 1600) }) { Game.ForcedSize = (w, h); At(Sq.X, Sq.Y); Frames(40); Shot($"h_{w}x{h}"); S.Open(new NpcMenu(S, tob)); Frames(40); Shot($"h_{w}x{h}_npc"); S.Menu = null; }
         Game.ForcedSize = (960, 540); Frames(5);
         Console.WriteLine("ALL OK");
     }
@@ -898,6 +922,40 @@ public static partial class Tester
         Input.SimMouse = at; Frames(1);
         Input.SimMouseDown = true; Frames(1);
         Input.SimMouseDown = false; Frames(2);
+    }
+
+    /// <summary>Walks all the way round and up the mountain with the keys, the way a player would.</summary>
+    static bool Climb(Session S, Npc n)
+    {
+        var m = S.W.Peak; S.Menu = null; S.P.InBoat = false; S.Boat.Occupied = false;
+        S.Pl.X = m.Bx - 150; S.Pl.Y = m.By + 3; Frames(3);
+        bool right = true; int shot = 0;
+        for (int leg = 0; leg < 9; leg++, right = !right)
+        {
+            Input.SimDown.Clear();
+            if (leg > 0) { Check(S.AtTurn, $"turn {leg} of the mountain path says so"); if (leg == 1) Shot("climb_turn"); Input.SimDown.Add(KeyboardKey.W); Frames(4); Input.SimDown.Clear(); }
+            Input.SimDown.Add(right ? KeyboardKey.D : KeyboardKey.A);
+            float last = -1; int still = 0;
+            for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (f == 60 && shot++ < 4) Shot("climb_" + leg); if (Vector2.Distance(new(S.Pl.X, S.Pl.Y), new(n.X, n.Y)) < 22) { Input.SimDown.Clear(); Shot("climb_top"); return true; } }
+        }
+        Input.SimDown.Clear();
+        Console.WriteLine($"  got to {S.Pl.X - m.Bx:0},{S.Pl.Y - m.By:0}");
+        return false;
+    }
+
+    /// <summary>Can you get from the dock to here on foot and by swimming?</summary>
+    static bool Swims(Session S, Vector2 to, Dock from)
+    {
+        const int G = 6; (int, int) K(Vector2 p) => ((int)(p.X / G), (int)(p.Y / G));
+        var seen = new HashSet<(int, int)> { K(from.Landing) }; var q = new Queue<(int, int)>(seen);
+        while (q.Count > 0 && seen.Count < 200000)
+        {
+            var (x, y) = q.Dequeue();
+            if (Vector2.Distance(new(x * G, y * G), to) < 18) return true;
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                if (!seen.Contains((x + dx, y + dy)) && !S.W.Collides(S.Pl.Feet((x + dx) * G, (y + dy) * G), true)) { seen.Add((x + dx, y + dy)); q.Enqueue((x + dx, y + dy)); }
+        }
+        return false;
     }
 
     static bool Reachable(Session S, Npc n) => Reachable(S, new Vector2(n.X, n.Y - 2), n.Solid);

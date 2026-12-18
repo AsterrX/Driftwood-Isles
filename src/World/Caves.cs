@@ -6,7 +6,7 @@ namespace Driftwood;
 /// <summary>The caves under the islands. They live in extra rows below the sea and are reached through cave mouths.</summary>
 public sealed partial class World
 {
-    public const int SeaH = 210;        // rows of the overworld; caves come after
+    public const int SeaH = 420;        // rows of the overworld; caves come after
 
     public sealed class CaveDef
     {

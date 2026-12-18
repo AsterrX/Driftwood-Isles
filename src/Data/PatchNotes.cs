@@ -13,6 +13,23 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.0.0", "18 Dec 2026", "Homeport", new[]
+        {
+            L("key", "Accounts", "Make an account and your anglers follow you to any computer, Mac or Windows. You can still play as a guest."),
+            L("wifi", "Friends from the title", "Pick an angler, then open a room or type a friend's code. Rooms show a Meet up button that takes you to your friends."),
+            L("map", "A bigger sea", "The islands are larger and further apart. The Sea Chart only shows where you've been, and fog hides the rest."),
+            L("snow", "Frostpine mountain", "Walk round and round the mountain to reach the top. At a bend, hold W to go round the back."),
+            L("rod", "Hidden rods", "Five rods are tucked away around the isles: one behind a waterfall, one at the top of a mountain. Rod prices now climb with the islands."),
+            L("crate_gold", "Bait crates", "Fish them up or find them on the shore, from wooden to starlit."),
+            L("bag", "Quick-buy baskets", "Grab bait and drinks by the handful from baskets next to the shops."),
+            L("clock", "Things grow back", "Chests, crates and finds return after a while."),
+            L("ticket", "Two arcades", "On Coral Cay and Lantern Isle. Games of skill, with tickets and a prize rod."),
+            L("ferry", "The ferry", "Sail back to any island you've visited, and your boat comes along."),
+            L("heart", "Sea giants together", "Heave with a friend who has a giant on the line. Each of you earns your own win. Giants now burst out of the water when you land them."),
+            L("shirt", "New look", "Cooler anglers, better boat seats, curved paths, tidier piers, shadows that follow the light, and a cosy new font and menus."),
+            L("flag", "Quieter races", "Races start only when you press E at the flag, so they no longer get in your way at the docks."),
+            L("lantern", "Livelier towns", "Townsfolk hammer, sweep, water plants, read and fish, and there are more traders."),
+        }),
         new("2.0.0", "17 Dec 2026", "The Grand Voyage", new[]
         {
             L("lock", "Sail your way up", "Walls of weather close the later seas. Finish an island's golden star quest and the next one opens. If you sailed ahead before, those islands close again, but you keep all your coins, rods and fish."),

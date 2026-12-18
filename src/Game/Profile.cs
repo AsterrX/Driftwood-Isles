@@ -33,7 +33,7 @@ public class Bounty
 public class Profile
 {
     public int Version { get; set; } = 1;
-    public int MapVersion { get; set; } = 3;
+    public int MapVersion { get; set; } = 4;
     public string Name { get; set; } = "Angler";
     public Look Look { get; set; } = new();
     public double PlayTime { get; set; }
@@ -74,6 +74,7 @@ public class Profile
     public Dictionary<string, long> Stats { get; set; } = new();
     public float LuckHours { get; set; }
     public float CoffeeHours { get; set; }
+    public float JuiceHours { get; set; }
     public float GiantHours { get; set; }
     public float GoldHours { get; set; }
     public float FedHours { get; set; }
@@ -82,6 +83,7 @@ public class Profile
     public Dictionary<string, float> Records { get; set; } = new();     // personal bests
     public Dictionary<string, string> Ghosts { get; set; } = new();     // best laps
     public List<string> Visited { get; set; } = new();
+    public string Explored { get; set; }                               // which parts of the sea chart are filled in
     public List<int> Dig { get; set; } = new();        // where the open treasure map leads: x and y in tiles
     public long SoldTotal { get; set; }
     public string LastIsland { get; set; } = "Willowmere";
@@ -98,32 +100,65 @@ public class Profile
 
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = false };
 
-    public static string PathFor(int slot) => System.IO.Path.Combine(Paths.Saves, $"slot{slot}.json");
+    public Profile Copy() => JsonSerializer.Deserialize<Profile>(ToText(), Opts);
+
+    /// <summary>Where a character lives. Accounts have a folder of their own, so signing in never touches what was here before.</summary>
+    public static string PathFor(int slot, string folder = null) => System.IO.Path.Combine(folder ?? Paths.Saves, $"slot{slot}.dat");
+    static string OldPathFor(int slot) => System.IO.Path.Combine(Paths.GuestSaves, $"slot{slot}.json");
+    static string SealedMark => System.IO.Path.Combine(Paths.Data, "sealed");
 
     public void Save(int slot)
     {
         LastPlayed = DateTime.Now;
-        string p = PathFor(slot), tmp = p + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Opts));
-        File.Move(tmp, p, true);
+        Vault.Write(PathFor(slot), ToText());
     }
 
-    public static Profile Load(int slot)
+    public string ToText() => JsonSerializer.Serialize(this, Opts);
+
+    public static Profile FromText(string text)
     {
+        var pr = JsonSerializer.Deserialize<Profile>(text, Opts);
+        pr?.Sanitize();
+        return pr;
+    }
+
+    public static Profile Load(int slot, string folder = null)
+    {
+        string p = PathFor(slot, folder);
         try
         {
-            string p = PathFor(slot);
-            if (!File.Exists(p)) return null;
-            var pr = JsonSerializer.Deserialize<Profile>(File.ReadAllText(p), Opts);
-            pr?.Sanitize();
+            if (File.Exists(p)) return FromText(Vault.Open(File.ReadAllBytes(p)));
+            // saves from before 3.0 were plain text: taken over once, the original goes to the attic
+            string old = OldPathFor(slot);
+            if (folder != null && folder != Paths.GuestSaves || Account.SignedIn && folder == null || File.Exists(SealedMark) || !File.Exists(old)) return null;
+            string text = File.ReadAllText(old);
+            var pr = FromText(text);
+            if (pr == null) return null;
+            Vault.Write(p, text);
+            string attic = System.IO.Path.Combine(Paths.GuestSaves, "before_3.0");
+            Directory.CreateDirectory(attic);
+            File.Move(old, System.IO.Path.Combine(attic, $"slot{slot}.json"), true);
             return pr;
         }
-        catch { return null; }
+        catch
+        {
+            // don't let the next save overwrite something a person might still want rescued
+            try { if (File.Exists(p)) File.Copy(p, p + ".broken", true); } catch { }
+            return null;
+        }
+    }
+
+    /// <summary>From the first start of 3.0 on, plain text saves aren't accepted any more.</summary>
+    public static void SealOld()
+    {
+        if (File.Exists(SealedMark)) return;
+        for (int i = 0; i < 3; i++) Load(i, Paths.GuestSaves);
+        try { if (Enumerable.Range(0, 3).All(i => !File.Exists(OldPathFor(i)))) File.WriteAllText(SealedMark, ""); } catch { }
     }
 
     public static void Delete(int slot)
     {
-        try { File.Delete(PathFor(slot)); } catch { }
+        try { File.Delete(PathFor(slot)); if (!Account.SignedIn) File.Delete(OldPathFor(slot)); } catch { }
     }
 
     void Sanitize()

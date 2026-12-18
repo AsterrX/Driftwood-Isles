@@ -139,14 +139,14 @@ public static partial class Art
 
     static void BuildBuildings()
     {
-        T["shop"] = TackleShop().ToTexture();
-        T["cottage"] = Cottage().ToTexture();
-        T["hut"] = LogCabin().ToTexture();
-        T["forge"] = Forge().ToTexture();
-        T["shack"] = StiltShack().ToTexture();
+        T["shop"] = Taller(TackleShop(), 78, 10, 5).ToTexture();
+        T["cottage"] = Taller(Cottage(), 77, 9, 1).ToTexture();
+        T["hut"] = Taller(LogCabin(), 77, 12, 6).ToTexture();
+        T["forge"] = Taller(Forge(), 82, 10, 5, 12, 36).ToTexture();
+        T["shack"] = Taller(StiltShack(), 66, 9, 1).ToTexture();
         T["tiki"] = TikiBar().ToTexture();
-        T["pagoda"] = Pagoda().ToTexture();
-        T["teahouse"] = TeaHouse().ToTexture();
+        T["pagoda"] = Taller(Pagoda(), 110, 9, 1).ToTexture();
+        T["teahouse"] = Taller(TeaHouse(), 64, 8, 1).ToTexture();
         T["torii"] = Torii().ToTexture();
         T["stone_lantern"] = StoneLantern().ToTexture();
         T["paper_lantern"] = PaperLantern().ToTexture();
@@ -176,6 +176,7 @@ public static partial class Art
         T["scarecrow"] = Scarecrow().ToTexture();
         T["flowerbed"] = FlowerBed().ToTexture();
         T["nets"] = Nets().ToTexture();
+        BuildExtras();
         Anim["vent"] = Enumerable.Range(0, 6).Select(i => Vent(i).ToTexture()).ToArray();
     }
 

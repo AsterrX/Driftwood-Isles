@@ -5,12 +5,12 @@ namespace Driftwood;
 
 /// <summary>
 /// Boats are small 3D shapes, looked at from a slant and baked to pixel art once for each of 32 headings.
-/// The hull and whatever stands on it (mast, sail, swan neck) are separate, so the sailor can sit between them.
+/// Each is kept as a whole picture, plus whatever of it is nearer to us than the sailor, who sits in between.
 /// </summary>
 public static class BoatArt
 {
-    public const int Dirs = 32, Size = 64;
-    const float Slant = 0.74f;
+    public const int Dirs = 32, Size = 96;
+    const float Slant = 0.74f, Big = 1.36f;     // Big: how many pixels one unit of a shape is in the world
 
     sealed class Shape
     {
@@ -33,14 +33,14 @@ public static class BoatArt
         ["duckboat"] = new() { L = 15, B = 7.6f, Hh = 6, Bow = 1, Hull = "ffd830", Inner = "fff0a0", Rim = "ffe870", Seat = "e8a830", SeatU = -3 },
     };
 
-    static readonly Dictionary<string, (Texture2D hull, Texture2D rig)> baked = new();
+    static readonly Dictionary<string, (Texture2D whole, Texture2D front)> baked = new();
 
     static Shape Of(string id) => shapes.TryGetValue(id, out var s) ? s : shapes["rowboat"];
 
     /// <summary>Where the sailor's feet are on screen, relative to the middle of the boat.</summary>
-    public static Vector2 Seat(string id, float heading) { float u = Of(id).SeatU; return new(MathF.Cos(heading) * u, MathF.Sin(heading) * u * Slant + (id == "icebreaker" ? -1 : 1)); }
-    public static float Length(string id) => Of(id).L;
-    public static float Beam(string id) => Of(id).B;
+    public static Vector2 Seat(string id, float heading) { float u = Of(id).SeatU * Big; return new(MathF.Round(MathF.Cos(heading) * u), MathF.Round(MathF.Sin(heading) * u * Slant)); }
+    public static float Length(string id) => Of(id).L * Big;
+    public static float Beam(string id) => Of(id).B * Big;
 
     static float Beam(Shape s, float u)
     {
@@ -167,48 +167,52 @@ public static class BoatArt
         return null;
     }
 
-    static Canvas Bake(string id, int dir, bool rig)
+    /// <summary>One heading: the whole boat, and the parts of it in front of the sailor.</summary>
+    static (Canvas whole, Canvas front) Bake(string id, int dir, float big)
     {
         var s = Of(id);
-        var c = new Canvas(Size, Size);
-        float a = dir * MathF.PI * 2 / Dirs, co = MathF.Cos(a), si = MathF.Sin(a);
-        int high = rig ? 34 : 14;
-        for (int y = 1; y < Size - 1; y++)
-            for (int x = 1; x < Size - 1; x++)
-                for (float z = high; z >= 0; z -= 0.5f)
+        int size = (int)(Size * big / Big), mid = size / 2, deck = size * 2 / 3;
+        var c = new Canvas(size, size); var near = new bool[size * size];
+        float a = dir * MathF.PI * 2 / Dirs, co = MathF.Cos(a), si = MathF.Sin(a), seat = si * s.SeatU;
+        bool rigged = id is not ("rowboat" or "kayak");
+        for (int y = 1; y < size - 1; y++)
+            for (int x = 1; x < size - 1; x++)
+                for (float z = rigged ? 34 : 14; z >= 0; z -= 0.4f)
                 {
-                    float dx = x + 0.5f - 32, dy = (y + 0.5f - 42 + z) / Slant;
+                    float dx = (x + 0.5f - mid) / big, dy = ((y + 0.5f - deck) / big + z) / Slant;
                     float u = dx * co + dy * si, v = -dx * si + dy * co;
                     if (u is > 24 or < -22 || v is > 12 or < -12) continue;
-                    var col = rig ? RigAt(id, s, u, v, z) : HullAt(id, s, u, v, z);
+                    var rig = rigged ? RigAt(id, s, u, v, z) : null;
+                    var col = rig ?? HullAt(id, s, u, v, z);
                     if (col == null) continue;
                     c.Set(x, y, col.Value);
+                    near[y * size + x] = dy > seat + 1.6f && (rig != null || z > s.Hh - 1.2f || MathF.Abs(v) > Beam(s, u) - 1.6f);
                     break;
                 }
-        return c.Outlined(Pal.Outline);
+        var whole = c.Outlined(Pal.Outline); var front = new Canvas(size, size);
+        bool Near(int x, int y) => x >= 0 && y >= 0 && x < size && y < size && near[y * size + x];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                if (Near(x, y) || whole.Solid(x, y) && !c.Solid(x, y) && (Near(x + 1, y) || Near(x - 1, y) || Near(x, y + 1) || Near(x, y - 1))) front.Set(x, y, whole.Get(x, y));
+        return (whole, front);
     }
 
-    static (Texture2D hull, Texture2D rig) Sheets(string id)
+    static (Texture2D whole, Texture2D front) Sheets(string id)
     {
         if (baked.TryGetValue(id, out var t)) return t;
-        Texture2D Make(bool rig)
-        {
-            var sheet = new Canvas(Size * Dirs, Size);
-            for (int d = 0; d < Dirs; d++) sheet.Blit(Bake(id, d, rig), d * Size, 0, false);
-            return sheet.ToTexture();
-        }
-        bool hasRig = id is not ("rowboat" or "kayak");
-        return baked[id] = (Make(false), hasRig ? Make(true) : default);
+        Canvas a = new(Size * Dirs, Size), b = new(Size * Dirs, Size);
+        var all = new (Canvas whole, Canvas front)[Dirs];
+        Parallel.For(0, Dirs, d => all[d] = Bake(id, d, Big));
+        for (int d = 0; d < Dirs; d++) { a.Blit(all[d].whole, d * Size, 0, false); b.Blit(all[d].front, d * Size, 0, false); }
+        return baked[id] = (a.ToTexture(), b.ToTexture());
     }
 
     /// <summary>A still picture for menus: the whole boat, cropped tightly.</summary>
     public static Canvas Picture(string id, bool up)
     {
-        int d = up ? Dirs * 3 / 4 : 1;
-        var c = Bake(id, d, false);
-        if (id is not ("rowboat" or "kayak")) c.Blit(Bake(id, d, true), 0, 0);
-        int x0 = Size, y0 = Size, x1 = 0, y1 = 0;
-        for (int y = 0; y < Size; y++) for (int x = 0; x < Size; x++) if (c.Solid(x, y)) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+        var c = Bake(id, up ? Dirs * 3 / 4 : 1, 1).whole;
+        int x0 = c.W, y0 = c.H, x1 = 0, y1 = 0;
+        for (int y = 0; y < c.H; y++) for (int x = 0; x < c.W; x++) if (c.Solid(x, y)) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
         var o = new Canvas(x1 - x0 + 1, y1 - y0 + 1);
         for (int y = 0; y < o.H; y++) for (int x = 0; x < o.W; x++) o.Set(x, y, c.Get(x + x0, y + y0));
         return o;
@@ -216,12 +220,10 @@ public static class BoatArt
 
     public static int DirOf(float heading) => ((int)MathF.Round(heading / (MathF.PI * 2) * Dirs) % Dirs + Dirs) % Dirs;
 
-    /// <summary>Draws one layer with the waterline at (x, y).</summary>
-    public static void Draw(string id, float heading, float x, float y, bool rig, Color? tint = null)
+    /// <summary>Draws the boat with its waterline at (x, y): the whole of it, or only what's in front of the sailor.</summary>
+    public static void Draw(string id, float heading, float x, float y, bool front, Color? tint = null)
     {
-        var (hull, top) = Sheets(id);
-        var t = rig ? top : hull;
-        if (t.Id == 0) return;
-        Raylib.DrawTextureRec(t, new Rectangle(DirOf(heading) * Size, 0, Size, Size), new Vector2((int)x - 32, (int)y - 40), tint ?? Color.White);
+        var (whole, near) = Sheets(id);
+        Raylib.DrawTextureRec(front ? near : whole, new Rectangle(DirOf(heading) * Size, 0, Size, Size), new Vector2((int)x - Size / 2, (int)y - Size * 2 / 3 + 3), tint ?? Color.White);
     }
 }

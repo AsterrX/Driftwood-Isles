@@ -8,19 +8,16 @@ public interface IScreen
     void Frame(float dt);
 }
 
-/// <summary>The title screen draws a live, slowly panning view of the islands.</summary>
+/// <summary>An evening at the pier, and a driftwood signpost to choose from.</summary>
 public sealed class TitleScreen : IScreen
 {
-    readonly Session demo;
     float t;
     bool settings, notes;
-    static readonly string[] Parade = { "lily_perch", "moonlit_koi", "glass_jelly", "pearl_clownfish", "aurora_salmon", "phoenix_koi", "starfall_koi" };
+    int sel = -1;
+    readonly float[] nudge = new float[6];
 
     public TitleScreen()
     {
-        var p = new Profile { Clock = 17.6f, Weather = "clear" };
-        p.Flags.Add("intro");
-        demo = new Session(p, -1, Game.W, demo: true);
         Snd.SetTrack("title");
         if (PatchNotes.ShouldShow()) { notes = true; NotesPanel.Reset(); }
     }
@@ -28,28 +25,8 @@ public sealed class TitleScreen : IScreen
     public void Frame(float dt)
     {
         t += dt;
-        demo.Time += dt;
-        demo.CamX = 97 * 16 - Game.VW / 2 + MathF.Sin(t * 0.045f) * 260;
-        demo.CamY = 111 * 16 - Game.VH / 2 + MathF.Sin(t * 0.033f) * 140;
-        demo.Pl.X = -999;
-        foreach (var n in demo.W.Npcs) if (n.NightOnly) n.Visible = false;
-        Snd.Ambient("waves", 0.6f);
-        Snd.Ambient("birds", 0.3f);
-        Render.DrawScene(demo, Game.Settings.Fancy);
-        Render.Composite(demo, Game.Settings.Fancy);
-        Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(20, 14, 40, 70));
-        // logo
-        int bob = (int)(MathF.Sin(t * 1.4f) * 2);
-        string title = "DRIFTWOOD ISLES";
-        Text.Draw(title, Game.VW / 2 + 2, 36 + bob + 3, Pal.A(Pal.Outline, 160), 3, Align.Center);
-        Text.DrawOutlined(title, Game.VW / 2, 36 + bob, Pal.Hex("ffecb4"), Pal.Outline, 3, Align.Center);
-        Text.DrawOutlined("a cozy fishing adventure", Game.VW / 2, 66 + bob, Pal.White, Pal.Outline, 1, Align.Center);
-        for (int i = 0; i < Parade.Length; i++)
-        {
-            float x = Game.VW / 2 - Parade.Length * 22 + i * 44 + 4;
-            float y = 82 + MathF.Sin(t * 2 + i) * 3;
-            FishArt.Draw(Parade[i], null, new Rectangle((int)x - 6, (int)y - 4, 48, 32));
-        }
+        bool window = settings || notes;
+        Harbour.Draw(dt, 0, window ? 90 : 0);
         if (settings)
         {
             var r = Ui.Panel(Ui.Center(340, 242));
@@ -60,88 +37,282 @@ public sealed class TitleScreen : IScreen
         }
         if (notes)
         {
-            Ui.Dim(90);
             if (NotesPanel.Draw()) { notes = false; Snd.Play("close"); }
             return;
         }
-        float by = 128;
-        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by, 120, 16), "Play", true, false, Pal.Accent) || Input.Pressed(KeyboardKey.Enter, KeyboardKey.Space))
-        { Snd.Play("open"); Game.Screen = new SelectScreen(); return; }
-        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 21, 120, 16), "Settings")) { settings = true; }
-        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 42, 120, 16), "What's new")) { notes = true; NotesPanel.Reset(); }
-        if (Ui.Button(new Rectangle(Game.VW / 2 - 60, by + 63, 120, 16), "Quit")) Game.Running = false;
-        Text.Draw("v" + PatchNotes.Short(PatchNotes.Current), Game.VW - 4, Game.VH - 10, Pal.A(Pal.White, 120), 1, Align.Right);
+        Logo.Draw(Game.VW * 0.05f, 18, t, 31);
+        Signpost(dt);
+        if (Cloud.News != null) { Text.DrawOutlined(Cloud.News, Game.VW / 2, Game.VH - 26, Pal.Hex("ffe0a0"), Pal.Outline, 1, Align.Center); if (Input.Click) Cloud.News = null; }
+        Text.DrawOutlined("v" + PatchNotes.Short(PatchNotes.Current), 5, Game.VH - 12, Pal.A(Pal.White, 170), Pal.A(Pal.Outline, 120));
+    }
+
+    /// <summary>Boards nailed to an old mast. The first one is freshly painted.</summary>
+    void Signpost(float dt)
+    {
+        var items = new (string text, string icon, Action go)[]
+        {
+            ("Set sail", "boat", () => Game.Screen = new SelectScreen()),
+            ("Friends", "heart", () => Game.Screen = new FriendsScreen()),
+            (Account.SignedIn ? Account.Name : "Account", "key", () => Game.Screen = new AccountScreen()),
+            ("Settings", "gear", () => settings = true),
+            ("What's new", "quest", () => { notes = true; NotesPanel.Reset(); }),
+            ("Quit", "door", () => Game.Running = false),
+        };
+        int px = (int)(Game.VW * 0.79f), top = Math.Max(36, Game.VH / 2 - 92);
+        Color o = Pal.Outline, wood = Pal.Hex("8a6448");
+        Raylib.DrawRectangle(px - 6, top - 12, 12, Game.VH, o);
+        Raylib.DrawRectangle(px - 5, top - 11, 10, Game.VH, wood);
+        Raylib.DrawRectangle(px - 5, top - 11, 3, Game.VH, Pal.Hex("a88460")); Raylib.DrawRectangle(px + 3, top - 11, 2, Game.VH, Pal.Hex("65463a"));
+        for (int y = top; y < Game.VH; y += 17) Raylib.DrawRectangle(px - 1 + y / 17 % 3, y, 1, 7, Pal.Hex("65463a"));
+        // a gull's favourite spot
+        var gull = Art.Icons.TryGetValue("gull", out var g) ? g : default;
+        Raylib.DrawRectangle(px - 8, top - 15, 16, 4, o); Raylib.DrawRectangle(px - 7, top - 14, 14, 2, Pal.Rope);
+        if (gull.Id != 0) Raylib.DrawTexture(gull, px - gull.Width / 2, top - 14 - gull.Height, Color.White);
+        if (Input.DownK || Input.Pressed(KeyboardKey.Down)) sel = (sel + 1) % items.Length;
+        else if (Input.Up || Input.Pressed(KeyboardKey.Up)) sel = (sel + items.Length * 2 - 1) % items.Length;
+        for (int i = 0; i < items.Length; i++)
+        {
+            bool left = i % 2 == 0, first = i == 0, small = i > 2;
+            int h = first ? 25 : small ? 17 : 20, w = first ? 136 : small ? 98 : 116;
+            int y = top + new[] { 0, 33, 60, 87, 110, 133 }[i];
+            var hit = new Rectangle(left ? px - w + 34 : px - 34, y, w, h);
+            bool hover = Input.Hover(hit);
+            if (hover) sel = i;
+            bool on = sel == i;
+            nudge[i] += ((on ? 1 : 0) - nudge[i]) * Math.Min(1, dt * 14);
+            int dx = (int)MathF.Round(nudge[i] * 5) * (left ? -1 : 1);
+            Plank(new Rectangle(hit.X + dx, y, w, h), left, first ? Pal.Hex("f0b95c") : Pal.Hex(i % 3 == 1 ? "c9a077" : "bd9068"), on);
+            int size = first ? 2 : 1, tx = (int)hit.X + dx + (left ? 14 : 8) + 14;
+            var ink = first ? Pal.Hex("4d2c1c") : on ? Pal.Hex("3a2118") : Pal.Hex("573423");
+            Pics.Icon(items[i].icon, tx - 8 + (first ? 2 : 0), y + h / 2);
+            Text.Draw(Text.Fit(items[i].text, w - 46, size), tx + (first ? 6 : 2), y + (h - 7 * size) / 2, ink, size, Align.Left, Pal.A(Color.White, 70));
+            if (Input.Clicked(hit) || on && Input.Ok && t > 0.2f) { Snd.Play("open"); items[i].go(); return; }
+        }
+    }
+
+    static void Plank(Rectangle r, bool left, Color c, bool on)
+    {
+        int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height;
+        if (on) c = Pal.Mix(c, Color.White, 0.25f);
+        void Shape(int grow, int dy, Color col)
+        {
+            for (int j = -grow; j < h + grow; j++)
+            {
+                int tip = Math.Abs(j - h / 2) * 10 / (h / 2 + 1), notch = Util.Hash01(j / 3, w, 4) < 0.4f ? 1 : 0;
+                int a = left ? tip : notch, b = left ? notch : tip;
+                Raylib.DrawRectangle(x + a - grow, y + j + dy, w - a - b + grow * 2, 1, col);
+            }
+        }
+        Shape(1, 2, new Color(20, 16, 34, 90)); Shape(1, 0, Pal.Outline); Shape(0, 0, c);
+        Raylib.DrawRectangle(x + (left ? 10 : 2), y, w - 12, 1, Pal.Mix(c, Color.White, 0.4f)); Raylib.DrawRectangle(x + (left ? 10 : 2), y + h - 2, w - 12, 2, Pal.Shade(c, 0.78f));
+        for (int i = 0; i < 5; i++)
+        {
+            int gx = x + 12 + (int)(Util.Hash01(i, w + h, 1) * (w - 46)), gy = y + 3 + (int)(Util.Hash01(i, w + h, 2) * (h - 7));
+            Raylib.DrawRectangle(gx, gy, 8 + i * 3, 1, Pal.Shade(c, 0.9f));
+        }
+        int nx = left ? x + w - 8 : x + 6;
+        foreach (int ny in new[] { y + 4, y + h - 6 }) { Raylib.DrawRectangle(nx, ny, 2, 2, Pal.Hex("4c4452")); Raylib.DrawPixel(nx, ny, Pal.Hex("a8a4b4")); }
     }
 }
 
+/// <summary>Your three anglers as photos pegged to a line.</summary>
 public sealed class SelectScreen : IScreen
 {
     readonly Profile[] slots = new Profile[3];
     int confirmDelete = -1;
     float t;
 
-    public SelectScreen()
-    {
-        for (int i = 0; i < 3; i++) slots[i] = Profile.Load(i);
-    }
+    bool loaded;
 
     public void Frame(float dt)
     {
         t += dt;
-        Raylib.BeginTextureMode(Render.Final);
-        Raylib.ClearBackground(Pal.Hex("2b3a5a"));
-        // soft waves backdrop
-        for (int y = 0; y < Game.VH; y += 6)
-            for (int x = 0; x < Game.VW; x += 24)
-                if (Util.Hash01(x / 24, y / 6, 2) > 0.7f)
-                    Raylib.DrawRectangle(x + (int)(MathF.Sin(t + y) * 4), y, 6, 1, new Color(70, 100, 150, 255));
-        Text.DrawOutlined("CHOOSE YOUR ANGLER", Game.VW / 2, 14, Pal.Hex("ffecb4"), Pal.Outline, 2, Align.Center);
-        int cw = 140, gap = 12;
-        float x0 = (Game.VW - (3 * cw + 2 * gap)) / 2f;
+        Harbour.Draw(dt, 1, 40);
+        const int W = 136, H = 182, Gap = 14;
+        float x0 = (Game.VW - (3 * W + 2 * Gap)) / 2f, y0 = (Game.VH - H) / 2f + 8;
+        if (Cloud.Fetching && t < 8)
+        {
+            Text.DrawOutlined("Fetching your anglers...", Game.VW / 2, Game.VH / 2 - 4, Pal.Hex("fff0c8"), Pal.Outline, 1, Align.Center);
+            for (int i = 0; i < 3; i++) Raylib.DrawCircle(Game.VW / 2 - 14 + i * 14, (int)(Game.VH / 2 + 20 + MathF.Sin(t * 6 - i) * 4), 3, Pal.Rope);
+            return;
+        }
+        if (!loaded) { loaded = true; t = 0; for (int i = 0; i < 3; i++) slots[i] = Profile.Load(i); }
+        Line(y0 - 6);
+        Text.DrawOutlined("Who's sailing?", Game.VW / 2, y0 - 34, Pal.Hex("fff0c8"), Pal.Outline, 2, Align.Center);
+        bool busy = false;
         for (int i = 0; i < 3; i++)
         {
-            var r = Ui.Panel(new Rectangle(x0 + i * (cw + gap), 40, cw, 188));
             var p = slots[i];
-            Text.Draw($"SLOT {i + 1}", r.CX(), r.Y + 7, Pal.InkLight, 1, Align.Center);
+            float drop = MathF.Pow(Math.Max(0, 1 - t * 3 + i * 0.35f), 2) * 60;
+            var r = new Rectangle((int)(x0 + i * (W + Gap) + MathF.Round(MathF.Sin(t * 1.1f + i * 1.9f) * 1.2f)), (int)(y0 + Sag(i) - drop), W, H);
+            bool over = confirmDelete < 0 && Input.Hover(r);
+            if (over) r.Y += 2;
+            Card(r);
+            for (int d = -1; d <= 1; d += 2) Peg(r.CX() + d * 42, r.Y);
+            var photo = new Rectangle(r.X + 10, r.Y + 12, Harbour.SnapW, Harbour.SnapH);
+            Raylib.DrawRectangleRec(photo.Inflate(1), Pal.PaperDark);
             if (p == null)
             {
-                Raylib.DrawRectangle((int)r.CX() - 24, (int)r.Y + 32, 48, 48, Pal.PaperDark);
-                Text.Draw("?", r.CX(), r.Y + 44, Pal.InkLight, 3, Align.Center);
-                Text.Draw("Empty slot", r.CX(), r.Y + 92, Pal.InkLight, 1, Align.Center);
-                if (Ui.Button(new Rectangle(r.X + 14, r.Bottom() - 24, cw - 28, 15), "New angler", true, false, Pal.Accent))
-                { Snd.Play("open"); Game.Screen = new CreatorScreen(i); return; }
+                Raylib.DrawRectangleRec(photo, Pal.Hex("e9dcc0"));
+                for (int k = 0; k < 4; k++) Raylib.DrawRectangle((int)photo.X + 14 + k * 24, (int)photo.CY() + (int)(MathF.Sin(t * 1.6f + k) * 2), 14, 1, Pal.Hex("cdb98f"));
+                Text.Draw("Room for", r.CX(), r.Y + 94, Pal.InkLight, 1, Align.Center);
+                Text.Draw("one more", r.CX(), r.Y + 105, Pal.InkLight, 1, Align.Center);
+                if (Ui.Button(new Rectangle(r.X + 14, r.Bottom() - 26, W - 28, 17), "New angler", confirmDelete < 0, false, Pal.Accent)) { Snd.Play("open"); Game.Screen = new CreatorScreen(i); return; }
                 continue;
             }
-            int frame = 1 + (int)(t * 7) % 4;
-            Ui.RRect(new Rectangle(r.CX() - 26, r.Y + 20, 52, 52), Pal.PaperDark);
-            People.DrawIn(p.Look, Dir.Down, frame, new Rectangle(r.CX() - 24, r.Y + 21, 48, 50), 25);
-            float y = r.Y + 78;
-            Text.Draw(Text.Fit(p.Name, cw - 10), r.CX(), y, Pal.Ink, 1, Align.Center); y += 13;
-            Text.Draw($"Level {p.Level}", r.CX(), y, Pal.InkLight, 1, Align.Center); y += 12;
-            Ui.Icon(Art.Icons["coin"], r.X + 12, y - 2); Text.Draw(Util.Coins(p.Coins) + " gold", r.X + 27, y, Pal.Ink); y += 12;
-            Ui.Icon(Art.Icons["clock"], r.X + 12, y - 2); Text.Draw("Played " + Util.PlayTime(p.PlayTime), r.X + 27, y, Pal.Ink); y += 12;
-            Ui.Icon(Art.Icons["book"], r.X + 12, y - 2); Text.Draw($"{p.Journal.Count} species", r.X + 27, y, Pal.Ink); y += 12;
-            Ui.Icon(Art.Icons["map"], r.X + 12, y - 2); Text.Draw(Text.Fit(p.LastIsland, cw - 34), r.X + 27, y, Pal.Ink);
-            if (Ui.Button(new Rectangle(r.X + 10, r.Bottom() - 24, cw - 46, 15), "Play", true, false, Pal.Accent))
+            if (Harbour.Snap(i, p, ref busy) is Texture2D tex)
+            {
+                if (busy) { Harbour.Draw(0, 1, 40); }       // the photo used the screen: paint the scene again
+                Raylib.DrawTexturePro(tex, new Rectangle(0, 0, tex.Width, -tex.Height), photo, Vector2.Zero, 0, Color.White);
+            }
+            if (busy) return;
+            Ui.Frame(photo, Pal.A(Color.White, 60));
+            // a stamp with the level
+            var st = new Rectangle(photo.Right() - 24, photo.Y + 4, 20, 22);
+            Raylib.DrawRectangleRec(st.Inflate(1), Pal.White); for (int k = 0; k < 11; k += 2) { Raylib.DrawRectangle((int)st.X - 1 + k * 2, (int)st.Y - 2, 2, 1, Pal.White); Raylib.DrawRectangle((int)st.X - 1 + k * 2, (int)st.Bottom() + 1, 2, 1, Pal.White); }
+            Raylib.DrawRectangleRec(st, Pal.Hull); Pics.Icon("star", st.CX(), st.Y + 7); Text.Draw(p.Level.ToString(), st.CX() + 1, st.Y + 13, Pal.White, 1, Align.Center);
+            float y = photo.Bottom() + 7;
+            int ns = Text.Width(p.Name, 2) <= W - 16 ? 2 : 1;
+            Text.Draw(Text.Fit(p.Name, W - 12, ns), r.CX(), y + (ns == 1 ? 4 : 0), Pal.Ink, ns, Align.Center); y += 20;
+            Text.Draw(Text.Fit(p.LastIsland, W - 16), r.CX(), y, Pal.Hull, 1, Align.Center); y += 14;
+            void Stat(string icon, string text, float x) { Pics.Icon(icon, x, y + 4); Text.Draw(text, x + 9, y + 1, Pal.Ink); }
+            Stat("coin", Short(p.Coins), r.X + 18); Stat("book", p.Journal.Count.ToString(), r.CX() + 14); y += 14;
+            Stat("clock", Util.PlayTime(p.PlayTime), r.X + 18);
+            if (Ui.Button(new Rectangle(r.X + 12, r.Bottom() - 26, W - 48, 17), "Play", confirmDelete < 0, false, Pal.Accent))
             {
                 Game.Settings.LastSlot = i; Game.Settings.Save();
                 Game.StartSession(p, i);
                 return;
             }
-            if (Ui.Button(new Rectangle(r.Right() - 32, r.Bottom() - 24, 22, 15), "X", true, false, Pal.Warn, "Delete this angler")) confirmDelete = i;
+            if (Ui.Button(new Rectangle(r.Right() - 32, r.Bottom() - 26, 20, 17), "×", confirmDelete < 0, false, Pal.Warn, "Say goodbye to this angler")) confirmDelete = i;
         }
-        if (Ui.Button(new Rectangle(10, Game.VH - 24, 60, 15), "Back") || (Input.Pressed(KeyboardKey.Escape) && confirmDelete < 0))
-        { Game.Screen = new TitleScreen(); }
+        if (Ui.Button(new Rectangle(10, Game.VH - 26, 60, 16), "Back", confirmDelete < 0) || (Input.Pressed(KeyboardKey.Escape) && confirmDelete < 0)) { Snd.Play("close"); Game.Screen = new TitleScreen(); }
         if (confirmDelete >= 0)
         {
             Ui.Dim(150);
-            var r = Ui.Panel(new Rectangle(Game.VW / 2 - 110, 90, 220, 70));
-            Text.Draw($"Delete {slots[confirmDelete].Name}?", r.CX(), r.Y + 10, Pal.Ink, 1, Align.Center);
-            Text.Draw("This can't be undone!", r.CX(), r.Y + 22, Pal.Red, 1, Align.Center);
-            if (Ui.Button(new Rectangle(r.X + 20, r.Bottom() - 24, 80, 15), "Delete", true, false, Pal.Warn))
-            { Profile.Delete(confirmDelete); slots[confirmDelete] = null; confirmDelete = -1; Snd.Play("thud"); }
-            else if (Ui.Button(new Rectangle(r.Right() - 100, r.Bottom() - 24, 80, 15), "Keep") || Input.Pressed(KeyboardKey.Escape)) confirmDelete = -1;
+            var r = Ui.Panel(Ui.Center(220, 76));
+            Text.Draw($"Delete {slots[confirmDelete].Name}?", r.CX(), r.Y + 12, Pal.Ink, 1, Align.Center);
+            Text.Draw("This can't be undone!", r.CX(), r.Y + 26, Pal.Red, 1, Align.Center);
+            if (Ui.Button(new Rectangle(r.X + 20, r.Bottom() - 26, 80, 16), "Delete", true, false, Pal.Warn)) { Profile.Delete(confirmDelete); Cloud.Forgot(confirmDelete); slots[confirmDelete] = null; confirmDelete = -1; Harbour.Reset(); Snd.Play("thud"); }
+            else if (Ui.Button(new Rectangle(r.Right() - 100, r.Bottom() - 26, 80, 16), "Keep") || Input.Pressed(KeyboardKey.Escape)) confirmDelete = -1;
         }
+    }
+
+    public static string Short(long n) => n >= 10_000_000 ? $"{n / 1_000_000}M" : n >= 100_000 ? $"{n / 1000}k" : Util.Coins(n);
+
+    float Sag(int i) => i == 1 ? 7 : 0;
+
+    void Line(float y)
+    {
+        for (int x = 0; x < Game.VW; x++)
+        {
+            float k = (x - Game.VW / 2f) / (Game.VW / 2f);
+            int yy = (int)(y + 10 * (1 - k * k) - 1);
+            Raylib.DrawRectangle(x, yy - 1, 1, 4, Pal.Outline);
+            Raylib.DrawRectangle(x, yy, 1, 2, (x + yy) / 2 % 3 == 0 ? Pal.RopeDark : Pal.Rope);
+        }
+    }
+
+    public static void Card(Rectangle r)
+    {
+        Ui.RRect(new Rectangle(r.X + 2, r.Y + 4, r.Width, r.Height), new Color(16, 20, 40, 90));
+        Ui.RRect(r.Inflate(1), Pal.Outline); Ui.RRect(r, Pal.PaperLight);
+        Raylib.DrawRectangle((int)r.X + 1, (int)r.Bottom() - 2, (int)r.Width - 2, 2, Pal.PaperDark);
+    }
+
+    static void Peg(float x, float y)
+    {
+        Raylib.DrawRectangle((int)x - 3, (int)y - 8, 6, 15, Pal.Outline);
+        Raylib.DrawRectangle((int)x - 2, (int)y - 7, 4, 13, Pal.Hex("d9a96c")); Raylib.DrawRectangle((int)x - 2, (int)y - 7, 1, 13, Pal.Hex("f2cf96"));
+        Raylib.DrawRectangle((int)x - 2, (int)y - 1, 4, 1, Pal.Hex("8a6a4c"));
+    }
+}
+
+/// <summary>Playing together, straight from the title: pick an angler, then open a room or type a friend's code.</summary>
+public sealed class FriendsScreen : IScreen
+{
+    readonly Profile[] slots = new Profile[3];
+    int who;
+    string code = "", error;
+    Session going;
+    float t;
+
+    public FriendsScreen()
+    {
+        for (int i = 0; i < 3; i++) slots[i] = Profile.Load(i);
+        who = Game.Settings.LastSlot is >= 0 and < 3 and var l && slots[l] != null ? l : Array.FindIndex(slots, s => s != null);
+    }
+
+    static Rectangle Box => Ui.Center(372, 216);
+    public static Rectangle OpenSpot => new(Box.X + 24, Box.Y + 172, 120, 18);
+    public static Rectangle JoinSpot => new(Box.X + 202, Box.Y + 172, 120, 18);
+    public bool Connecting => going != null;
+    public string Error => error;
+    public void Type(string text) => code = CodeKeys.Add(code, text);
+
+    public void Frame(float dt)
+    {
+        t += dt;
+        Harbour.Draw(dt, 0.5f, 70);
+        var r = Ui.Panel(Box);
+        Ui.Title(r, "FRIENDS");
+        if (going != null) { Wait(r, dt); return; }
+        if (Ui.CloseButton(r) || Input.Pressed(KeyboardKey.Escape)) { Snd.Play("close"); Game.Screen = new TitleScreen(); return; }
+        Text.Draw("Up to 4 friends in one sea. What you catch, earn and own is always yours.", r.CX(), r.Y + 31, Pal.InkLight, 1, Align.Center);
+        for (int i = 0; i < 3; i++)
+        {
+            var c = new Rectangle(r.X + 24 + i * 109, r.Y + 46, 105, 40);
+            var p = slots[i];
+            bool on = p != null && who == i, hover = Input.Hover(c);
+            Ui.Soft(c.Inflate(on ? 2 : 1), on ? Pal.Hull : Pal.Outline);
+            Ui.Soft(c, on ? Pal.Select : hover ? Pal.White : p == null ? Pal.PaperDark : Pal.PaperLight);
+            if (p == null) Text.Draw("New angler", c.CX(), c.CY() - 4, Pal.InkLight, 1, Align.Center);
+            else
+            {
+                Pics.Head(p.Look, c.X + 20, c.CY() + 1, 2);
+                Text.Draw(Text.Fit(p.Name, 62), c.X + 40, c.Y + 9, Pal.Ink);
+                Pics.Icon("star", c.X + 45, c.Y + 26); Text.Draw(p.Level.ToString(), c.X + 54, c.Y + 23, Pal.InkLight);
+            }
+            if (!Input.Clicked(c)) continue;
+            Snd.Play("click");
+            if (p == null) { Game.Screen = new CreatorScreen(i, friends: true); return; }
+            who = i;
+        }
+        bool ready = who >= 0;
+        var a = new Rectangle(r.X + 12, r.Y + 96, 144, 106); var b = new Rectangle(r.X + 164, r.Y + 96, 196, 106);
+        Ui.Panel(a, Style.Inset, false); Ui.Panel(b, Style.Inset, false);
+        Text.Draw("Be the host", a.CX(), a.Y + 8, Pal.Ink, 1, Align.Center);
+        Pics.Icon("lantern", a.CX(), a.Y + 42 + MathF.Sin(t * 2), 2);
+        if (Ui.Button(OpenSpot, "Open a room", ready, false, Pal.Accent)) { Go(s => s.OpenRoom()); return; }
+        Text.Draw("Join with a code", b.CX(), b.Y + 8, Pal.Ink, 1, Align.Center);
+        CodeKeys.Typing(ref code, ref error);
+        CodeKeys.Draw(code, b.CX(), b.Y + 24, t, true);
+        bool full = ready && code.Length == RelayLink.CodeLength;
+        if (Ui.Button(JoinSpot, "Join", full, false, Pal.Accent) || full && Input.Pressed(KeyboardKey.Enter)) { Go(s => s.JoinRoom(code)); return; }
+        if (error != null) { var e = new Rectangle(r.CX() - 110, r.Bottom() - 6, 220, 15); Ui.Soft(e.Inflate(1), Pal.Outline); Ui.Soft(e, Pal.Warn); Text.Draw(error, e.CX(), e.Y + 4, Pal.Ink, 1, Align.Center); }
+    }
+
+    void Go(Action<Session> start)
+    {
+        error = null;
+        Game.Settings.LastSlot = who; Game.Settings.Save();
+        going = new Session(Profile.Load(who), who, Game.W);
+        start(going);
+    }
+
+    void Wait(Rectangle r, float dt)
+    {
+        going.NetTick(dt);
+        if (going.Online)
+        {
+            if (going.IsHost) going.Menu ??= new FriendsMenu(going);
+            Game.Play(going);
+            return;
+        }
+        if (going.Net == Session.Link.Off) { error = going.NetError ?? "Can't connect. Are you online?"; going = null; return; }
+        for (int i = 0; i < 3; i++) Raylib.DrawCircle((int)r.CX() - 16 + i * 16, (int)(r.CY() + MathF.Sin(t * 6 - i) * 6), 4, i == 1 ? Pal.Accent : Pal.HullLight);
+        Text.Draw("Rowing over...", r.CX(), r.CY() + 22, Pal.InkLight, 1, Align.Center);
+        if (Ui.Button(new Rectangle(r.CX() - 40, r.Bottom() - 30, 80, 16), "Cancel") || Input.Pressed(KeyboardKey.Escape)) { going.LeaveRoom(); going = null; }
     }
 }
 
@@ -153,9 +324,11 @@ public sealed class CreatorScreen : IScreen
     float t;
     static readonly string[] Names = { "Marina", "Finn", "Coral", "Rowan", "Juniper", "Basil", "Willow", "Pebble", "Sunny", "Kai", "Maple", "Bramble" };
 
-    public CreatorScreen(int slot)
+    readonly bool friends;
+
+    public CreatorScreen(int slot, bool friends = false)
     {
-        this.slot = slot;
+        this.slot = slot; this.friends = friends;
         name = Util.Pick(Names);
         LookEditor.Randomize(look, null);
         look.Hat = "straw"; look.HatColor = "f2cf6b";
@@ -164,8 +337,7 @@ public sealed class CreatorScreen : IScreen
     public void Frame(float dt)
     {
         t += dt;
-        Raylib.BeginTextureMode(Render.Final);
-        Raylib.ClearBackground(Pal.Hex("2b3a5a"));
+        Harbour.Draw(dt, 1, 40);
         var r = Ui.Panel(Ui.Center(400, 258));
         Ui.Title(r, "NEW ANGLER");
         // name field
@@ -179,16 +351,16 @@ public sealed class CreatorScreen : IScreen
         if (Ui.Button(new Rectangle(nf.Right() + 6, nf.Y + 1, 56, 13), "Random")) name = Util.Pick(Names);
         LookEditor.Draw(new Rectangle(r.X + 12, r.Y + 56, r.Width - 24, 140), look, null, dt);
         bool ok = name.Trim().Length > 0;
-        if (Ui.Button(new Rectangle(r.Right() - 100, r.Bottom() - 22, 88, 15), "Start!", ok, false, Pal.Accent) || (ok && Input.Pressed(KeyboardKey.Enter)))
+        if (Ui.Button(new Rectangle(r.Right() - 100, r.Bottom() - 22, 88, 15), friends ? "Done" : "Start!", ok, false, Pal.Accent) || (ok && Input.Pressed(KeyboardKey.Enter)))
         {
             var p = new Profile { Name = name.Trim(), Look = look };
             p.Save(slot);
             Game.Settings.LastSlot = slot; Game.Settings.Save();
             Snd.Play("quest");
-            Game.StartSession(p, slot);
+            if (friends) Game.Screen = new FriendsScreen(); else Game.StartSession(p, slot);
             return;
         }
-        if (Ui.Button(new Rectangle(r.X + 12, r.Bottom() - 22, 60, 15), "Back") || Input.Pressed(KeyboardKey.Escape)) Game.Screen = new SelectScreen();
+        if (Ui.Button(new Rectangle(r.X + 12, r.Bottom() - 22, 60, 15), "Back") || Input.Pressed(KeyboardKey.Escape)) Game.Screen = friends ? new FriendsScreen() : new SelectScreen();
         Text.Draw("Tip: change your look any time at the mirror by your cottage.", r.CX(), r.Bottom() - 34, Pal.InkLight, 1, Align.Center);
     }
 }
@@ -217,6 +389,6 @@ public sealed class PlayScreen : IScreen
         if (S.TravelDark > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(8, 6, 12, (int)(255 * S.TravelDark)));
         if (S.Fade > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(20, 16, 30, (int)(255 * Math.Min(1, S.Fade))));
         if (S.WantsQuit) { S.LeaveRoom(wait: true); S.Save(); Game.Running = false; }
-        if (S.WantsTitle) { S.LeaveRoom(); S.Save(); Game.Screen = new TitleScreen(); }
+        if (S.WantsTitle) { S.LeaveRoom(); S.Save(); Cloud.Playing(-1); Cloud.Pull(); Harbour.Reset(); Game.Screen = new TitleScreen(); }
     }
 }

@@ -60,13 +60,19 @@ public sealed partial class Session
     public float Shake;
     public bool InBoat => P.InBoat;
     /// <summary>Where the player's feet are drawn: on the ground, in the air, or on the boat's bench.</summary>
+    /// <summary>How far above the feet the top of the head is.</summary>
+    public float Head => InBoat ? 23 : Pl.Swimming ? 18 : 33;
     public Vector2 Body => InBoat ? Boat.Seat(Time) : new Vector2(Pl.X, Pl.Y - Pl.Lift);
 
     public static readonly Dictionary<string, double> WeatherWeights = new() { ["clear"] = 48, ["cloudy"] = 24, ["rain"] = 20, ["fog"] = 6, ["starfall"] = 2 };
     public const float DayLength = 720f;
 
+    /// <summary>Where a new character begins: on Willowmere's square.</summary>
+    public static readonly Vector2 Start = World.Spot("willow", -1.5f, 6.4f);
+
     public Session(Profile p, int slot, World w, bool demo = false)
     {
+        bool moved = false;
         P = p; Slot = slot; W = w;
         Pl.Look = p.Look;
         Fish = new Fishing(this);
@@ -80,13 +86,30 @@ public sealed partial class Session
                 if (!P.QuestsDone.Contains(story) && !P.QuestsDone.Contains(World.SealById[isle].Opens)) P.Visited.Remove(isle);
             P.X = -1; P.InBoat = false;
         }
+        if (P.MapVersion < 4)
+        {
+            // map version 4: every island grew and moved. Start at home, keep the chart of every place you've been,
+            // swap an open treasure map for a fresh one, and time the races again on the new courses
+            P.MapVersion = 4;
+            P.X = -1; P.InBoat = false;
+            if (P.Dig.Count > 0) P.Dig.Clear();
+            foreach (var k in P.Records.Keys.Where(k => k.StartsWith("race_")).ToList())
+            {
+                var isle = k[5..]; float old = P.Records[k];
+                P.Stats["medal_" + isle] = OldMedal(isle, old, P.Ghosts.GetValueOrDefault(isle)); P.Records.Remove(k);
+            }
+            P.Ghosts.Clear();
+            moved = true;
+        }
+        LoadExplored();
+        if (moved) foreach (var v in P.Visited) UncoverIsland(v);
         if (P.X < 0)
         {
-            P.X = 93 * World.TS + 8; P.Y = 113 * World.TS + 6;
+            (P.X, P.Y) = (Start.X, Start.Y);
             P.BoatX = dock.Moor.X; P.BoatY = dock.Moor.Y; P.BoatVertical = dock.MoorVertical;
         }
         Pl.X = P.X; Pl.Y = P.Y;
-        if (!P.InBoat && W.Collides(Pl.Feet(Pl.X, Pl.Y), true)) { Pl.X = 93 * World.TS + 8; Pl.Y = 113 * World.TS + 6; }
+        if (!P.InBoat && W.Collides(Pl.Feet(Pl.X, Pl.Y), true)) { Pl.X = Start.X; Pl.Y = Start.Y; }
         Boat.X = P.BoatX; Boat.Y = P.BoatY; Boat.Vertical = P.BoatVertical; Boat.Id = P.Boat;
         Boat.Occupied = P.InBoat;
         if (W.BoatBlocked(Boat.Hull(Boat.X, Boat.Y))) Unstick();
@@ -98,6 +121,7 @@ public sealed partial class Session
         ApplyWorldFlags();
         LayCourses();
         PlaceLegends();
+        StartWalking();
         foreach (var b in W.Balls) b.Reset();
         CamX = Pl.X - Game.VW / 2f; CamY = Pl.Y - Game.VH / 2f;
         lastRegion = W.RegionAt((int)(Pl.X / 16), (int)(Pl.Y / 16));
@@ -117,7 +141,7 @@ public sealed partial class Session
     {
         foreach (var p in W.Props)
         {
-            if (p.Kind == "chest") p.Tex = Art.T[P.Flag("chest_" + p.Key) ? "chest_open" : p.Key == "driftwood" ? "mound" : "chest"];
+            if (p.Kind == "chest") p.Tex = Art.T[ChestEmpty(p.Key) ? "chest_open" : p.Key == "driftwood" ? "mound" : "chest"];
             if (p.Kind == "altar")
             {
                 p.LightList.Clear();
@@ -156,7 +180,7 @@ public sealed partial class Session
         P.Coins += n;
         P.AddStat("earned", n);
         if (sound) Snd.Play("coin");
-        FloatAt($"+{n}c", Pl.X, Pl.Y - 24, Pal.Gold);
+        FloatAt($"+{n}c", Pl.X, Pl.Y - 30, Pal.Gold);
     }
 
     public bool Spend(long n)
@@ -449,6 +473,14 @@ public sealed partial class Session
             P.Bag.Add(new FishItem { Uid = P.NextUid++, Fid = c.Item.Fid, W = c.Item.W, Mut = c.Item.Mut, Value = c.Item.Value, Day = P.Day });
             c.Note2 = "An echo! You caught it twice."; Snd.Play("sparkle");
         }
+        if (Rod.Ability == "Spore Cloud") Spores = true;
+        if (Rod.Ability == "Lucky Seven" && !f.Junk && f.Zone != "legend")
+        {
+            P.AddStat("sevens"); long left = 7 - P.Stat("sevens") % 7;
+            if (left == 7) { c.Item.Value *= 3; c.Note2 = "LUCKY SEVEN! Worth triple."; Snd.Play("tada", 1.2f, 0.6f); Burst(Pl.X, Pl.Y - 20, Pal.Hex("ff70c0"), 24, 80); }
+            else if (left <= 2) c.Note2 = left == 1 ? "The next one is worth triple!" : "Two more until the jackpot...";
+        }
+        FishUpCrate(c, f);
         // bait is consumed on a catch
         var b = Bait;
         if (b != null)
@@ -534,8 +566,9 @@ public sealed partial class Session
         P.X = Pl.X; P.Y = Pl.Y;
         P.BoatX = Boat.X; P.BoatY = Boat.Y; P.BoatVertical = Boat.Vertical;
         P.Look = Pl.Look;
+        SaveExplored();
         var reg = Region;
         if (World.RegionNames.TryGetValue(reg ?? "", out var nm)) P.LastIsland = nm;
-        try { P.Save(Slot); } catch { }
+        try { P.Save(Slot); Cloud.Saved(Slot, false); } catch { }
     }
 }

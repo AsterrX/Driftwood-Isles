@@ -1,6 +1,8 @@
 // The Driftwood Isles relay: passes messages between friends who share a room code.
-// It keeps no accounts, no names and no history. A room exists only while someone is in it.
+// Rooms keep no names and no history, and exist only while someone is in them. Accounts are in accounts.js.
 import { DurableObject } from "cloudflare:workers";
+import { api } from "./accounts.js";
+export { Account, Gate } from "./accounts.js";
 
 const MAX_PLAYERS = 4;
 const MAX_SIZE = 8192;      // characters in one message
@@ -12,6 +14,7 @@ const TAKEN = 4001, VERSION = 4002, FULL = 4003, NO_ROOM = 4004, TOO_MUCH = 4008
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) return api(request, env, url);
     const room = url.pathname.match(/^\/room\/([A-HJ-NP-Z2-9]{5})$/);
     if (!room) return new Response("Driftwood Isles relay\n");
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket\n", { status: 426 });

@@ -56,13 +56,13 @@ public static partial class Tester
         Friend F() => N.Here.FirstOrDefault();
         Session Fp() => F().Puppet;
         Play(0.3f);
-        Put(97 * 16 + (host ? 0 : 40), 113 * 16);
+        Put(Tester.Sq.X + (host ? 0 : 40), Tester.Sq.Y);
         Console.WriteLine($"  islands {N.W.T.Aggregate(17, (a, b) => a * 31 + b):x} {N.W.Props.Aggregate(17, (a, b) => ((a * 31 + (int)MathF.Round(b.X)) * 31 + (int)MathF.Round(b.Y)) * 31 + b.Kind.Sum(c => c)):x}");
 
         // ---- rooms, through the real menu
-        N.Open(new FriendsMenu(N)); Play(0.2f);
         if (host)
         {
+            N.Open(new FriendsMenu(N)); Play(0.2f);
             Shot("n_menu");
             Click(Centre(FriendsMenu.OpenTile)); Input.SimMouse = null;
             Check(Play(10, () => N.Online), "a room opens");
@@ -73,17 +73,22 @@ public static partial class Tester
         {
             Play(40, () => File.Exists(Path.Combine(meet, "code")));
             string code = File.ReadAllText(Path.Combine(meet, "code"));
-            Click(Centre(FriendsMenu.JoinTile)); Input.SimMouse = null;
-            var m = (FriendsMenu)N.Menu;
-            m.Type("22222"); Play(0.2f); Key(KeyboardKey.Enter);
-            Check(Play(10, () => N.NetError != null) && !N.Online, "a wrong code says so: " + N.NetError);
+            // joining happens on the title screen
+            N.Save();
+            var f = new FriendsScreen(); Game.Screen = f; Play(0.3f); Shot("n_title");
+            f.Type("22222"); Play(0.2f); Click(Centre(FriendsScreen.JoinSpot)); Input.SimMouse = null;
+            Check(Play(10, () => f.Error != null) && Game.Screen == f, "a wrong code says so: " + f.Error);
             Shot("n_wrong");
-            N.JoinRoom(code);
-            Check(Play(10, () => N.Online), "the right code gets you in");
+            for (int i = 0; i < 5; i++) { Key(KeyboardKey.Backspace); Play(0.1f); }
+            f.Type(code); Play(0.2f); Key(KeyboardKey.Enter);
+            Check(Play(10, () => Game.Screen is PlayScreen), "the right code gets you in");
+            N = ((PlayScreen)Game.Screen).S; N.Menu = null;
+            Check(N.Online && N.P.Name == "Wren", "with the angler you picked");
         }
         Check(Play(60, () => N.Here.Count() == 1), "we can see each other");
         Check(F().Name == (host ? "Wren" : "Robin") && F().Hello.Level == (host ? 3 : 6) && Fp().Pl.Look.Hair == (host ? "long" : "short"), "with the right name, level and looks");
         Check(N.IsHost == host, "the one who opened the room is the host");
+        if (!host) N.Open(new FriendsMenu(N));
         Play(0.5f); Shot("n_room2"); N.Menu = null;
         Meet("together");
 
@@ -101,7 +106,7 @@ public static partial class Tester
         Meet("rest");
 
         // ---- walking
-        Put(97 * 16 + (host ? 0 : 60), 113 * 16); Meet("walk0");
+        Put(Tester.Sq.X + (host ? 0 : 60), Tester.Sq.Y); Meet("walk0");
         if (host) { float x0 = N.Pl.X; Hold(KeyboardKey.D, 1.2f); Meet("walk"); }
         else
         {
@@ -112,12 +117,12 @@ public static partial class Tester
             Meet("walk");
         }
         Play(0.6f); Meet("walked");
-        Check(MathF.Abs(F().Puppet.Pl.Y - 113 * 16) < 3 && !Fp().Pl.Moving, "and stops where they stopped");
+        Check(MathF.Abs(F().Puppet.Pl.Y - Tester.Sq.Y) < 3 && !Fp().Pl.Moving, "and stops where they stopped");
 
         // ---- feelings, bonks, fireworks, ball
         if (host) N.Feel("laugh"); else Check(Play(3, () => Fp().Emote == "laugh" && Fp().EmoteT > 0), "feelings show"); Play(0.2f); if (!host) Shot("n_feel");
         Meet("feel");
-        Put(97 * 16 + (host ? 0 : 14), 113 * 16, host ? Dir.Right : Dir.Left); Play(0.7f); Meet("bonk0");
+        Put(Tester.Sq.X + (host ? 0 : 14), Tester.Sq.Y, host ? Dir.Right : Dir.Left); Play(0.7f); Meet("bonk0");
         if (host)
         {
             var bat = new FishItem { Uid = N.P.NextUid++, Fid = "manta_ray", W = 60, Value = 80 }; N.P.Bag.Add(bat); N.AddToHotbar("fish:" + bat.Uid, true, true);
@@ -137,14 +142,14 @@ public static partial class Tester
         Check(Vector2.Distance(new(there[0], there[1]), new(ball.X, ball.Y)) < 6, $"and ends up in the same place (here {ball.X:0},{ball.Y:0}, there {there[0]:0},{there[1]:0})");
 
         // ---- villagers walk the same way
-        Put(97 * 16 + (host ? 0 : 30), 113 * 16 + 4); Play(8); Meet("npc0");
+        Put(Tester.Sq.X + (host ? 0 : 30), Tester.Sq.Y + 4); Play(8); Meet("npc0");
         File.WriteAllText(Path.Combine(meet, role + ".npc"), string.Join(' ', N.W.Npcs.Select(n => $"{n.X:0} {n.Y:0}"))); Meet("npc1");
         var na = File.ReadAllText(Path.Combine(meet, "host.npc")).Split(' ').Select(float.Parse).ToArray(); var nb = File.ReadAllText(Path.Combine(meet, "guest.npc")).Split(' ').Select(float.Parse).ToArray();
         float worst = Enumerable.Range(0, na.Length / 2).Max(i => Vector2.Distance(new(na[i * 2], na[i * 2 + 1]), new(nb[i * 2], nb[i * 2 + 1])));
         Check(worst < 24, $"villagers are in the same places (at most {worst:0}px apart)");
 
         // ---- fishing side by side
-        Put(99 * 16 + 8, 125 * 16 + (host ? 0 : -26), Dir.Right); Play(0.7f); Meet("fish0");
+        Put(Tester.Deck.X, Tester.Deck.Y + (host ? 0 : -26), Dir.Right); Play(0.7f); Meet("fish0");
         Check(N.Company, "fishing together is luckier");
         if (host)
         {
@@ -168,12 +173,12 @@ public static partial class Tester
         Meet("derby2"); Play(1);
 
         // ---- race
-        var c = N.Courses[0]; var start = c.Gates[0]; var back = Vector2.Normalize(c.Gates[0] - c.Gates[1]); var side = new Vector2(-back.Y, back.X);
+        bool asked = false; var c = N.Courses[0]; var start = c.Gates[0]; var back = Vector2.Normalize(c.Gates[0] - c.Gates[1]); var side = new Vector2(-back.Y, back.X);
         N.P.Boat = N.Boat.Id = host ? "skiff" : "sailboat"; if (!N.P.Boats.Contains(N.P.Boat)) N.P.Boats.Add(N.P.Boat);
         var at = start + back * 50 + side * (host ? 12 : -12);
         N.Boat.X = at.X; N.Boat.Y = at.Y; N.Boat.Vx = N.Boat.Vy = 0; N.Boat.Heading = MathF.Atan2(-back.Y, -back.X); N.P.InBoat = N.Boat.Occupied = true; N.Pl.X = at.X; N.Pl.Y = at.Y;
         Play(1); Check(Fp().InBoat && Fp().Boat.Id == (host ? "sailboat" : "skiff"), "you see their boat"); Meet("race0");
-        if (host) Play(6, () => { Steer(N, start); return N.LineT > 0; });
+        if (host) Play(6, () => { Steer(N, start); if (N.RaceHere != null) { if (!asked) { asked = true; Shot("n_race_ask"); } Key(KeyboardKey.E); } return N.LineT > 0; });
         Check(Play(6, () => N.LineT > 0), "boats at the start line up together"); Input.SimDown.Clear(); Play(0.4f); Shot("n_lineup");
         Check(Play(4, () => N.Race != null), "and go at the same time");
         bool shot = false, win = false;
@@ -183,9 +188,30 @@ public static partial class Tester
         Check(N.Banner == (host ? "1st!" : "2nd!"), "in the right place");
         Meet("raced");
 
+        // ---- a legend, pulled in together
+        Session.ShowReveals = true; var lg = Session.Legends[0]; N.Race = null; N.Result = null; N.Fish.Cancel();
+        N.Boat.X = lg.X + (host ? -60 : 70); N.Boat.Y = lg.Y + (host ? 10 : 40); N.Boat.Vx = N.Boat.Vy = 0; N.P.InBoat = N.Boat.Occupied = true; N.Pl.X = N.Boat.X; N.Pl.Y = N.Boat.Y; N.Pl.Face = host ? Dir.Right : Dir.Left; Play(1); Meet("boss0");
+        if (host)
+        {
+            if (!N.P.Rods.Contains("leviathan")) N.P.Rods.Add("leviathan"); N.AddToHotbar("rod:leviathan", true, true); N.Fish.Aim = new(1, 0); N.Fish.DebugBoss(lg, new(lg.X, lg.Y));
+            Play(6, () => !N.Fish.Rising); N.Fish.Loss = 0; N.Fish.Gain = 0; N.Fish.SnapAt = -1; float p0 = N.Fish.Progress; Meet("boss1");
+            Check(Play(12, () => N.Fish.Progress > p0 + 0.1f), $"a friend's pulls move the fight ({p0:0.00} to {N.Fish.Progress:0.00})"); Shot("n_boss_host"); Meet("boss2");
+            N.Fish.Phase = 2; N.Fish.Gain = 5; Play(8, () => { N.Fish.Progress = 1; N.Fish.BarX = Math.Clamp(N.Fish.FishX - N.Fish.BarW / 2, 0, 1 - N.Fish.BarW); return N.Fish.State == "haul"; });
+            Check(Play(6, () => N.Result != null) && N.LegendBeaten(lg.Id), "and it's landed"); N.Result = null; Meet("boss3");
+        }
+        else
+        {
+            Check(Play(5, () => F().Boss == lg && Fp().Fish.Rising), "you see it rise on their hook"); Play(2, () => Fp().Fish.RiseT > 1.8f); Shot("n_boss_rise"); Meet("boss1");
+            Check(Play(3, () => N.Helping == F()), "and you can grab the line"); long c0 = N.P.Coins; int good = 0;
+            Play(12, () => { if (N.BeatNow > 0.94f) { Key(KeyboardKey.E); if (N.MyHeaves > good) { good = N.MyHeaves; if (good == 3) Shot("n_boss_help"); } } return good >= 5; });
+            Check(good >= 5, $"pulling on the beat works ({good})"); Meet("boss2");
+            Check(Play(14, () => N.P.Coins > c0), $"helpers get a share (+{N.P.Coins - c0}c)"); Check(!N.LegendBeaten(lg.Id), "but it's still theirs to beat"); Shot("n_boss_share"); Meet("boss3");
+        }
+        Session.ShowReveals = false;
+
         // ---- map and a dropped connection
         N.Open(new MapMenu(N)); Play(0.3f); Shot("n_map"); N.Menu = null;
-        Put(97 * 16 + (host ? 0 : 40), 113 * 16); Play(0.5f); Meet("drop0");
+        Put(Tester.Sq.X + (host ? 0 : 40), Tester.Sq.Y); Play(0.5f); Meet("drop0");
         if (!host) { N.DropForTest(); Check(Play(10, () => N.Net == Session.Link.On && N.Here.Count() == 1), "a lost connection comes back by itself"); }
         else Play(3);
         Meet("drop1"); Play(1); Check(N.Here.Count() == 1 && N.Friends.Count == 1, "and nobody is there twice");
@@ -200,7 +226,7 @@ public static partial class Tester
     /// <summary>Three strangers send nonsense (relay/test/noise.js); the game has to shrug it off.</summary>
     static void Noise()
     {
-        Put(97 * 16, 113 * 16);
+        Put(Tester.Sq.X, Tester.Sq.Y);
         N.OpenRoom();
         if (!Play(10, () => N.Online)) { Check(false, "a room opens"); return; }
         File.WriteAllText(Path.Combine(meet, "code.tmp"), N.RoomCode); File.Move(Path.Combine(meet, "code.tmp"), Path.Combine(meet, "code"));

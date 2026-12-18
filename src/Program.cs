@@ -49,13 +49,19 @@ public static partial class Game
         if (shotsDir != null) { Tester.Run(shotsDir); Raylib.CloseWindow(); return; }
         for (int i = 0; i < args.Length; i++)
             if (args[i] == "--export-icon" && i + 1 < args.Length) { AppIcon().Scaled(16).SavePng(args[i + 1]); Raylib.CloseWindow(); return; }
-        Screen = new TitleScreen();
+        Account.Load();
+        Profile.SealOld();
+        Cloud.Pull();
+        if (!Account.SignedIn && !Settings.AskedAccount) { Settings.AskedAccount = true; Settings.Save(); Screen = new AccountScreen(welcome: true); }
+        else Screen = new TitleScreen();
         while (Running && !Raylib.WindowShouldClose())
         {
             float dt = Math.Min(0.1f, Raylib.GetFrameTime());
             Step(dt);
         }
-        if (Screen is PlayScreen ps) { ps.S.LeaveRoom(wait: true); ps.S.Save(); }
+        if (Screen is PlayScreen ps) { ps.S.LeaveRoom(wait: true); ps.S.Save(); Cloud.Saved(ps.S.Slot, true); }
+        // what was saved last goes online before the window closes; if it can't, it goes next time
+        if (Account.SignedIn) { Account.Finish(2500); if (Screen is PlayScreen last) { Cloud.Saved(last.S.Slot, true); Account.Finish(2500); } }
         RememberWindowSize();
         Settings.Save();
         Raylib.CloseAudioDevice();
@@ -165,6 +171,7 @@ public static partial class Game
         Input.Update(scale, offset);
         if (Raylib.IsKeyPressed(KeyboardKey.F11)) { Settings.Fullscreen = !Settings.Fullscreen; ApplyFullscreen(); }
         Snd.Update(dt);
+        Account.Update();
         Ui.BeginFrame();
         Screen.Frame(dt);
         Ui.EndFrame();
@@ -177,6 +184,12 @@ public static partial class Game
     public static void StartSession(Profile p, int slot)
     {
         var s = new Session(p, slot, W);
+        Play(s);
+    }
+
+    public static void Play(Session s)
+    {
+        Cloud.Playing(s.Slot);
         Screen = new PlayScreen(s);
     }
 

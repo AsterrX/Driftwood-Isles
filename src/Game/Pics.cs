@@ -30,14 +30,13 @@ public static class Pics
         Raylib.DrawTexturePro(t, new Rectangle(0, 0, t.Width, t.Height), new Rectangle((int)(cx - t.Width * scale / 2f), (int)(cy - t.Height * scale / 2f), t.Width * scale, t.Height * scale), Vector2.Zero, 0, tint ?? Color.White);
     }
 
-    public static void Rod(string id, float cx, float cy)
+    public static void Rod(string id, float cx, float cy) { var t = RodArt.Icon(id); Raylib.DrawTexture(t, (int)cx - t.Width / 2, (int)cy - t.Height / 2, Color.White); }
+
+    /// <summary>A rod in all its glory. shape: only its dark outline, for the ones you haven't found.</summary>
+    public static void RodCard(string id, float cx, float cy, int scale = 2, bool shape = false)
     {
-        var rd = Items.RodById[id];
-        var a = new Vector2((int)cx - 6, (int)cy + 6); var b = new Vector2((int)cx + 6, (int)cy - 6);
-        Raylib.DrawLineEx(a + new Vector2(0, 1), b + new Vector2(0, 1), 3, Pal.Outline);
-        Raylib.DrawLineEx(a, b, 1.5f, Pal.Hex(rd.Color));
-        Raylib.DrawLineV(b, b + new Vector2(1, 8), Pal.Hex(rd.LineA));
-        Raylib.DrawCircle((int)a.X + 3, (int)a.Y - 2, 2, Pal.Outline);
+        var t = RodArt.Card(id);
+        Raylib.DrawTexturePro(t, new Rectangle(0, 0, t.Width, t.Height), new Rectangle((int)(cx - t.Width * scale / 2f), (int)(cy - t.Height * scale / 2f), t.Width * scale, t.Height * scale), Vector2.Zero, 0, shape ? new Color(40, 30, 50, 255) : Color.White);
     }
 
     public static void Bait(string id, float cx, float cy)

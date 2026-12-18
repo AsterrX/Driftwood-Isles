@@ -57,6 +57,7 @@ uniform float low;      // how low the sun is (dawn and dusk)
 uniform float rain;
 uniform float aurora;
 uniform float stars;
+vec2 onScreen(vec2 w){ vec2 q = clamp((w - cam) / res, 0.0005, 0.9995); return vec2(q.x, 1.0 - q.y); }
 float lavaVein(vec2 p){
   vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0;
   for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = vec2(hash(i+g), hash(i+g+31.7)); o = 0.5 + 0.4*sin(time*0.25 + 6.28*o); float d = length(g+o-f); if (d<a){ b=a; a=d; } else if (d<b) b=d; }
@@ -68,7 +69,7 @@ void main(){
   vec2 uv = world / mapPx;
   float type = floor(texture(typeTex, uv).r * 255.0 / 16.0 + 0.5);
   if (type < 0.5) discard;
-  vec4 fv = texture(fieldTex, uv);
+  vec4 fv = texture(fieldTex, onScreen(world));
   float field = fv.r;
   if (field >= 0.5 || fv.g > 0.5) discard;
   float d = texture(texture0, uv).r * 40.0;
@@ -95,10 +96,10 @@ void main(){
   if (detail > 0.5) {
     bend = vec2(sin(world.y*0.35 + time*2.1 + sin(world.x*0.06)*2.0), sin(world.x*0.22 + time*1.6)) * (calm ? 0.6 : 1.25);
     bend = floor(bend + 0.5);
-    vec4 f2 = texture(fieldTex, (world+bend)/mapPx);
+    vec4 f2 = texture(fieldTex, onScreen(world+bend));
     if (f2.r > 0.42 || f2.g > 0.2) bend = vec2(0.0);
   }
-  vec3 c = texture(groundTex, vec2(world.x + bend.x, world.y + bend.y) / mapPx).rgb;
+  vec3 c = texture(groundTex, onScreen(world + bend)).rgb;
   if (ocean) c = mix(vec3(dot(c, vec3(0.3,0.59,0.11))), c, 1.12);
 
   float big = noise(world*0.016 + vec2(time*0.035, time*0.02));
@@ -218,7 +219,12 @@ void main(){
 
     /// <summary>Turns any picture into its dark outline shape.</summary>
     public const string Shade = Head + @"
-void main(){ float a = texture(texture0, fragTexCoord).a * fragColor.a; if (a < 0.35) discard; finalColor = vec4(0.0,0.0,0.0,1.0); }";
+uniform float deep;
+void main(){ float a = texture(texture0, fragTexCoord).a * fragColor.a; if (a < 0.35) discard; finalColor = vec4(0.0,0.0,0.0,deep); }";
+
+    /// <summary>Somebody behind a mountain: their outline, as a soft dark shape.</summary>
+    public const string Ghost = Head + @"
+void main(){ float a = texture(texture0, fragTexCoord).a * fragColor.a; if (a < 0.35) discard; finalColor = vec4(0.20,0.27,0.46,0.62); }";
 
     public const string ShadePaint = Head + @"
 uniform float power;

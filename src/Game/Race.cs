@@ -32,6 +32,20 @@ public sealed partial class Session
     public Race Race;
     const float TraceStep = 0.2f;
     float raceRest;
+    bool wantsRace;
+
+    /// <summary>The race you could start from here, if the boat is at a starting buoy.</summary>
+    public Course RaceHere => Race != null || !InBoat || raceRest > 0 ? null : Courses.FirstOrDefault(c => Vector2.DistanceSquared(new(Boat.X, Boat.Y), c.Gates[0]) < 48 * 48);
+    public void AskRace() => wantsRace = true;
+
+    /// <summary>Medals won on the old courses keep counting, so their prizes are never paid twice.</summary>
+    static int OldMedal(string isle, float time, string ghost)
+    {
+        if (Unpack(ghost) is not { Count: > 3 } t) return time > 0 ? 1 : 0;
+        float len = 0; for (int i = 1; i < t.Count; i++) len += Vector2.Distance(new(t[i].x, t[i].y), new(t[i - 1].x, t[i - 1].y));
+        int tier = Math.Max(0, Array.IndexOf(new[] { "willow", "marsh", "coral", "lantern", "frost", "hollow", "ember", "starfall", "thalassa" }, isle));
+        return new Course { Id = isle, Tier = tier, Length = len * 0.95f }.Medal(time);
+    }
 
     void LayCourses()
     {
@@ -57,7 +71,8 @@ public sealed partial class Session
                 for (float p = push; p >= 0; p -= 10) if (Free(mid + dir * (far + p))) return mid + dir * (far + p);
                 return mid + dir * far;
             }
-            float a0 = MathF.Atan2(d.Moor.Y - mid.Y, d.Moor.X - mid.X);
+            // the start lies round the corner from the pier, where it is in nobody's way
+            float a0 = MathF.Atan2(d.Moor.Y - mid.Y, d.Moor.X - mid.X) + (d.Region is "hollow" or "ember" or "frost" ? -1.9f : 1.9f);
             const int N = 12;
             for (float push = 26; push < 190; push += 32)
             {
@@ -81,14 +96,16 @@ public sealed partial class Session
         var at = new Vector2(Boat.X, Boat.Y);
         if (Race == null)
         {
-            if (!InBoat || Boat.Speed < 30 || raceRest > 0 || Fish.Busy) return;
+            if (!InBoat || raceRest > 0 || Fish.Busy) { wantsRace = false; return; }
             foreach (var c in Courses)
-                if (Vector2.DistanceSquared(at, c.Gates[0]) < 34 * 34)
+                if (wantsRace && Vector2.DistanceSquared(at, c.Gates[0]) < 48 * 48)
                 {
+                    wantsRace = false;
                     if (LineT > 0) return;
                     if (FriendsAtStart(c)) LineUp(c, true); else StartRace(c);
                     return;
                 }
+            wantsRace = false;
             return;
         }
         var r = Race;
@@ -118,7 +135,7 @@ public sealed partial class Session
         TellFinish(r.Course, r.T);
         string key = "race_" + r.Course.Id;
         float best = Record(key);
-        int had = r.Course.Medal(best), got = r.Course.Medal(r.T);
+        int had = (int)Math.Max(P.Stat("medal_" + r.Course.Id), r.Course.Medal(best)), got = r.Course.Medal(r.T);
         bool record = best <= 0 || r.T < best;
         if (record) { SetRecord(key, r.T); P.Ghosts[r.Course.Id] = Pack(r.Trace); }
         int coins = 0;
@@ -181,6 +198,13 @@ public sealed partial class Session
         }
     }
 
+    static void DrawFloat(float x, float y, float t)
+    {
+        y += MathF.Sin(t * 1.8f + x * 0.05f);
+        Raylib.DrawEllipse((int)x, (int)y + 2, 4, 2, new Color(16, 40, 70, 50));
+        Raylib.DrawCircle((int)x, (int)y, 3, Pal.Outline); Raylib.DrawCircle((int)x, (int)y, 2, Pal.Hex("d8887a")); Raylib.DrawRectangle((int)x - 2, (int)y, 5, 1, Pal.Hex("f4e8dc"));
+    }
+
     public void DrawRace(int cx, int cy)
     {
         foreach (var c in Courses)
@@ -197,6 +221,9 @@ public sealed partial class Session
                 var dir = Vector2.Normalize(c.Gates[(i + 1) % n] - c.Gates[(i + n - 1) % n]);
                 var side = new Vector2(-dir.Y, dir.X) * 34;
                 bool live = i == next;
+                // a race you're not in is just a little buoy bobbing on the water, until you sail right up to it
+                float near = on ? 1 : InBoat ? Math.Clamp((150 - Vector2.Distance(g, new(Boat.X, Boat.Y))) / 60, 0, 1) : 0;
+                if (near <= 0) { DrawFloat(g.X - cx, g.Y - cy, Time); continue; }
                 var col = !live ? Pal.Hex("9aa8b8") : i == 0 ? Pal.Hex("e86050") : Pal.Hex("ffb030");
                 float x = g.X - cx, y = g.Y - cy;
                 if (live)
@@ -205,7 +232,7 @@ public sealed partial class Session
                         float p = (Time * 0.9f + k / 3f) % 1;
                         var q = new Vector2(x, y) + dir * (p * 34 - 17);
                         var s2 = new Vector2(-dir.Y, dir.X) * 8;
-                        var cc = Pal.A(Color.White, MathF.Sin(p * MathF.PI) * 0.75f);
+                        var cc = Pal.A(Color.White, MathF.Sin(p * MathF.PI) * 0.75f * near);
                         Raylib.DrawLineEx(q + s2 - dir * 6, q, 2, cc); Raylib.DrawLineEx(q - s2 - dir * 6, q, 2, cc);
                     }
                 DrawBuoy(x - side.X, y - side.Y, Time, col, i == 0);
@@ -215,7 +242,6 @@ public sealed partial class Session
         if (GhostNow() is var (gx, gy, gh))
         {
             BoatArt.Draw(P.Boat, gh, gx - cx, gy - cy, false, new Color(190, 220, 255, 110));
-            BoatArt.Draw(P.Boat, gh, gx - cx, gy - cy, true, new Color(190, 220, 255, 110));
         }
     }
 }

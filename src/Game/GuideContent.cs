@@ -49,6 +49,7 @@ public static class GuideContent
             case "Voyage": VoyagePage(); break;
             case "Sky": WeatherPage(); break;
             case "Fun": FunPage(); break;
+            case "Roam": RoamPage(); break;
             case "Mutations": MutationsPage(); break;
             case "Boats": BoatsPage(); break;
         }
@@ -121,7 +122,7 @@ public static class GuideContent
     static void Photo(Rectangle r, float wx, float wy, Color? tint = null)
     {
         int cx = (int)(wx - r.Width / 2), cy = (int)(wy - r.Height / 2);
-        Raylib.DrawTextureRec(S.W.Ground, new Rectangle(cx, cy, r.Width, r.Height), new Vector2((int)r.X, (int)r.Y), Color.White);
+        S.W.DrawGround(cx, cy, (int)r.Width, (int)r.Height, (int)r.X, (int)r.Y);
         float ox = cx - (int)r.X, oy = cy - (int)r.Y;
         var area = new Rectangle(cx - 40, cy - 60, r.Width + 80, r.Height + 120);
         // no secrets in the pictures!
@@ -130,13 +131,6 @@ public static class GuideContent
         foreach (var e in ents) e.DrawShadow(ox, oy);
         foreach (var e in ents) e.Draw(ox, oy, time);
         if (tint.HasValue) Raylib.DrawRectangleRec(r, tint.Value);
-    }
-
-    /// <summary>World position of a tile on the compact island layout.</summary>
-    static Vector2 Tile(float tx, float ty)
-    {
-        var (dx, dy) = World.MoveFor(tx, ty);
-        return new Vector2((tx + dx) * 16 + 8, (ty + dy) * 16 + 8);
     }
 
     static void Player(float px, float py, Dir dir, int frame = 0) =>
@@ -174,7 +168,7 @@ public static class GuideContent
         for (int i = 0; i < entries.Length; i++)
         {
             var sr = new Rectangle((int)(sx + i * 24), (int)(r.CY() - 11 + dy), 22, 22);
-            Ui.RRect(sr.Inflate(1), i == sel ? Pal.WoodDark : Pal.Outline);
+            Ui.RRect(sr.Inflate(1), i == sel ? Pal.Hull : Pal.Outline);
             Ui.RRect(sr, i == sel ? Pal.PaperLight : Pal.PaperDark);
             Hud.DrawEntry(S, entries[i], sr);
         }
@@ -193,24 +187,8 @@ public static class GuideContent
         var end = new Vector2(r.X + 60, r.Bottom() - 13);
         if (glow.HasValue)
             for (int i = 0; i < 3; i++) Raylib.DrawLineEx(a, b, 14 - i * 4, Pal.A(glow.Value, 0.16f + 0.08f * MathF.Sin(time * 3 + i)));
-        var col = hide ? Pal.Hex("6a5a5a") : Pal.Hex(rd.Color);
-        Raylib.DrawLineEx(a, b, 4, Pal.Outline);
-        Raylib.DrawLineEx(a, b, 2, col);
-        Raylib.DrawCircle((int)a.X + 9, (int)a.Y - 6, 4, Pal.Outline);
-        Raylib.DrawCircle((int)a.X + 9, (int)a.Y - 6, 3, hide ? col : Pal.Hex("8a8a90"));
-        if (hide) { Text.DrawOutlined("?", r.CX(), r.CY() - 8, Pal.White, Pal.Outline, 2, Align.Center); return; }
-        for (int i = 0; i < 18; i++)
-        {
-            float u = i / 18f, v = (i + 1) / 18f;
-            var p0 = Vector2.Lerp(b, end, u) + new Vector2(MathF.Sin(u * MathF.PI) * 4, 0);
-            var p1 = Vector2.Lerp(b, end, v) + new Vector2(MathF.Sin(v * MathF.PI) * 4, 0);
-            var lc = rd.Line == LineStyle.Rainbow ? Pal.HSV(u + time * 0.5f, 0.6f, 1f) : rd.LineB != null && i / 2 % 2 == 1 ? Pal.Hex(rd.LineB) : Pal.Hex(rd.LineA);
-            Raylib.DrawLineEx(p0, p1, 3, Pal.A(Pal.Outline, 90));
-            Raylib.DrawLineEx(p0, p1, 1.5f, lc);
-        }
-        Raylib.DrawCircle((int)end.X, (int)end.Y + 3, 4, Pal.Outline);
-        Raylib.DrawCircle((int)end.X, (int)end.Y + 3, 3, Pal.Hex(rd.Bobber));
-        Raylib.DrawRectangle((int)end.X - 3, (int)end.Y + 4, 6, 2, Color.White);
+        Pics.RodCard(rd.Id, r.CX() - 2, r.CY(), 1, hide);
+        if (hide) Text.DrawOutlined("?", r.CX(), r.CY() - 8, Pal.White, Pal.Outline, 2, Align.Center);
     }
 
     // ------------------------------------------------------------------ pages
@@ -258,7 +236,7 @@ public static class GuideContent
                 if (k < 1)
                 {
                     var g = new Rectangle((int)gx, r.CY() - 13, 22, 22);
-                    Ui.RRect(g.Inflate(1), Pal.WoodDark); Ui.RRect(g, Pal.PaperLight);
+                    Ui.RRect(g.Inflate(1), Pal.Hull); Ui.RRect(g, Pal.PaperLight);
                     Hud.DrawEntry(S, "menu:map", g);
                 }
                 Cursor(gx + 12, r.CY() + 4);
@@ -463,26 +441,19 @@ public static class GuideContent
         {
             if (i.name == "Open Sea" || i.name == "Abyss Trench")
             {
-                var c = i.name == "Open Sea" ? new Vector2(126 * 16, 110 * 16) : new Vector2((World.Trench.cx - World.Trench.rx + 2) * 16, World.Trench.cy * 16);
+                var c = i.name == "Open Sea" ? new Vector2(300 * 16, 280 * 16) : new Vector2((World.Trench.cx - World.Trench.rx + 2) * 16, World.Trench.cy * 16);
                 Photo(r, c.X, c.Y);
                 Sprite(r, Art.T["boat_rowboat_h"], 1, -12, MathF.Sin(time * 2));
             }
             else
             {
-                var far = i.name switch { "Lantern Isle" => Spot("lantern"), "Hollow Reach" => Spot("hollow"), "Old Thalassa" => Spot("thalassa"), _ => Vector2.Zero };
-                var c = i.name == "Starfall Atoll" ? S.W.LighthouseTop + new Vector2(22, 48) : far != Vector2.Zero ? far : Tile(i.tx, i.ty);
+                var c = World.Spot(World.Islands.First(k => k.Name == i.name).Id, i.tx, i.ty);
                 Photo(r, c.X, c.Y);
             }
             var q = World.Seals.FirstOrDefault(s => s.Title == i.name);
             if (q != null && !S.IsOpen(q)) { Raylib.DrawRectangleRec(r, new Color(24, 26, 60, 150)); Puffs(r, q.Kind); Pics.Icon("lock", r.CX(), r.CY(), 2); }
         }, i.fish, Pal.Hex("3a7aa8"))).ToList(), 2, 100, 62);
         Para("Storms, ice and fog close the later seas. Finish each island's golden star quest to clear the way to the next one.");
-    }
-
-    static Vector2 Spot(string seal)
-    {
-        var p = S.W.Npcs.First(n => n.Key == (seal == "lantern" ? "hana" : seal == "hollow" ? "willa" : "thalia"));
-        return new Vector2(p.X, p.Y - 20);
     }
 
     /// <summary>Clouds all round the edge of a picture.</summary>
@@ -612,9 +583,81 @@ public static class GuideContent
         });
     }
 
+    /// <summary>The things you find by wandering: hidden rods, baskets, crates, arcades, the ferry, the mountain.</summary>
+    static void RoamPage()
+    {
+        Prop Find(Func<Prop, bool> f) => S.W.Props.FirstOrDefault(f);
+        Cards(new[]
+        {
+            C("Hidden rods", "Some rods are tucked away: behind a waterfall, in a cave, up a mountain. Look for a glint and press E.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("4a6a7a"));
+                for (int i = 0; i < 6; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 10, (int)r.Y, 6, (int)r.Height, Pal.A(Pal.Hex("bfe6f0"), 0.35f + 0.2f * MathF.Sin(time * 4 + i)));
+                Rod(r, Items.Rods.First(q => q.Shop == "hidden"), true);
+                float k = time * 1.5f % 1;
+                Pics.Icon("star", r.CX() + 16, r.Y + 10, 1, Pal.A(Color.White, MathF.Sin(k * MathF.PI)));
+            }),
+            C("Quick-buy baskets", "Baskets by the shops sell bait and drinks by the handful. Press E and pick how many.", r =>
+            {
+                var b = Find(q => q.Kind == "bulk");
+                if (b != null) Photo(r, b.X, b.Y - 6); else Grass(r);
+                Ui.Bubble(r.CX(), r.CY() - 12 + MathF.Sin(time * 5) * 1.5f, "E");
+            }),
+            C("Bait crates", "Fish them up or spot them on the shore. Wood, iron, gold and starlit: the rarer, the better the bait.", r =>
+            {
+                Sea(r);
+                string[] ids = { "wood", "iron", "gold", "star" };
+                for (int i = 0; i < 4; i++) Pics.Icon("crate_" + ids[i], r.X + 12 + i * 17, r.CY() + MathF.Sin(time * 2 + i) * 2);
+            }, "Open one from your hotbar."),
+            C("Things grow back", "Chests, crates and finds come back after a while, so the isles are worth a second look.", r =>
+            {
+                Grass(r);
+                var c = Find(q => q.Kind == "chest");
+                if (c != null) Photo(r, c.X, c.Y - 6);
+                Ui.Icon(Art.Icons["clock"], r.X + 3, r.Y + 3);
+            }),
+            C("Arcades", "Coral Cay and Lantern Isle have arcades: games of skill, not luck. Win tickets for prizes.", r =>
+            {
+                var a = Find(q => q.Tex.Id == Art.T["arcade"].Id);
+                if (a != null) Photo(r, a.X, a.Y - 24, new Color(30, 20, 70, 70)); else Raylib.DrawRectangleRec(r, Pal.Hex("2a2050"));
+            }, "Five plays a day.", Purple),
+            C("The ferry", "Every harbour has a ferry to islands you've visited before. Your boat comes with you.", r =>
+            {
+                Sea(r);
+                Pics.Icon("ferry", r.X + 10 + (time * 12 % (r.Width - 20)), r.CY(), 2);
+            }),
+            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. At a bend, hold W to go round the back.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("bfe0f0"));
+                float bx = r.CX(), by = r.Bottom() - 4, hw = r.Width * 0.42f, top = r.Y + 6;
+                Raylib.DrawTriangle(new Vector2(bx, top), new Vector2(bx - hw, by), new Vector2(bx + hw, by), Pal.Hex("7a8aa0"));
+                Raylib.DrawTriangle(new Vector2(bx, top), new Vector2(bx - hw * 0.28f, top + (by - top) * 0.28f), new Vector2(bx + hw * 0.28f, top + (by - top) * 0.28f), Pal.Hex("f4f8fc"));
+                // the path zig-zags up, dotted where it goes round the back
+                Vector2 Leg(int i) { float k = i / 4f; float w = hw * (1 - k) * 0.85f; return new Vector2(bx + (i % 2 == 0 ? -w : w), by - 3 - k * (by - top - 8)); }
+                for (int i = 0; i < 4; i++)
+                {
+                    var a = Leg(i); var b = Leg(i + 1);
+                    for (float t = 0; t < 1; t += 0.06f) if (i % 2 == 0 || (int)(t * 16) % 2 == 0) Raylib.DrawRectangle((int)(a.X + (b.X - a.X) * t), (int)(a.Y + (b.Y - a.Y) * t), 2, 1, Pal.Hex("e8dcc0"));
+                }
+                float pk = time * 0.25f % 1; int leg = (int)(pk * 4); var p0 = Leg(leg); var p1 = Leg(leg + 1); float f = pk * 4 - leg;
+                int wx = (int)(p0.X + (p1.X - p0.X) * f), wy = (int)(p0.Y + (p1.Y - p0.Y) * f);
+                Raylib.DrawRectangle(wx - 1, wy - 6, 3, 4, Pal.Hex("4a8a6a")); Raylib.DrawRectangle(wx - 1, wy - 8, 3, 2, Pal.Hex("f0c8a0"));
+                Raylib.DrawRectangle(wx - 2, wy - 9, 5, 1, Pal.Hex("e8c050")); Raylib.DrawRectangle(wx - 1, wy - 2, 1, 2, Pal.Hex("3a4a6a")); Raylib.DrawRectangle(wx + 1, wy - 2, 1, 2, Pal.Hex("3a4a6a"));
+                if (leg % 2 == 1) Raylib.DrawRectangle(wx - 2, wy - 9, 5, 9, new Color(122, 138, 160, 130));
+                Keys(new Rectangle(r.Right() - 16, r.Y + 2, 14, 12), "W");
+            }),
+            C("Giants together", "When a friend hooks a sea giant, stand close and press E when the rings meet to heave with them.", r =>
+            {
+                Sea(r);
+                Player(r.CX() - 18, r.Bottom() - 4, Dir.Up, (int)(time * 6) % 2); Player(r.CX() + 18, r.Bottom() - 4, Dir.Up, (int)(time * 6 + 1) % 2);
+                Pics.Icon("heart", r.CX(), r.Y + 12 + MathF.Sin(time * 4) * 2);
+            }, "Each angler gets their own win."),
+        });
+    }
+
     static void WeatherPage()
     {
-        var v = Tile(71, 88);
+        var v = World.Spot("willow", 1, 8);
         void Scene(Rectangle r, Color? tint) { Photo(r, v.X, v.Y + 40, tint); }
         Cards(new[]
         {
@@ -679,7 +722,7 @@ public static class GuideContent
                 Sea(r);
                 float bx = MathF.Sin(time * 0.8f) * 8, by = MathF.Sin(time * 2);
                 Sprite(r, Art.T["boat_rowboat_h"], 1, bx, by + 4);
-                People.Draw(S.Pl.Look, Dir.Right, 0, r.CX() + bx, r.CY() + by + 8, 24);
+                People.Draw(S.Pl.Look, Dir.Right, People.Row + (int)(time * 2) % 2, r.CX() + bx - 2, r.CY() + by + 8, 31);
             }),
             C("Catch the wind", "Hold SHIFT for a burst of speed. The wind comes back by itself.", r =>
             {
@@ -709,7 +752,7 @@ public static class GuideContent
             {
                 Sea(r);
                 float b = MathF.Sin(time * 4) * 0.8f;
-                People.Draw(S.Pl.Look, Dir.Down, 0, r.CX(), r.CY() + 13 + b, 19);
+                People.Draw(S.Pl.Look, Dir.Down, 0, r.CX(), r.CY() + 17 + b, 19);
                 Raylib.DrawRectangle((int)r.CX() - 6, (int)r.CY() + 2, 12, 1, Color.White);
                 float ph = time * 1.2f % 1f;
                 Raylib.DrawEllipseLines((int)r.CX(), (int)r.CY() + 2, 8 + ph * 8, 3 + ph * 3, Pal.A(Color.White, 1 - ph));

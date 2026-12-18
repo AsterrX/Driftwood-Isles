@@ -7,7 +7,8 @@ namespace Driftwood;
 public sealed class Legend
 {
     public string Id, Seas, Near, Needs;    // the fish, the region it belongs to, where to look for a spot, a quest that has to be done first
-    public float Cx, Cy, Rx, Ry;            // where its circle may lie, in tiles
+    // where its circle may lie, in tiles
+    public float Cx => World.IslandById[Seas].Cx; public float Cy => World.IslandById[Seas].Cy; public float Rx => 38; public float Ry => 32;
     public string[] Moves;
     public string Prize;
     public int Coins, Xp;
@@ -20,14 +21,14 @@ public sealed partial class Session
     /// <summary>In the order you can meet them. Every one fights with its own tricks.</summary>
     public static readonly Legend[] Legends =
     {
-        new() { Id = "old_mossback", Seas = "marsh", Near = "Mossy Marsh", Cx = 37, Cy = 163, Rx = 24, Ry = 21, Moves = new[] { "heavy" }, Prize = "item:treasure_map:1", Coins = 400, Xp = 200 },
-        new() { Id = "coral_empress", Seas = "coral", Near = "Coral Cay", Cx = 157, Cy = 176, Rx = 22, Ry = 18, Moves = new[] { "dash", "twin" }, Prize = "item:luck_tea:3", Coins = 900, Xp = 350 },
-        new() { Id = "ryu_of_the_river", Seas = "lantern", Near = "Lantern Isle", Cx = 170, Cy = 107, Rx = 22, Ry = 18, Moves = new[] { "dash", "wave" }, Prize = "item:firework:10", Coins = 1600, Xp = 600 },
-        new() { Id = "tusk_the_ice_king", Seas = "frost", Near = "Frostpine", Cx = 175, Cy = 34, Rx = 26, Ry = 21, Moves = new[] { "shrink", "wave" }, Prize = "item:relic:2", Coins = 2600, Xp = 900 },
-        new() { Id = "the_drowned_captain", Seas = "hollow", Near = "Hollow Reach", Cx = 108, Cy = 41, Rx = 21, Ry = 17, Moves = new[] { "ink", "twin" }, Prize = "bait:gravemoss:15", Coins = 4000, Xp = 1300 },
-        new() { Id = "magmaw", Seas = "ember", Near = "Ember Rock", Cx = 241, Cy = 133, Rx = 23, Ry = 19, Moves = new[] { "storm", "heavy" }, Prize = "bait:magmagrub:15", Coins = 6500, Xp = 1900 },
-        new() { Id = "nocturne", Seas = "starfall", Near = "Starfall Atoll", Cx = 41, Cy = 37, Rx = 22, Ry = 19, Moves = new[] { "ink", "dash", "shrink" }, Prize = "item:star_charm:3", Coins = 10000, Xp = 2800 },
-        new() { Id = "mother_of_tides", Seas = "thalassa", Near = "Old Thalassa", Cx = 24, Cy = 103, Rx = 20, Ry = 17, Moves = new[] { "wave", "storm", "twin", "shrink" }, Prize = "item:relic:5", Coins = 30000, Xp = 6000, Needs = "sunken_song" },
+        new() { Id = "old_mossback", Seas = "marsh", Near = "Mossy Marsh", Moves = new[] { "heavy" }, Prize = "item:treasure_map:1", Coins = 400, Xp = 200 },
+        new() { Id = "coral_empress", Seas = "coral", Near = "Coral Cay", Moves = new[] { "dash", "twin" }, Prize = "item:luck_tea:3", Coins = 900, Xp = 350 },
+        new() { Id = "ryu_of_the_river", Seas = "lantern", Near = "Lantern Isle", Moves = new[] { "dash", "wave" }, Prize = "item:firework:10", Coins = 1600, Xp = 600 },
+        new() { Id = "tusk_the_ice_king", Seas = "frost", Near = "Frostpine", Moves = new[] { "shrink", "wave" }, Prize = "item:relic:2", Coins = 2600, Xp = 900 },
+        new() { Id = "the_drowned_captain", Seas = "hollow", Near = "Hollow Reach", Moves = new[] { "ink", "twin" }, Prize = "bait:gravemoss:15", Coins = 4000, Xp = 1300 },
+        new() { Id = "magmaw", Seas = "ember", Near = "Ember Rock", Moves = new[] { "storm", "heavy" }, Prize = "bait:magmagrub:15", Coins = 6500, Xp = 1900 },
+        new() { Id = "nocturne", Seas = "starfall", Near = "Starfall Atoll", Moves = new[] { "ink", "dash", "shrink" }, Prize = "item:star_charm:3", Coins = 10000, Xp = 2800 },
+        new() { Id = "mother_of_tides", Seas = "thalassa", Near = "Old Thalassa", Moves = new[] { "wave", "storm", "twin", "shrink" }, Prize = "item:relic:5", Coins = 30000, Xp = 6000, Needs = "sunken_song" },
     };
 
     public const int LegendRest = 3;        // days until a beaten legend shows itself again
@@ -68,13 +69,14 @@ public sealed partial class Session
     /// <summary>Where it's swimming at the moment, and which way it's heading.</summary>
     public (Vector2 at, float heading) LegendAt(Legend l)
     {
+        if (FightOver(l) is Friend ff) return (ff.Puppet.Fish.Bob + new Vector2(MathF.Sin(Time * 2.2f) * 10, 8 + MathF.Cos(Time * 1.7f) * 4), MathF.Cos(Time * 2.2f) > 0 ? 0 : MathF.PI);
         if (Fish.Boss == l && Fish.State is "reel" or "bite") return (Fish.Bob + new Vector2(MathF.Sin(Time * 2.2f) * 10, 8 + MathF.Cos(Time * 1.7f) * 4), MathF.Cos(Time * 2.2f) > 0 ? 0 : MathF.PI);
         float a = Time * 0.32f + l.Cx;
         return (new Vector2(l.X + MathF.Cos(a) * 46, l.Y + MathF.Sin(a) * 24), MathF.Atan2(MathF.Cos(a) * 24, -MathF.Sin(a) * 46));
     }
 
     /// <summary>The giant right under a cast, if there is one.</summary>
-    public Legend LegendUnder(Vector2 p) => Legends.FirstOrDefault(l => LegendAwake(l) && Vector2.Distance(LegendAt(l).at, p) < 44);
+    public Legend LegendUnder(Vector2 p) => Legends.FirstOrDefault(l => LegendAwake(l) && FightOver(l) == null && Vector2.Distance(LegendAt(l).at, p) < 44);
 
     /// <summary>The closest one in sight, for its name plate.</summary>
     public Legend LegendNear;
@@ -121,6 +123,7 @@ public sealed partial class Session
         else { c.Item.Value = (int)(c.Item.Value * 0.35f); c.Note2 = "It bows, and swims off for a few days."; }
         QuestEvent("legend", l.Id);
         Banner = "LEGEND CAUGHT!"; BannerT = 3.2f;
+        Tell($"V|{Array.IndexOf(Legends, l)}"); toldBoss = false;
         Snd.Play("tada"); Shake = 0.8f;
         for (int i = 0; i < 5; i++) Burst(Pl.X + Util.Rand(-60, 60), Pl.Y - Util.Rand(20, 70), Pal.HSV(i * 0.2f, 0.6f, 1), 16, 90);
         Tell($"e|trophy");
@@ -132,12 +135,14 @@ public sealed partial class Session
     {
         foreach (var l in Legends)
         {
-            if (!LegendAwake(l)) continue;
+            if (!LegendAwake(l) && FightOver(l) == null) continue;
+            var own = Fish.Boss == l ? Fish : FightOver(l)?.Puppet.Fish;
+            if (own != null && (own.Rising || own.State == "haul" || own.LeapT > 0)) continue;     // it's busy being magnificent
             var (at, h) = LegendAt(l);
             float x = at.X - cx, y = at.Y - cy;
             if (x < -120 || y < -90 || x > Game.VW + 120 || y > Game.VH + 90) continue;
             bool right = MathF.Cos(h) >= 0;
-            float s = l.Id == "mother_of_tides" ? 3 : l.Cx > 100 && l.Id != "coral_empress" ? 2.4f : 2, w = 48 * s, hh = 32 * s * 0.8f;
+            float s = Fishing.Size(l), w = 48 * s, hh = 32 * s * 0.8f;
             float squeeze = 0.82f + 0.18f * MathF.Abs(MathF.Cos(h)), bob = MathF.Sin(Time * 1.3f) * 2;
             var c = Pal.Mix(Pal.Hex(l.Fish.Colors[0]), Pal.Hex("0a1a34"), 0.72f);
             var to = new Rectangle((int)(x - w * squeeze / 2), (int)(y - hh / 2 + bob), w * squeeze, hh);
@@ -172,6 +177,7 @@ public sealed partial class Fishing
         Phase = 0; Move = nextUp = null; nextMove = 3.2f; warnT = heavyT = shrinkT = inkT = twinT = stormT = LeapT = 0;
         baseW = Math.Max(0.17f, BarW); BarW = baseW; Progress = 0.35f; Gain *= 0.62f; Loss *= 0.6f;
         FishSpeed = Math.Min(FishSpeed, 0.18f + 0.5f * Boss.Fish.Speed / 10f);
+        if (Session.ShowReveals) return;        // the entrance takes care of the drama
         S.Banner = Boss.Fish.Name.ToUpper(); S.BannerT = 2.6f;
         Snd.Play("thunder", 1.4f, 0.5f); S.Shake = 0.5f;
     }
@@ -239,19 +245,8 @@ public sealed partial class Fishing
         return false;
     }
 
-    /// <summary>The whole animal, out of the water for a moment.</summary>
-    void DrawLeap(float cx, float cy)
-    {
-        if (Boss == null || State != "reel" || LeapT <= 0) return;
-        float k = 1 - LeapT / 1.1f, z = MathF.Sin(k * MathF.PI) * 46, s = Boss.Id == "mother_of_tides" ? 3 : 2;
-        bool right = Bob.X < S.Body.X;
-        float x = Bob.X - cx + (k - 0.5f) * 60 * (right ? 1 : -1), y = Bob.Y - cy - z;
-        Raylib.DrawEllipse((int)x, (int)(Bob.Y - cy + 4), 30 * s / 2, 8, new Color(10, 24, 48, 90));
-        Raylib.BeginScissorMode(0, 0, Game.VW, (int)Math.Max(1, Bob.Y - cy + 6));
-        FishArt.Draw(Boss.Id, null, new Rectangle(x, y, 48 * s, 32 * s), false, !right, null, new Vector2(24 * s, 16 * s), (k - 0.5f) * 90 * (right ? 1 : -1));
-        Raylib.EndScissorMode();
-        for (int i = 0; i < 10; i++) { float a = i * 1.7f + k * 5; Raylib.DrawRectangle((int)(x + MathF.Cos(a) * 26 * s / 2), (int)(y + MathF.Sin(a) * 18 + k * 20), 2, 2, new Color(235, 250, 255, 220)); }
-    }
+    /// <summary>A friend pulled on the line. The last bit is always the fighter's own.</summary>
+    public void Help(int grade) => Progress = Math.Max(Progress, Math.Min(0.97f, Progress + (grade == 2 ? 0.045f : 0.022f)));
 
     void DrawBossTrack(Rectangle track, float t)
     {

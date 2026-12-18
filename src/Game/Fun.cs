@@ -306,7 +306,10 @@ public class BoardMenu : Menu
             Text.Draw(best > 0 ? $"{best:0.0}" : "--", rr.X + 19, rr.Y + 24, Pal.Ink);
             int next = Math.Min(3, co.Medal(best) + 1);
             Medal(rr.Right() - 34, rr.Y + 28, next); Text.Draw($"{co.Par(next):0}", rr.Right() - 25, rr.Y + 24, Pal.InkLight);
-            if (Input.Hover(rr)) Ui.Tooltip(best > 0 ? $"Your best: {best:0.0} seconds. The next medal needs {co.Par(next):0}." : $"Not raced yet. Bronze needs {co.Par(next):0} seconds.");
+            var all = S.Best("race_" + co.Id, true);
+            if (all.Count > 0 && (best <= 0 || all[0].v < best)) Pics.Head(all[0].look, rr.X + 8, rr.Y + 9);      // somebody else holds it
+            if (all.Count > 1 || all.Count == 1 && best <= 0) { if (Input.Hover(rr)) Ui.Tooltip(string.Join("\n", all.Take(5).Select((a, k) => $"{k + 1}. {a.name}  {a.v:0.0}")) + $"\nNext medal: {co.Par(next):0}"); }
+            else if (Input.Hover(rr)) Ui.Tooltip(best > 0 ? $"Your best: {best:0.0} seconds. The next medal needs {co.Par(next):0}." : $"Not raced yet. Bronze needs {co.Par(next):0} seconds.");
         }
         // the rest
         var s = new Rectangle(r.Right() - 148, r.Y + 34, 138, r.Height - 44);

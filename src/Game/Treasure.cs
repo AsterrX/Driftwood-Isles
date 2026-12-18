@@ -32,12 +32,11 @@ public sealed partial class Session
 
     bool DigOk(int x, int y)
     {
-        if (!W.IsLand(x, y) || !W.Flat(x, y) || W.At(x, y) is Tl.Path or Tl.PlankH or Tl.PlankV or Tl.Marble) return false;
+        if (!W.IsLand(x, y) || !W.Flat(x, y) || W.IsPath(x, y) || W.At(x, y) is Tl.PlankH or Tl.PlankV or Tl.Marble) return false;
         // room to stand below it, and nothing on top
         foreach (var (dx, dy) in new[] { (0, 0), (0, 1), (1, 0), (-1, 0) }) if (W.Collides(Pl.Feet((x + dx) * 16 + 8, (y + dy) * 16 + 10), true)) return false;
-        return !W.Props.Any(p => !p.Flat && Math.Abs(p.X - x * 16 - 8) < 15 && Math.Abs(p.Y - y * 16 - 10) < 12) && (reach ??= Walkabout()).Contains(y * World.W + x);
+        return !W.Props.Any(p => !p.Flat && Math.Abs(p.X - x * 16 - 8) < 15 && Math.Abs(p.Y - y * 16 - 10) < 12) && walk.Result.Contains(y * World.W + x);
     }
-    HashSet<int> reach;
 
     /// <summary>Every tile you can get to on foot from a dock.</summary>
     HashSet<int> Walkabout()
@@ -120,7 +119,7 @@ public class TreasureMenu : Menu
         var view = new Rectangle(r.X + 14, r.Y + 22, w - 28, h - 44);
         const int Z = 2;     // map pixels are 8 world pixels wide
         float vw = view.Width / Z, vh = view.Height / Z, sx = Math.Clamp(tx * 2 + ox - vw / 2, 0, World.W * 2 - vw), sy = Math.Clamp(ty * 2 + oy - vh / 2, 0, World.SeaH * 2 - vh);
-        Raylib.DrawTexturePro(S.W.MapFor(S.P), new Rectangle(sx, sy, vw, vh), view, Vector2.Zero, 0, new Color(255, 226, 176, 255));
+        Raylib.DrawTexturePro(S.W.MapTex, new Rectangle(sx, sy, vw, vh), view, Vector2.Zero, 0, new Color(255, 226, 176, 255));
         Raylib.DrawRectangleRec(view, Pal.A(Pal.Hex("e0c088"), 120));
         Ui.Frame(view, Pal.Hex("7a5230"));
         Vector2 M(float px, float py) => new(view.X + (px / 8 - sx) * Z, view.Y + (py / 8 - sy) * Z);

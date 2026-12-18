@@ -12,15 +12,15 @@ public static partial class Tester
         foreach (var h in Items.Hats) looks.Add(new Look { Hat = h.Id, Hair = Items.HairStyles[looks.Count % Items.HairStyles.Length], HatColor = Items.ClothColors[looks.Count % 10] });
         foreach (var h in Items.HairStyles) looks.Add(new Look { Hat = "none", Hair = h, HairColor = Items.HairColors[looks.Count % 8] });
         foreach (var o in Items.Outfits) looks.Add(new Look { Hat = "none", Outfit = o.Id, Extra = Items.Extras[looks.Count % Items.Extras.Length], Shirt = Items.ClothColors[looks.Count % 10] });
-        int cols = 8, cell = 24 * 6;
-        var c = new Canvas(cols * cell + 8, (looks.Count + cols - 1) / cols * 34);
+        int cols = 4, cell = 24 * 9;
+        var c = new Canvas(cols * cell + 8, (looks.Count + cols - 1) / cols * 38);
         c.Fill(Pal.Hex("7cb35e"));
         for (int i = 0; i < looks.Count; i++)
         {
             var s = People.BuildSheet(looks[i]);
-            int x = i % cols * cell, y = i / cols * 34;
-            foreach (var (k, dir, pose) in new[] { (0, 0, 0), (1, 1, 0), (2, 2, 0), (3, 2, 1), (4, 0, 1), (5, 2, 6) })
-                for (int py = 0; py < 32; py++) for (int px = 0; px < 24; px++) { var q = s.Get(pose * 24 + px, dir * 32 + py); if (q.A > 0) c.Set(x + k * 23 + px, y + py, q); }
+            int x = i % cols * cell, y = i / cols * 38;
+            foreach (var (k, dir, pose) in new[] { (0, 0, 0), (1, 1, 0), (2, 2, 0), (3, 2, 1), (4, 0, 1), (5, 2, 6), (6, 0, 7), (7, 2, 8), (8, 1, 7) })
+                for (int py = 0; py < 36; py++) for (int px = 0; px < 24; px++) { var q = s.Get(pose * 24 + px, dir * 36 + py); if (q.A > 0) c.Set(x + k * 23 + px, y + py, q); }
         }
         c.Scaled(2).SavePng(Path.Combine(dir, "people.png"));
     }
@@ -58,7 +58,7 @@ public static partial class Tester
     {
         Game.StartSession(new Profile { Name = "Robin" }, 2);
         var S = ((PlayScreen)Game.Screen).S; S.Menu = null;
-        S.Pl.X = 93 * 16; S.Pl.Y = 113 * 16; S.P.Clock = 18;
+        S.Pl.X = Sq.X; S.Pl.Y = Sq.Y; S.P.Clock = 18;
         Raylib.SetTargetFPS(0);
         foreach (var size in new[] { (480, 270), (960, 600) })
             for (int p = 0; p < 4; p++)
@@ -79,7 +79,8 @@ public static partial class Tester
         foreach (var one in list.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var q = one.Split(':'); var a = q[1].Split(',');
-            S.Pl.X = float.Parse(a[0]) * 16 + 8; S.Pl.Y = float.Parse(a[1]) * 16 + 8;
+            if (a[0].Contains('@')) { var h = a[0].Split('@'); var at = World.Spot(h[0], float.Parse(h[1]), float.Parse(a[1])); S.Pl.X = at.X; S.Pl.Y = at.Y; }
+            else { S.Pl.X = float.Parse(a[0]) * 16 + 8; S.Pl.Y = float.Parse(a[1]) * 16 + 8; }
             S.P.Clock = float.Parse(a[2]); S.P.Weather = a[3]; S.P.WeatherLeft = 99;
             S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
             Frames(60); S.Toasts.Clear(); Frames(1); S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
