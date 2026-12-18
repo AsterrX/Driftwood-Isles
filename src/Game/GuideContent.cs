@@ -626,7 +626,7 @@ public static class GuideContent
                 Sea(r);
                 Pics.Icon("ferry", r.X + 10 + (time * 12 % (r.Width - 20)), r.CY(), 2);
             }),
-            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. Just keep walking: at the end of a stretch you go round the back on your own.", r =>
+            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. At a bend, press W to step round the back, and S to come back out in front.", r =>
             {
                 Raylib.DrawRectangleRec(r, Pal.Hex("bfe0f0"));
                 float bx = r.CX(), by = r.Bottom() - 4, hw = r.Width * 0.42f, top = r.Y + 6;
@@ -644,7 +644,7 @@ public static class GuideContent
                 Raylib.DrawRectangle(wx - 1, wy - 6, 3, 4, Pal.Hex("4a8a6a")); Raylib.DrawRectangle(wx - 1, wy - 8, 3, 2, Pal.Hex("f0c8a0"));
                 Raylib.DrawRectangle(wx - 2, wy - 9, 5, 1, Pal.Hex("e8c050")); Raylib.DrawRectangle(wx - 1, wy - 2, 1, 2, Pal.Hex("3a4a6a")); Raylib.DrawRectangle(wx + 1, wy - 2, 1, 2, Pal.Hex("3a4a6a"));
                 if (leg % 2 == 1) Raylib.DrawRectangle(wx - 2, wy - 9, 5, 9, new Color(122, 138, 160, 130));
-                Keys(new Rectangle(r.Right() - 30, r.Y + 2, 14, 12), "A"); Keys(new Rectangle(r.Right() - 15, r.Y + 2, 14, 12), "D");
+                Keys(new Rectangle(r.Right() - 30, r.Y + 2, 14, 12), "W"); Keys(new Rectangle(r.Right() - 15, r.Y + 2, 14, 12), "S");
             }, "Take the sled at the top to zoom back down."),
             C("The Shell Casino", "North of the square on Coral Cay. Vera runs roulette, blackjack and Casino Hold'em poker.", r =>
             {

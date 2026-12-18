@@ -164,6 +164,8 @@ public static partial class Game
 
     /// <summary>The automated tester draws at a fixed size, whatever the window is.</summary>
     public static (int w, int h)? ForcedSize;
+    /// <summary>Drawn over everything each frame (the promo recorder's captions).</summary>
+    public static Action Overlay;
 
     public static void Step(float dt)
     {
@@ -178,6 +180,7 @@ public static partial class Game
         Ui.EndFrame();
         Input.EndFrame();
         if (Settings.ShowFps) Text.DrawOutlined($"{Raylib.GetFPS()} FPS", VW - 4, VH - 12, Pal.White, Pal.Outline, 1, Align.Right);
+        Overlay?.Invoke();
         Raylib.EndTextureMode();
         Present();
     }

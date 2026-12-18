@@ -202,10 +202,14 @@ public static class Hud
         if (Input.Clicked(r) && s.Menu == null && s.Result == null && !s.Fish.Busy) s.CycleBait();
     }
 
+    /// <summary>No HUD at all, just the world (and a catch when it lands): for recording the trailer.</summary>
+    public static bool Clean;
+
     public static void Draw(Session s)
     {
         var P = s.P;
         if (s.Fish.Cinematic) { s.Fish.DrawCinema(s.Time); return; }
+        if (Clean) { if (s.Result != null) DrawResult(s); return; }
         bool play = s.Menu == null && s.Result == null;
         // ---------------- level & coins
         string coins = Util.Coins(P.Coins);
@@ -259,21 +263,22 @@ public static class Hud
 
     static float promptT;
     /// <summary>A small invitation when you drift up to a starting buoy. It never starts by itself.</summary>
-    /// <summary>Where the mountain path turns: a curling arrow round the corner, until you've gone round a few times.</summary>
+    /// <summary>Where the mountain path bends: which key takes you round, until you've gone round a few times.</summary>
     static void DrawTurnHint(Session s)
     {
         int way = s.TurnWay;
         if (way == 0 || s.Menu != null || s.P.Stat("h_climb") > 600) return;
-        float x = s.Pl.X - s.CamX + way * 16, y = s.Pl.Y - s.CamY - 30 + MathF.Round(MathF.Sin(s.Time * 4) * 1.5f);
-        // a hook: out to the side, then up and back round
+        bool back = way == 1;
+        float x = s.Pl.X - s.CamX, y = s.Pl.Y - s.CamY - 38 + MathF.Round(MathF.Sin(s.Time * 4) * 1.5f);
+        // a little arrow: up and into the mountain for W, down and out toward you for S
         for (int pass = 0; pass < 2; pass++)
         {
             var c = pass == 0 ? Pal.Outline : Pal.White; int o = pass == 0 ? 1 : 0;
-            for (int i = 0; i <= 10; i++) { float a = i / 10f * MathF.PI; Raylib.DrawRectangle((int)(x + way * MathF.Sin(a) * 6) - o, (int)(y - i * 1.4f) - o, 2 + o * 2, 2 + o * 2, c); }
-            float hx = x - way * 1, hy = y - 15;
-            for (int j = 0; j < 4; j++) Raylib.DrawRectangle((int)(hx - way * (4 - j)) - o, (int)hy - j - o, 1 + o * 2, j * 2 + 1 + o * 2, c);   // the head points back the way you'll walk
+            Raylib.DrawRectangle((int)x + 9 - o, (int)y - 4 - o, 2 + o * 2, 9 + o * 2, c);
+            for (int j = 0; j < 4; j++) Raylib.DrawRectangle((int)x + 10 - j - o, (int)(back ? y - 7 + j : y + 7 - j) - o, j * 2 + 1 + o * 2, 1 + o * 2, c);
         }
-        Pics.Key(way > 0 ? "D" : "A", x - 6 + way * 10, y - 4, s.Time % 1 < 0.3f);
+        Pics.Key(back ? "W" : "S", x - 6, y - 4, s.Time % 1 < 0.3f);
+        Text.DrawOutlined(back ? "round the back" : "out front", x + 2, y - 18, Pal.White, Pal.Outline, 1, Align.Center);
     }
 
     static void DrawRacePrompt(Session s)
@@ -453,7 +458,7 @@ public static class Hud
     /// </summary>
     static void DrawHints(Session s, float cx, float cy)
     {
-        if (s.Menu != null || s.Result != null || s.Busy || s.WheelOpen) return;
+        if (Clean || s.Menu != null || s.Result != null || s.Busy || s.WheelOpen) return;
         float x = s.Body.X - cx, y = s.Body.Y - cy + 8, t = s.Time;
         void Row(float yy, params (string key, string icon, bool down)[] items)
         {
@@ -619,7 +624,7 @@ public static class Hud
             }
             if (c.Record) Pics.Icon("trophy", r.X + 16, r.Y + 18 + (int)(MathF.Sin(t * 5) * 1.5f), 2);
         }
-        if (t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.CX(), r.Bottom() + 4, Pal.White, 1, Align.Center);
+        if (!Clean && t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.CX(), r.Bottom() + 4, Pal.White, 1, Align.Center);
     }
 
     /// <summary>Labels drawn over the lit scene (names, interaction bubbles).</summary>
@@ -627,7 +632,7 @@ public static class Hud
     {
         float cx = s.CamX, cy = s.CamY;
         var tgt = s.Target;
-        if (tgt != null && s.Menu == null && s.Result == null && !s.Fish.Busy)
+        if (!Clean && tgt != null && s.Menu == null && s.Result == null && !s.Fish.Busy)
         {
             var ip = tgt.IPos;
             float top = tgt switch
@@ -641,7 +646,7 @@ public static class Hud
             if (tgt is not Npc { EmoteT: > 0, Words: not null } && s.Knows("move", 220)) Ui.Bubble(ip.X - cx, top - cy + bob, "E");
         }
         // stepping ashore: the key floats over the spot you'd land on
-        if (s.InBoat && s.Menu == null && s.Result == null && !s.Fish.Busy && s.Race == null && s.RaceHere == null && s.Helping == null && s.Boat.Speed < 60 && s.LandingSpot() is Vector2 land)
+        if (!Clean && s.InBoat && s.Menu == null && s.Result == null && !s.Fish.Busy && s.Race == null && s.RaceHere == null && s.Helping == null && s.Boat.Speed < 60 && s.LandingSpot() is Vector2 land)
         {
             float k = s.Time * 1.6f % 1;
             Raylib.DrawEllipseLines((int)(land.X - cx), (int)(land.Y - cy), 3 + k * 6, 1.5f + k * 3, Pal.A(Color.White, 1 - k));
