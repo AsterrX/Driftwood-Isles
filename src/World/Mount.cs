@@ -102,43 +102,31 @@ public sealed class Mount
         float t = Math.Clamp((x - x0) / (x1 - x0), 0, 1); return MathF.Abs(y - (y0 + (y1 - y0) * t));
     }
 
-    /// <summary>At a turn: the stretch above (up) or below this one, if you're standing where they meet.</summary>
-    public int Turn(int leg, float wx, float wy, bool up)
-    {
-        if (leg < 0) return -1;
-        int o = up ? leg + 1 : leg - 1;
-        if (o < 0 || o >= legs.Length) return -1;
-        var (x0, y0, x1, y1, _) = legs[up ? leg : o];       // the lower one ends where the higher one starts
-        return Vector2.Distance(new(wx - Bx, wy - By), new(x1, y1)) < 9 ? o : -1;
-    }
-
     /// <summary>
-    /// Walking off the end of a stretch takes you round the corner: off the right end of a front stretch you go behind,
-    /// off the left end of one behind you come back out in front (and the other way when you're coming down).
+    /// At a bend, step round to the back of the mountain (W) or back out to the front (S), going up or coming down.
+    /// Gives the stretch you'd be on, or -1 if there's no bend here that way.
     /// </summary>
-    public int Round(int leg, float wx, float wy, int dir)
+    public int Step(int leg, float wx, float wy, bool toBack)
     {
-        if (leg < 0 || dir == 0) return -1;
-        var (x0, y0, x1, y1, _) = legs[leg];
+        if (leg < 0 || leg >= legs.Length || legs[leg].back == toBack) return -1;
         var at = new Vector2(wx - Bx, wy - By);
-        if (leg + 1 < legs.Length && MathF.Sign(x1 - x0) == dir && Vector2.Distance(at, new(x1, y1)) < 4) return leg + 1;
-        if (leg > 0 && MathF.Sign(x0 - x1) == dir && Vector2.Distance(at, new(x0, y0)) < 4) return leg - 1;
+        foreach (int o in new[] { leg + 1, leg - 1 })
+        {
+            if (o < 0 || o >= legs.Length || legs[o].back != toBack) continue;
+            var joint = o > leg ? new Vector2(legs[leg].x1, legs[leg].y1) : new Vector2(legs[leg].x0, legs[leg].y0);
+            if (Vector2.Distance(at, joint) < 13) return o;
+        }
         return -1;
     }
+
+    /// <summary>At a bend: 1 if W takes you round the back, 2 if S brings you out in front, 0 if this isn't a bend.</summary>
+    public int StepHere(int leg, float wx, float wy) => Step(leg, wx, wy, true) >= 0 ? 1 : Step(leg, wx, wy, false) >= 0 ? 2 : 0;
 
     /// <summary>The height of a stretch of path at x, in world pixels.</summary>
     public float YOn(int leg, float wx)
     {
         var (x0, y0, x1, y1, _) = legs[leg];
         float t = Math.Clamp((wx - Bx - x0) / (x1 - x0), 0, 1); return By + y0 + (y1 - y0) * t;
-    }
-
-    /// <summary>Which way to keep walking to go on up from here (0 if this isn't a turn).</summary>
-    public int UpWay(int leg, float wx, float wy)
-    {
-        if (leg < 0 || leg + 1 >= legs.Length) return 0;
-        var (x0, _, x1, y1, _) = legs[leg];
-        return Vector2.Distance(new(wx - Bx, wy - By), new(x1, y1)) < 12 ? MathF.Sign(x1 - x0) is var s and not 0 ? (int)s : 0 : 0;
     }
 
     public float SlopeOf(int leg) => leg < 0 ? 0 : (legs[leg].y1 - legs[leg].y0) / (legs[leg].x1 - legs[leg].x0);

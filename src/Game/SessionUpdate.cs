@@ -319,7 +319,8 @@ public sealed partial class Session
     /// <summary>Standing where the path turns: up goes on round the mountain.</summary>
     public bool AtTurn => TurnWay != 0;
     /// <summary>At a turn of the mountain path: which way to keep walking to go on up (0 elsewhere).</summary>
-    public int TurnWay => InBoat || Climbing < 0 ? 0 : W.Peak.UpWay(Climbing, Pl.X, Pl.Y);
+    /// <summary>At a bend of the mountain path: 1 when W goes round the back, 2 when S comes out in front.</summary>
+    public int TurnWay => InBoat || Climbing < 0 ? 0 : W.Peak.StepHere(Climbing, Pl.X, Pl.Y);
     Vector2 turnedAt = new(-999, -999);
 
     float SpeedMult => (P.CoffeeHours > 0 ? 1.3f : 1f) * (AdminMenu.Fast ? 3 : 1);
@@ -337,11 +338,11 @@ public sealed partial class Session
             if (W.Peak.Side(Pl.X, Pl.Y) > 0)
             {
                 int leg = W.Peak.LegAt(Pl.X, Pl.Y, Climbing);
-                // at a turn, keep walking off the end to go round the corner (W and S work too)
-                bool clear = Vector2.Distance(new(Pl.X, Pl.Y), turnedAt) > 12;
-                if (clear && W.Peak.Round(leg, Pl.X, Pl.Y, mx) is int r and >= 0) { leg = r; Pl.Y = W.Peak.YOn(r, Pl.X); turnedAt = new(Pl.X, Pl.Y); Learn("climb"); }
-                else if (my != 0 && W.Peak.Turn(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; turnedAt = new(Pl.X, Pl.Y); Learn("climb"); }
+                // at a bend, W steps round to the back of the mountain and S comes back out in front
+                if (my != 0 && W.Peak.Step(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; Pl.Y = W.Peak.YOn(o, Pl.X); turnedAt = new(Pl.X, Pl.Y); Learn("climb"); Snd.PlayVar("step_snow", 0.1f, 0.6f); }
                 Climbing = leg;
+                // the path only runs left and right: up and down just change sides at a bend
+                if (leg >= 0 && !W.Peak.AtSummit(Pl.X, Pl.Y)) vy = 0;
                 if (mx != 0) { float up = W.Peak.SlopeOf(leg) * vx; if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y + up))) Pl.Y += up; }
             }
             else Climbing = -1;

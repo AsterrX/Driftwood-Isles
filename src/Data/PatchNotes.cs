@@ -13,6 +13,11 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.1.1", "18 Dec 2026", "Round the Back", new[]
+        {
+            L("snow", "Easier mountain bends", "At a bend on Frostpine's mountain, press W to step round the back and S to come out in front, going up or coming down. A hint shows which key to press."),
+            L("anchor", "Captain Tobias", "Tobias has put his fishing rod away. He has boats to sell."),
+        }),
         new("3.1.0", "18 Dec 2026", "High Rollers", new[]
         {
             L("coin", "The Shell Casino", "Lucky Vera opens her doors on Coral Cay, north of the square. Play roulette, blackjack and Casino Hold'em poker for coins. Bets go from 10 to 5,000."),

@@ -221,7 +221,6 @@ public sealed class Npc : Entity
         int up = (int)Lift;
         float x = (int)(X - cx), y = (int)(Y - cy) - up;
         
-        if (Key == "tobias" && !Walking && Face == Home) DrawTobiasRod(x, y, t);
         if (Busy)
         {
             var (a, b, beat, tool) = Jobs[Key];
@@ -261,14 +260,6 @@ public sealed class Npc : Entity
         }
     }
 
-    static void DrawTobiasRod(float x, float y, float t)
-    {
-        var a = new Vector2(x - 6, y - 12); var b = new Vector2(x - 21, y - 23 + (int)(MathF.Sin(t * 1.3f) * 1.4f)); var c = new Vector2(x - 28, y + 5 + (MathF.Sin(t * 2.1f) > 0 ? 1 : 0));
-        Raylib.DrawLineV(a + new Vector2(0, 1), b + new Vector2(0, 1), Pal.Outline);
-        Raylib.DrawLineV(a, b, Pal.Hex("a8784a"));
-        Raylib.DrawLineV(b, c, new Color(236, 236, 220, 220));
-        Raylib.DrawRectangle((int)c.X - 1, (int)c.Y - 1, 3, 2, Pal.Red); Raylib.DrawRectangle((int)c.X - 1, (int)c.Y + 1, 3, 1, Color.White);
-    }
 }
 
 /// <summary>Small animals. They mind their own business until you come too close.</summary>

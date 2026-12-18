@@ -64,6 +64,7 @@ public static partial class Tester
             var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Roam");
             g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
         }
+        if (quick == "promo") { Promo(); return; }
         if (quick == "fullscreen")
         {
             // fullscreen must never change the screen's own resolution (it did with raylib's borderless mode on Mac)
@@ -99,7 +100,7 @@ public static partial class Tester
             Game.StartSession(new Profile { Name = "Robin" }, 2); var cs = ((PlayScreen)Game.Screen).S; Frames(5); cs.Menu = null;
             Session.ShowReveals = false;
             var edda = cs.W.Npcs.First(q => q.Key == "edda");
-            Check(Climb(cs, edda), "walked all the way up to Edda with only left and right");
+            Check(Climb(cs, edda), "walked all the way up to Edda, pressing W or S at each bend");
             Mountain(cs);
             Console.WriteLine(fails == 0 ? "CLIMB OK" : $"CLIMB: {fails} FAILED");
             return;
@@ -990,12 +991,19 @@ public static partial class Tester
         var m = S.W.Peak; S.Menu = null; S.P.InBoat = false; S.Boat.Occupied = false;
         S.Pl.X = m.Bx - 150; S.Pl.Y = m.By + 3; Frames(3);
         bool right = true; int shot = 0;
-        // walk to the end of each stretch and keep going: that takes you round the corner, no W needed
+        // walk to the end of each stretch, then W to go round the back or S to come out in front
         for (int leg = 0; leg < m.Legs + 1; leg++, right = !right)
         {
             Input.SimDown.Clear();
-            Console.WriteLine($"  leg {leg}: at {S.Pl.X - m.Bx:0.0},{S.Pl.Y - m.By:0.0} on {S.Climbing}");
+            Console.WriteLine($"  leg {leg}: at {S.Pl.X - m.Bx:0.0},{S.Pl.Y - m.By:0.0} on {S.Climbing}, bend {S.TurnWay}");
             if (leg == 1) Shot("climb_turn");
+            if (leg > 0)
+            {
+                int was = S.Climbing, way = S.TurnWay;
+                Check(way == (leg % 2 == 1 ? 1 : 2), $"bend {leg} asks for {(leg % 2 == 1 ? "W" : "S")} ({way})");
+                Input.SimDown.Add(way == 2 ? KeyboardKey.S : KeyboardKey.W); Frames(8); Input.SimDown.Clear();
+                if (leg <= 2) Check(S.Climbing == was + 1, $"pressing {(way == 2 ? "S" : "W")} at bend {leg} goes round ({was} to {S.Climbing})");
+            }
             Input.SimDown.Add(right ? KeyboardKey.D : KeyboardKey.A);
             float last = -1; int still = 0;
             for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (f == 60 && shot++ < 12) Shot("climb_" + leg); if (Vector2.Distance(new(S.Pl.X, S.Pl.Y), new(n.X, n.Y)) < 22) { Input.SimDown.Clear(); Shot("climb_top"); return true; } }
@@ -1015,13 +1023,15 @@ public static partial class Tester
         Key(KeyboardKey.E); Frames(40);
         Check(S.Pl.Y > S.W.Peak.By && Math.Abs(S.Pl.X - S.W.Peak.Bx) < 220 && !S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y)), $"the sled lands you at the foot ({S.Pl.X - S.W.Peak.Bx:0},{S.Pl.Y - S.W.Peak.By:0})");
         Shot("sled_bottom");
-        // and the long way: from the summit, walk back down with left and right only
+        // and the long way: from the summit, walk back down, pressing W or S at each bend
         var m = S.W.Peak; var top = m.Ledge(m.Fronts - 1, 1);
         S.Pl.X = top.X; S.Pl.Y = top.Y; S.Climbing = m.Legs - 1; Frames(3);
         bool left = true;
         for (int leg = 0; leg < m.Legs + 1 && S.Climbing != -1; leg++, left = !left)
         {
-            Input.SimDown.Clear(); Input.SimDown.Add(left ? KeyboardKey.A : KeyboardKey.D);
+            Input.SimDown.Clear();
+            if (leg > 0 && S.TurnWay != 0) { Input.SimDown.Add(S.TurnWay == 2 ? KeyboardKey.S : KeyboardKey.W); Frames(8); Input.SimDown.Clear(); }
+            Input.SimDown.Add(left ? KeyboardKey.A : KeyboardKey.D);
             float last; int still = 0;
             for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (m.Side(S.Pl.X, S.Pl.Y) == 0) break; }
             if (m.Side(S.Pl.X, S.Pl.Y) == 0) break;
