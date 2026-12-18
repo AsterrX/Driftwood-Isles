@@ -22,6 +22,7 @@ public sealed class Npc : Entity
     public float EmoteT;
     public float Lift => hop > 0 ? MathF.Sin(hop / 0.34f * MathF.PI) * 6 : 0;
     public bool Walking => goal != null;
+    public bool Small => Key is "nib" or "kiki" or "gnomeking";
 
     static readonly Dictionary<string, (float roam, float pace, string[] likes)> Ways = new()
     {
@@ -34,6 +35,19 @@ public sealed class Npc : Entity
         ["nib"] = (110, 52, new[] { "star", "music", "heart" }), ["wren"] = (14, 18, new[] { "heart", "sun", "leaf" }), ["bram"] = (60, 22, new[] { "leaf", "sun", "music" }),
         ["moss"] = (64, 18, new[] { "leaf", "dots", "fish" }), ["kiki"] = (90, 46, new[] { "music", "sun", "star" }), ["sven"] = (30, 20, new[] { "fish", "snow", "coffee" }),
         ["ash"] = (54, 22, new[] { "fire", "relic", "dots" }), ["lumi"] = (44, 20, new[] { "starfall", "moon", "heart" }),
+        ["olive"] = (0, 0, new[] { "tea", "leaf", "sun" }), ["rusty"] = (26, 18, new[] { "wheel", "boot", "dots" }), ["dot"] = (0, 0, new[] { "ticket", "star", "music" }),
+        ["momo"] = (0, 0, new[] { "ticket", "heart", "star" }), ["coco"] = (0, 0, new[] { "smoothie", "sun", "music" }), ["greta"] = (0, 0, new[] { "fire", "fish", "coin" }),
+        ["edda"] = (0, 0, new[] { "wind", "cloud", "snow" }), ["robin"] = (22, 16, new[] { "sun", "fish", "anchor" }),
+    };
+
+    /// <summary>What people do with their hands when nobody is talking to them: a pose, a second one, how long each lasts, and what they hold.</summary>
+    static readonly Dictionary<string, (int a, int b, float beat, string tool)> Jobs = new()
+    {
+        ["cinder"] = (People.Work, People.Work + 1, 0.42f, "hammer"), ["wren"] = (People.Work, 0, 0.9f, "brush"), ["bram"] = (People.Work, People.Work + 1, 0.8f, "hoe"),
+        ["rusty"] = (People.Work, People.Work + 1, 0.5f, "wrench"), ["coco"] = (People.Work, People.Work + 1, 0.22f, "shaker"), ["greta"] = (People.Work, People.Work + 1, 0.9f, "fan"),
+        ["olive"] = (People.Work, People.Work + 1, 1.1f, "can"), ["willa"] = (People.Work, People.Work + 1, 0.7f, "ladle"), ["hana"] = (People.Work, 0, 1.4f, "pot"),
+        ["bones"] = (People.Sit, People.Sit, 9, null), ["edda"] = (People.Sit, People.Sit, 9, null), ["lumi"] = (People.Sit, People.Sit, 9, null), ["fen"] = (People.SitRod, People.SitRod, 9, "rod"),
+        ["sven"] = (People.SitRod, People.SitRod, 9, "rod"), ["orla"] = (0, 5, 2.4f, "book"), ["dot"] = (People.Cheer, 0, 0.8f, null), ["momo"] = (0, People.Cheer, 1.2f, null),
     };
 
     public Npc(string key, float x, float y, Dir face = Dir.Down)
@@ -49,6 +63,7 @@ public sealed class Npc : Entity
     }
 
     public override Vector2 IPos => new(X, Y - 4);
+    public override float SortY => Game.W?.Peak?.SortFor(X, Y) ?? Y;
 
     public void Feel(string icon, float t = 2.2f, bool jump = false)
     {
@@ -160,23 +175,36 @@ public sealed class Npc : Entity
         if (wait > 0) return;
         wait = Util.Rand(1.5f, 5);
         if (Roam < 1 || sleepy) { Face = Home; return; }
+        bool home = MathF.Abs(X - HomeX) + MathF.Abs(Y - HomeY) < 3;
+        if (Jobs.ContainsKey(Key))
+        {
+            // back to work, and stay at it for a while
+            if (home && Face != Home) { Face = Home; wait = Util.Rand(12, 26); return; }
+            if (!home && Util.Chance(0.6) && Clear(s, new Vector2(HomeX, HomeY))) { goal = new Vector2(HomeX, HomeY); return; }
+        }
         if (Util.Chance(0.3)) { Face = (Dir)Util.RandI(0, 3); return; }
         // a short stroll that stays near home and never crosses anything solid
         for (int tries = 0; tries < 6; tries++)
         {
             float a = Util.Rand(0, 6.28f), r = Util.Rand(0.3f, 1) * Roam;
             var to = new Vector2(HomeX + MathF.Cos(a) * r, HomeY + MathF.Sin(a) * r);
-            float len = Vector2.Distance(to, new Vector2(X, Y));
-            if (len < 14) continue;
-            bool ok = true;
-            for (float k = 8; k <= len + 4 && ok; k += 6)
-            {
-                var q = Vector2.Lerp(new Vector2(X, Y), to, Math.Min(1, k / len));
-                ok = !s.W.Collides(new Rectangle((int)q.X - 5, (int)q.Y - 4, 10, 5), false, this);
-            }
-            if (ok) { goal = to; return; }
+            if (Vector2.Distance(to, new Vector2(X, Y)) >= 14 && Clear(s, to)) { goal = to; return; }
         }
     }
+
+    bool Clear(Session s, Vector2 to)
+    {
+        float len = Vector2.Distance(to, new Vector2(X, Y));
+        for (float k = 8; k <= len + 4; k += 6)
+        {
+            var q = Vector2.Lerp(new Vector2(X, Y), to, Math.Min(1, k / Math.Max(1, len)));
+            if (s.W.Collides(new Rectangle((int)q.X - 5, (int)q.Y - 4, 10, 5), false, this)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>At their spot with nobody to talk to, so their hands are busy.</summary>
+    bool Busy => !Walking && !met && Face == Home && MathF.Abs(X - HomeX) + MathF.Abs(Y - HomeY) < 3 && Jobs.ContainsKey(Key);
 
     static bool near0(float d2) => d2 < 120 * 120;
 
@@ -192,15 +220,50 @@ public sealed class Npc : Entity
         int frame = goal != null ? 1 + (int)(anim * 1.5f) % 4 : (t * 0.8f + HomeX * 0.013f) % 2 < 0.9f ? 5 : 0;
         int up = (int)Lift;
         float x = (int)(X - cx), y = (int)(Y - cy) - up;
-        bool child = Key is "nib" or "kiki";
+        
         if (Key == "tobias" && !Walking && Face == Home) DrawTobiasRod(x, y, t);
-        if (child) People.DrawIn(Look, Face, frame, new Rectangle(x - 10, y - 24, 20, 26));
-        else People.Draw(Look, Face, frame, x, y);
+        if (Busy)
+        {
+            var (a, b, beat, tool) = Jobs[Key];
+            bool first = (t + HomeX * 0.013f) % (beat * 2) < beat;
+            People.Draw(Look, Face, first ? a : b, x, y, kid: Small);
+            if (tool != null) DrawTool(tool, x, y, first, t);
+            return;
+        }
+        People.Draw(Look, Face, frame, x, y, kid: Small);
+    }
+
+    /// <summary>A small thing in the hand that's working.</summary>
+    void DrawTool(string tool, float x, float y, bool up, float t)
+    {
+        int d = Face == Dir.Left ? -1 : 1, hx = (int)x + 8 * d, hy = (int)y - (up ? 22 : 13);
+        void Stick(int x0, int y0, int x1, int y1, string col) { Raylib.DrawLineEx(new(x0, y0 + 1), new(x1, y1 + 1), 3, Pal.Outline); Raylib.DrawLineEx(new(x0, y0), new(x1, y1), 1.4f, Pal.Hex(col)); }
+        void Lump(int x0, int y0, int w, int h, string col) { Raylib.DrawRectangle(x0 - 1, y0 - 1, w + 2, h + 2, Pal.Outline); Raylib.DrawRectangle(x0, y0, w, h, Pal.Hex(col)); Raylib.DrawRectangle(x0, y0, w, 1, Pal.Mix(Pal.Hex(col), Color.White, 0.4f)); }
+        switch (tool)
+        {
+            case "hammer":
+                Stick(hx, hy, hx + 3 * d, hy - 6, "8a5a34"); Lump(hx + 3 * d - 3, hy - 9, 7, 4, "9aa4b4");
+                if (!up) for (int i = 0; i < 4; i++) { float a = i * 1.3f + (int)(t * 12); Raylib.DrawRectangle((int)(hx + 4 * d + MathF.Cos(a) * 7), (int)(hy + 2 + MathF.Sin(a) * 4), 1, 1, Pal.Hex("ffd050")); }
+                break;
+            case "brush": Stick(hx, hy, hx + 4 * d, hy - 4, "c89a58"); Raylib.DrawRectangle(hx + 4 * d, hy - 6, 2, 2, Pal.HSV((int)(t / 3) * 0.21f % 1, 0.6f, 0.95f)); break;
+            case "hoe": Stick(hx - 2 * d, hy - 6, hx + 8 * d, hy + 8, "a8784a"); Lump(hx + 8 * d - 2, hy + 7, 5, 2, "8a94a4"); break;
+            case "wrench": Stick(hx, hy, hx + 5 * d, hy - 3, "a0aab8"); Lump(hx + 5 * d - 1, hy - 5, 3, 3, "c8d0dc"); break;
+            case "shaker": Lump(hx - 2, hy - 7, 5, 8, "d8e0e8"); Raylib.DrawRectangle(hx - 1, hy - 9, 3, 2, Pal.Hex("a0aab8")); break;
+            case "fan": Lump(hx - 3, hy - 6, 7, 5, "e8c078"); break;
+            case "can":
+                Lump(hx - 2, hy - 4, 6, 5, "6ab0a0");
+                for (int i = 0; i < 3 && !up; i++) Raylib.DrawRectangle(hx + (6 + i) * d, hy + (int)((t * 16 + i * 4) % 9), 1, 2, Pal.Hex("a8e0ff"));
+                break;
+            case "ladle": Stick(hx - 2 * d, hy - 4, hx + 2 * d, hy + 8, "c89a58"); break;
+            case "pot": Lump(hx - 3, hy - 3, 7, 5, "c86a50"); Raylib.DrawRectangle(hx + 4 * d, hy - 2, 2, 1, Pal.Hex("c86a50")); if (up) Raylib.DrawRectangle(hx + 1, hy - 7 - (int)(t * 5) % 4, 1, 2, new Color(255, 255, 255, 150)); break;
+            case "book": Lump((int)x - 4, (int)y - 15, 9, 5, "5a6ab0"); Raylib.DrawRectangle((int)x - 3, (int)y - 15, 3, 3, Pal.Paper); Raylib.DrawRectangle((int)x + 1, (int)y - 15, 3, 3, Pal.Paper); break;
+            case "rod": Stick((int)x + 5 * d, (int)y - 8, (int)x + 18 * d, (int)y - 19 + (MathF.Sin(t * 1.4f) > 0 ? 1 : 0), "a8784a"); Raylib.DrawLine((int)x + 18 * d, (int)y - 19, (int)x + 22 * d, (int)y + 4, new Color(236, 236, 220, 200)); Raylib.DrawRectangle((int)x + 22 * d - 1, (int)y + 3, 3, 2, Pal.Red); break;
+        }
     }
 
     static void DrawTobiasRod(float x, float y, float t)
     {
-        var a = new Vector2(x - 6, y - 8); var b = new Vector2(x - 20, y - 18 + (int)(MathF.Sin(t * 1.3f) * 1.4f)); var c = new Vector2(x - 28, y + 5 + (MathF.Sin(t * 2.1f) > 0 ? 1 : 0));
+        var a = new Vector2(x - 6, y - 12); var b = new Vector2(x - 21, y - 23 + (int)(MathF.Sin(t * 1.3f) * 1.4f)); var c = new Vector2(x - 28, y + 5 + (MathF.Sin(t * 2.1f) > 0 ? 1 : 0));
         Raylib.DrawLineV(a + new Vector2(0, 1), b + new Vector2(0, 1), Pal.Outline);
         Raylib.DrawLineV(a, b, Pal.Hex("a8784a"));
         Raylib.DrawLineV(b, c, new Color(236, 236, 220, 220));
@@ -363,12 +426,12 @@ public sealed partial class World
             for (int i = 0; i < n && ok.Count > 0; i++) { var p = ok[r.Next(ok.Count)]; Critters.Add(new Critter(kind, p.X, p.Y)); }
         }
         bool Near(Vector2 p, byte tile, int d) { int tx = (int)(p.X / TS), ty = (int)(p.Y / TS); for (int dy = -d; dy <= d; dy++) for (int dx = -d; dx <= d; dx++) if (At(tx + dx, ty + dy) == tile) return true; return false; }
-        Add("chicken", 5, "willow", Tl.Grass, p => p.X > 104 * 16 && p.Y > 106 * 16 && p.Y < 119 * 16);
-        Add("bunny", 5, "willow", Tl.Grass, p => p.Y < 98 * 16); Add("bunny", 2, "coral", Tl.Tropic);
+        Add("chicken", 5, "willow", Tl.Grass, p => p.X > 266 * 16 && p.Y > 218 * 16);
+        Add("bunny", 5, "willow", Tl.Grass, p => p.Y < 205 * 16); Add("bunny", 2, "coral", Tl.Tropic);
         Add("frog", 4, "willow", Tl.Grass, p => Near(p, Tl.Pond, 2)); Add("frog", 8, "marsh", Tl.Mud, p => Near(p, Tl.MarshW, 2)); Add("frog", 3, "marsh", Tl.Moss);
         Add("crab", 3, "willow", Tl.Sand); Add("crab", 7, "coral", Tl.WhiteSand); Add("crab", 1, "duck", Tl.Sand);
         Add("gull", 4, "willow", Tl.Sand); Add("gull", 4, "coral", Tl.WhiteSand); Add("gull", 1, "gnome", Tl.Sand);
-        Add("penguin", 9, "frost", Tl.Snow, p => p.Y > 29 * 16);
+        Add("penguin", 9, "frost", Tl.Snow, p => p.Y > 74 * 16);
         Add("bunny", 5, "lantern", Tl.Blossom); Add("frog", 4, "lantern", Tl.Blossom); Add("frog", 5, "hollow", Tl.Gloom); Add("crab", 5, "thalassa", Tl.WhiteSand); Add("gull", 4, "thalassa", Tl.WhiteSand); Add("gull", 3, "lantern", Tl.Sand);
         Add("lizard", 7, "ember", Tl.Rock); Add("bunny", 4, "starfall", Tl.StarSand);
     }
@@ -459,6 +522,14 @@ public static partial class Art
         Ic("shirt", c => { c.Rect(3, 2, 6, 9, Pal.Hex("5ab0d0")); c.Rect(1, 2, 2, 4, Pal.Hex("4a98b8")); c.Rect(9, 2, 2, 4, Pal.Hex("4a98b8")); c.Rect(5, 2, 2, 1, Pal.Hex("f6cfa8")); c.Rect(3, 6, 6, 1, Color.White); });
         Ic("rocket", c => { c.Line(3, 11, 5, 6, Pal.Hex("a8784a")); c.Rect(4, 3, 4, 6, Pal.Hex("e86050")); c.Poly(new[] { (6f, 0f), (9f, 3f), (3f, 3f) }, Pal.Gold); c.Rect(4, 5, 4, 1, Color.White); });
         Ic("flag", c => { c.Line(2, 1, 2, 11, Pal.Hex("8a5a34")); for (int y = 0; y < 3; y++) for (int x = 0; x < 4; x++) c.Rect(3 + x * 2, 1 + y * 2, 2, 2, (x + y) % 2 == 0 ? Color.White : Pal.Hex("3a3a4a")); });
+        Ic("smoothie", c => { c.Poly(new[] { (3f, 4f), (9f, 4f), (8f, 11f), (4f, 11f) }, Pal.Hex("ff9a6a")); c.Rect(3, 4, 6, 2, Pal.Hex("ffd27a")); c.Line(7, 4, 9, 0, Pal.Hex("f4f0e8")); c.Circle(3, 3, 1.8f, Pal.Hex("ffe060")); });
+        foreach (var (id, wood, band, mark) in new[] { ("wood", "b8804a", "7a4e2c", "e8c088"), ("iron", "9aa8ba", "566078", "e4ecf4"), ("gold", "f0b83c", "a86a20", "fff0a0"), ("star", "6a5ab8", "32286a", "d8f8ff") })
+            Ic("crate_" + id, c => { c.Rect(1, 2, 10, 9, Pal.Hex(wood)); c.Rect(1, 2, 10, 2, Pal.Hex(band)); c.Rect(1, 9, 10, 2, Pal.Hex(band)); c.Rect(1, 2, 1, 9, Pal.Hex(band)); c.Rect(10, 2, 1, 9, Pal.Hex(band)); c.Rect(5, 5, 2, 3, Pal.Hex(mark)); c.Rect(4, 6, 4, 1, Pal.Hex(mark)); c.Line(2, 2, 5, 2, Pal.Hex(mark)); });
+        Ic("ticket", c => { c.Rect(1, 3, 10, 6, Pal.Hex("ff7a9a")); c.Rect(1, 3, 10, 1, Pal.Hex("ffb0c4")); c.Set(1, 6, Pal.Clear); c.Set(10, 6, Pal.Clear); c.Line(8, 4, 8, 8, Pal.Hex("c84a70")); c.Rect(3, 5, 3, 2, Pal.Hex("fff0c8")); });
+        Ic("ferry", c => { c.Poly(new[] { (0f, 7f), (12f, 7f), (10f, 11f), (2f, 11f) }, Pal.Hex("e8e4dc")); c.Rect(0, 7, 12, 1, Pal.Hex("e05a4a")); c.Rect(3, 4, 6, 3, Pal.Hex("f4f0e8")); c.Rect(4, 5, 1, 1, Pal.Hex("5ab0e0")); c.Rect(7, 5, 1, 1, Pal.Hex("5ab0e0")); c.Rect(6, 1, 2, 3, Pal.Hex("e05a4a")); });
+        Ic("key", c => { var k = Pal.Hex("f2c063"); c.Circle(3.5f, 5.5f, 3, k); c.Circle(3.5f, 5.5f, 1.2f, Pal.Clear); c.Rect(6, 5, 6, 2, k); c.Rect(8, 7, 1, 2, k); c.Rect(10, 7, 2, 2, k); });
+        Ic("lantern", c => { c.Rect(4, 0, 4, 1, Pal.Hex("8a6a4c")); c.Rect(3, 2, 6, 1, Pal.Hex("5a4a5a")); c.Rect(3, 3, 6, 6, Pal.Hex("ffcf74")); c.Rect(5, 4, 2, 4, Pal.Hex("fff6d8")); c.Rect(2, 9, 8, 2, Pal.Hex("5a4a5a")); c.Rect(5, 1, 2, 1, Pal.Hex("5a4a5a")); });
+        Ic("gull", c => { var w = Color.White; c.Ellipse(5, 7, 4.2f, 2.4f, w); c.Circle(9, 4, 2.1f, w); c.Rect(0, 6, 5, 2, Pal.Hex("a8b4c4")); c.Rect(11, 4, 1, 1, Pal.Hex("f0a040")); c.Set(9, 3, Pal.Outline); c.Rect(4, 9, 1, 2, Pal.Hex("f0a040")); c.Rect(6, 9, 1, 2, Pal.Hex("f0a040")); });
         Ic("wind", c => { var k = Pal.Hex("c8ecff"); c.Line(1, 3, 8, 3, k); c.Line(8, 3, 9, 1, k); c.Line(0, 6, 10, 6, k); c.Line(2, 9, 7, 9, k); c.Line(7, 9, 8, 11, k); });
     }
 }

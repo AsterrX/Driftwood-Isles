@@ -51,6 +51,10 @@ public static partial class Art
         T["geode_open"] = Geode(true).ToTexture();
     }
 
+    /// <summary>How much bigger than a person-high bush a tree is: grown people should be able to walk under one.</summary>
+    const float Grow = 1.42f;
+    static int Big(float a) => (int)MathF.Round(a * Grow);
+
     static Canvas TreeVar(string kind, int v)
     {
         switch (kind)
@@ -62,10 +66,10 @@ public static partial class Art
             case "gloom":
             {
                 // v0 round, v1 tall, v2 small
-                var (w, h) = v switch { 0 => (34, 42), 1 => (32, 50), _ => (24, 32) };
+                var (w, h) = v switch { 0 => (Big(34), Big(42)), 1 => (Big(32), Big(50)), _ => (Big(24), Big(32)) };
                 var c = new Canvas(w, h);
-                int cx = w / 2, crownH = h - (v == 2 ? 9 : 12);
-                int tw = v == 2 ? 3 : 5;
+                int cx = w / 2, crownH = h - Big(v == 2 ? 9 : 13);
+                int tw = v == 2 ? 4 : 7;
                 Trunk(c, cx - tw / 2, crownH - 8, tw, h - crownH + 6);
                 c.Set(cx - tw / 2 - 1, h - 3, Pal.Hex("7a5034")); c.Set(cx + tw / 2 + 1, h - 3, Pal.Hex("5c3c28"));
                 var (b, d, l) = kind switch
@@ -82,7 +86,8 @@ public static partial class Art
                     1 => new[] { (16f, 11f, 9f), (9.5f, 19f, 8f), (22.5f, 19f, 8f), (16f, 26f, 10.5f) },
                     _ => new[] { (12f, 9f, 7.5f), (7.5f, 13.5f, 5.5f), (16.5f, 13.5f, 5.5f) },
                 };
-                c.Blit(LeafCrown(w, h, blobs, Pal.Hex(b), Pal.Hex(d), Pal.Hex(l), StableHash(kind) + v, acc, kind == "blossom" ? 16 : 7), 0, 1);
+                for (int i = 0; i < blobs.Length; i++) blobs[i] = (blobs[i].Item1 * Grow, blobs[i].Item2 * Grow, blobs[i].Item3 * Grow);
+                c.Blit(LeafCrown(w, h, blobs, Pal.Hex(b), Pal.Hex(d), Pal.Hex(l), StableHash(kind) + v, acc, kind == "blossom" ? 26 : 9), 0, 1);
                 return c.Outlined(Pal.Outline);
             }
             case "bamboo": return Bamboo(v);
@@ -95,8 +100,9 @@ public static partial class Art
                     1 => (28, 52, new[] { (2, 14, 6), (10, 24, 8), (19, 34, 11), (29, 46, 12) }),
                     _ => (20, 30, new[] { (2, 11, 5), (8, 18, 7), (14, 25, 8) }),
                 };
+                (w, h) = (Big(w), Big(h)); for (int i = 0; i < tiers.Length; i++) tiers[i] = (Big(tiers[i].Item1), Big(tiers[i].Item2), Big(tiers[i].Item3));
                 var c = new Canvas(w, h);
-                Trunk(c, w / 2 - 2, h - 9, 4, 7, "6a4430");
+                Trunk(c, w / 2 - 3, h - 12, 6, 10, "6a4430");
                 var b = Pal.Hex("3f7a5a"); var d = Pal.Hex("2b5642"); var l = Pal.Hex("589670");
                 foreach (var (top, bot, half) in tiers)
                     for (int y = top; y < bot; y++)
@@ -116,17 +122,17 @@ public static partial class Art
             }
             case "willow":
             {
-                var (w, h) = v switch { 0 => (38, 44), 1 => (34, 50), _ => (26, 32) };
+                var (w, h) = v switch { 0 => (Big(38), Big(44)), 1 => (Big(34), Big(50)), _ => (Big(26), Big(32)) };
                 var c = new Canvas(w, h);
                 int cx = w / 2;
-                Trunk(c, cx - 2, h - 20, v == 2 ? 3 : 5, 18, "5a4a34");
+                Trunk(c, cx - 3, h - 28, v == 2 ? 4 : 7, 26, "5a4a34");
                 var b = Pal.Hex("7a9a4a"); var d = Pal.Hex("56743a"); var l = Pal.Hex("9cbc62");
                 float s = w / 38f;
                 c.Blit(LeafCrown(w, h - 14, new[] { (cx * 1f, 12 * s, 10.5f * s), (10 * s, 17 * s, 8 * s), (28 * s, 17 * s, 8 * s) }, b, d, l, 5 + v, null, 0), 0, 0);
                 for (int x = 3; x < w - 3; x += 2)
                 {
-                    int y0 = (int)(18 * s), ln = 7 + (x * 7 + v * 3) % 9;
-                    if (x % 4 == 1) ln += 4;
+                    int y0 = (int)(18 * s), ln = 10 + (x * 7 + v * 3) % 13;
+                    if (x % 4 == 1) ln += 6;
                     for (int y = y0; y < y0 + ln && y < h - 4; y++) if (c.Solid(x, y0 - 2) || y > y0) c.Set(x, y, x % 4 == 1 ? d : y % 5 == 0 ? l : b);
                 }
                 return c.Outlined(Pal.Outline);
@@ -134,45 +140,46 @@ public static partial class Art
             case "palm":
             case "starpalm":
             {
-                var (w, h, lean) = v switch { 0 => (38, 46, 5), 1 => (38, 54, -7), _ => (30, 34, 3) };
+                var (w, h, lean) = v switch { 0 => (Big(38), Big(46), 8), 1 => (Big(38), Big(54), -10), _ => (Big(30), Big(34), 4) };
                 var c = new Canvas(w, h);
                 var trunk = Pal.Hex(kind == "palm" ? "a8804a" : "b8a0c8");
-                int topY = v == 2 ? 11 : 15, baseX = w / 2 - lean / 2;
+                int topY = v == 2 ? 15 : 21, baseX = w / 2 - lean / 2;
                 int tipX = baseX + lean;
                 for (int y = topY; y < h - 1; y++)
                 {
                     float t = (h - 2 - y) / (float)(h - 2 - topY);
                     int x = baseX + (int)MathF.Round(lean * t * t);
-                    c.Rect(x - 1, y, 3, 1, y % 3 == 0 ? Pal.Shade(trunk, 0.75f) : trunk);
-                    c.Set(x + 1, y, Pal.Shade(trunk, 0.82f));
+                    c.Rect(x - 2, y, 4, 1, y % 4 == 0 ? Pal.Shade(trunk, 0.75f) : trunk);
+                    c.Set(x + 1, y, Pal.Shade(trunk, 0.78f)); if (y % 4 != 0) c.Set(x - 2, y, Pal.Shade(trunk, 1.12f));
                 }
                 var leaf = Pal.Hex(kind == "palm" ? "56b450" : "9484e0");
-                float len = v == 2 ? 10 : 15;
+                float len = v == 2 ? 15 : 22;
                 for (int k = 0; k < 8; k++)
                 {
                     float a = -0.35f + k * (MathF.PI + 0.7f) / 7f;      // from the right, over the top, to the left
                     var col = k % 2 == 0 ? leaf : Pal.Shade(leaf, 0.8f);
-                    for (int i = 0; i <= 22; i++)
+                    for (int i = 0; i <= 34; i++)
                     {
-                        float t = i / 22f;
+                        float t = i / 34f;
                         float fx = tipX + MathF.Cos(a) * len * t, fy = topY - 1 - MathF.Sin(a) * len * 0.62f * t + t * t * len * 0.75f;
-                        int half = t < 0.15f || t > 0.9f ? 0 : 1;
+                        int half = t < 0.12f || t > 0.9f ? 0 : t is > 0.3f and < 0.7f ? 2 : 1;
                         for (int q = -half; q <= half + 1; q++) c.Set((int)fx, (int)fy + q, q > half ? Pal.Shade(col, 0.72f) : q < 0 ? Pal.Shade(col, 1.14f) : col);
                     }
                 }
-                foreach (int o in new[] { -2, 1 }) c.Circle(tipX + o + 0.5f, topY + 1, 1.8f, Pal.Hex(kind == "palm" ? "7a5034" : "fff4b0"));
+                foreach (int o in new[] { -2, 1 }) c.Circle(tipX + o * 1.5f + 0.5f, topY + 2, 2.4f, Pal.Hex(kind == "palm" ? "7a5034" : "fff4b0"));
                 return c.Outlined(Pal.Outline);
             }
             default:
             {
-                var c = new Canvas(30, v == 0 ? 40 : 30);
+                var c = new Canvas(Big(30), Big(v == 0 ? 40 : 30));
                 var col = Pal.Hex("463840"); var lit = Pal.Hex("5e4c54");
-                int b = c.H - 2;
-                c.Line(15, b, 15, b - 22 + v * 8, col, 4);
-                c.Line(15, b - 10, 6, b - 20 + v * 6, col, 2); c.Line(15, b - 14, 24, b - 24 + v * 8, col, 2);
-                c.Line(7, b - 19 + v * 6, 4, b - 27 + v * 8, col); c.Line(23, b - 23 + v * 8, 26, b - 29 + v * 8, col); c.Line(15, b - 20 + v * 8, 17, b - 33 + v * 12, col, 2);
-                c.Line(14, b, 14, b - 18 + v * 6, lit);
-                foreach (var (x, y) in new[] { (6, b - 20 + v * 6), (24, b - 24 + v * 8), (17, b - 30 + v * 12) }) c.Set(x, y, Pal.Hex("ff7a3a"));
+                int b = (int)(c.H / Grow) - 2;
+                void Limb(float x0, float y0, float x1, float y1, Color q, int w = 1) => c.Line(Big(x0), Big(y0), Big(x1), Big(y1), q, w);
+                Limb(15, b, 15, b - 22 + v * 8, col, 6);
+                Limb(15, b - 10, 6, b - 20 + v * 6, col, 3); Limb(15, b - 14, 24, b - 24 + v * 8, col, 3);
+                Limb(7, b - 19 + v * 6, 4, b - 27 + v * 8, col, 2); Limb(23, b - 23 + v * 8, 26, b - 29 + v * 8, col, 2); Limb(15, b - 20 + v * 8, 17, b - 33 + v * 12, col, 3);
+                Limb(14, b, 14, b - 18 + v * 6, lit, 2);
+                foreach (var (x, y) in new[] { (6, b - 20 + v * 6), (24, b - 24 + v * 8), (17, b - 30 + v * 12) }) c.Set(Big(x), Big(y), Pal.Hex("ff7a3a"));
                 return c.Outlined(Pal.Outline);
             }
         }

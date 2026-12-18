@@ -65,6 +65,8 @@ public sealed partial class Session
         if (idx < 0) idx = P.Hotbar.IndexOf("");
         if (idx < 0)
         {
+            // no room: a new rod takes the place of the one you were using
+            if (entry.StartsWith("rod:") && select && P.Hotbar.IndexOf("rod:" + P.Rod) is >= 0 and var old) { P.Hotbar[old] = entry; SelectSlot(old); return true; }
             if (quiet) return false;
             idx = P.HotbarSel;
             if (P.Hotbar[idx].StartsWith("rod:") && P.Hotbar.Count(h => h.StartsWith("rod:")) == 1) idx = P.Hotbar.Count - 1;
@@ -147,8 +149,12 @@ public sealed partial class Session
                 if (id == "luck_tea") { P.LuckHours += it.Hours; Toast("Lucky Tea: +50% luck!", Pal.Gold, "tea"); }
                 else if (id == "giant_brew") { P.GiantHours += it.Hours; Toast("Giant's Brew: fish are 40% heavier!", Pal.Gold, "brew"); }
                 else if (id == "gold_brew") { P.GoldHours += it.Hours; Toast("Midas Brew: fish are worth 25% more!", Pal.Gold, "goldbrew"); }
+                else if (id == "smoothie") { P.JuiceHours += it.Hours; Toast("Sunrise Smoothie: bites 25% faster!", Pal.Gold, "smoothie"); }
                 else { P.CoffeeHours += it.Hours; Toast("Sea Salt Coffee: zoom!", Pal.Gold, "coffee"); }
                 Snd.Play("drink");
+                break;
+            case "crate":
+                Open(new CrateMenu(this, id[6..]));
                 break;
             case "fun":
                 if (!LaunchFirework()) return false;

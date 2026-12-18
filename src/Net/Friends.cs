@@ -40,6 +40,10 @@ public sealed class Friend
     public string Name => Hello?.Name ?? "...";
     public bool Ready => Hello != null && moments.Count > 0;
     public int Gate;
+    public Legend Boss;            // the giant on their hook right now
+    public float BossProgress;
+    public double BossAt, HeaveAt = -99;
+    public int HeaveTo;
     public float DerbyKg;
     public double LastHeard;
     readonly List<Moment> moments = new();
@@ -189,6 +193,20 @@ public sealed partial class Session
         foreach (var n in W.Npcs) n.Unfollow();
     }
 
+    /// <summary>The pier to land at to meet a friend, or why you can't yet.</summary>
+    public (Dock to, string why) WayTo(Friend f)
+    {
+        if (Fish.Busy || Race != null || Pl.Swimming) return (null, "Finish what you're doing first");
+        var at = f.Puppet.InBoat ? new Vector2(f.Puppet.Boat.X, f.Puppet.Boat.Y) : new Vector2(f.Puppet.Pl.X, f.Puppet.Pl.Y);
+        if (World.InCaves(at.Y)) return (null, "They're down in a cave");
+        var dock = W.Docks.MinBy(d => Vector2.DistanceSquared(d.PostPos, at));
+        if (dock.Region != "willow" && !(P.Visited.Contains(dock.Region) && IsOpen(dock.Region))) return (null, $"You haven't found {World.RegionNames[dock.Region]} yet");
+        return (dock, null);
+    }
+
+    /// <summary>Connects before the game itself has started, from the title screen.</summary>
+    public void NetTick(float dt) => UpdateNet(dt);
+
     /// <summary>Once per drawn frame, also while a menu is open.</summary>
     void UpdateNet(float dt)
     {
@@ -209,7 +227,7 @@ public sealed partial class Session
         if (netNow < sendAt) return;
         sendAt = netNow + 0.1;
         if (Friends.Count == 0) { post.Clear(); return; }      // nobody to tell
-        TellState(); TellHello();
+        TellState(); TellHello(); TellBoss();
         if (IsHost) { TellWorld(); TellNpcs(); }
         // everything from the last tenth of a second goes out as one message
         if (post.Length > 0) { link.Send(post.ToString()); post.Clear(); }
@@ -409,6 +427,9 @@ public sealed partial class Session
             }
             case "d": if (!DerbyOn) { Toast($"{who.Name}: Derby!", Pal.Gold, "clock"); StartDerby(true, false); } foreach (var f in Friends.Values) f.DerbyKg = 0; break;
             case "D": who.DerbyKg = Num(q[2], 0, 1e6f); if (!DerbyOn && Num(q[1], 0, 180) > 20) { StartDerby(true, false); DerbyT = Num(q[1], 0, 180); } break;
+            case "B": HearBoss(who, q); break;
+            case "H": HearHeave(who, q); break;
+            case "V": HearBossWon(who, q); break;
             case "r": if (Courses.FirstOrDefault(c => c.Id == q[1]) is Course rc) LineUp(rc, false); break;
             case "R": if (Courses.FirstOrDefault(c => c.Id == q[1]) is Course fc) FriendFinished(who, fc, Num(q[2], 1, 999)); break;
             case "z": Toast($"{who.Name} had a rest", Pal.Paper, "moon"); RestUntil(Num(q[1], 0, 24), false); worldDeaf = netNow + 1.5; break;

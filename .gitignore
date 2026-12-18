@@ -9,10 +9,9 @@ build/
 # macOS
 .DS_Store
 
-# personal save data
-old-python-version/save.json
 save.json
 
 # relay
 node_modules/
 .wrangler/
+.dev.vars*

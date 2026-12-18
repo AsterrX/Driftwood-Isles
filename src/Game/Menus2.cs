@@ -21,8 +21,8 @@ public static class FishGrid
             if (r.Bottom() < area.Y || r.Y > area.Bottom()) continue;
             bool sel = it.Uid == selected;
             var rc = Pal.Rarity(f.Rarity);
-            Ui.RRect(r.Inflate(1), sel ? Pal.WoodDark : Pal.Outline);
-            if (sel) Ui.Frame(r.Inflate(2), Pal.WoodDark);
+            Ui.RRect(r.Inflate(1), sel ? Pal.Hull : Pal.Outline);
+            if (sel) Ui.Frame(r.Inflate(2), Pal.Hull);
             if (f.Rarity is "Mythic" or "Exotic" or "Secret") Ui.Frame(r.Inflate(-1), Pal.A(Pal.Rarity(f.Rarity), 0.5f + 0.3f * MathF.Sin((float)Raylib.GetTime() * 4)));
             Ui.RRect(r, sel ? Pal.PaperLight : Pal.Paper);
             Raylib.DrawRectangle((int)r.X + 1, (int)r.Y + 1, (int)r.Width - 2, 2, rc);
@@ -148,7 +148,7 @@ public class ShopMenu : Menu
     protected override void Draw(float dt)
     {
         var r = Ui.Panel(Big);
-        Ui.Title(r, title.ToUpper() + (shop == "tobias" ? "'S BOATS" : shop == "pip" ? "'S TACKLE" : "'S SHOP"));
+        Ui.Title(r, title.ToUpper() + (shop == "tobias" ? "'S BOATS" : shop == "pip" ? "'S TACKLE" : shop == "coco" ? "'S JUICE BAR" : shop == "olive" ? "'S TEA GARDEN" : "'S SHOP"));
         Ui.Icon(Art.Icons["coin"], r.Right() - 86, r.Y + 8);
         Text.Draw(Util.Coins(S.P.Coins), r.Right() - 72, r.Y + 10, Pal.Ink);
         if (Ui.CloseButton(r) || Esc()) { Close(); return; }
@@ -169,8 +169,8 @@ public class ShopMenu : Menu
             bool on = i == sel;
             if (on) { Ui.RRect(rr, Pal.PaperDark); Ui.Frame(rr, Pal.InkLight); }
             if (Ui.Area(rr, !on)) sel = i;
-            if (e.Kind == "rod") Raylib.DrawLineEx(new Vector2(rr.X + 4, rr.Bottom() - 3), new Vector2(rr.X + 11, rr.Y + 3), 2, e.Color);
-            else if (e.Kind == "bait") Raylib.DrawCircle((int)rr.X + 8, (int)rr.CY(), 3, e.Color);
+            if (e.Kind == "rod") Pics.Rod(e.Id, rr.X + 8, rr.CY());
+            else if (e.Kind == "bait") Pics.Bait(e.Id, rr.X + 8, rr.CY() - 1);
             else if (e.Icon != null) Ui.Icon(Art.Icons[e.Icon], rr.X + 2, rr.Y + 2);
             Text.Draw(Text.Fit(e.Name, 120), rr.X + 18, rr.Y + 4, Pal.Ink);
             string st = Status(e);
@@ -182,11 +182,12 @@ public class ShopMenu : Menu
         Ui.Panel(d, Style.Inset, false);
         float x = d.X + 8, y = d.Y + 7, w = d.Width - 16;
         Text.Draw(e2.Name, x, y, Pal.Ink, 1); y += 13;
-        foreach (var l in Text.Wrap(e2.Desc, (int)w)) { Text.Draw(l, x, y, Pal.InkLight); y += 10; }
+        foreach (var l in Text.Wrap(e2.Desc, (int)w - (e2.Kind == "rod" ? 60 : 0))) { Text.Draw(l, x, y, Pal.InkLight); y += 10; }
         y += 4;
         if (e2.Kind == "rod")
         {
             var rd = Items.RodById[e2.Id];
+            Pics.RodCard(rd.Id, d.Right() - 34, d.Y + 24, 1); y = Math.Max(y, d.Y + 46);
             Stat(x, ref y, w, "Control", rd.Control / 0.42f, Pal.Green, $"{rd.Control:0.00}");
             Stat(x, ref y, w, "Luck", rd.Luck / 1.2f, Pal.Gold, $"+{rd.Luck * 100:0}%");
             Stat(x, ref y, w, "Lure", (rd.Lure - 0.8f) / 1.0f, Pal.Blue, $"x{rd.Lure:0.00}");
@@ -235,7 +236,11 @@ public class SellMenu : Menu
     readonly string buyer;
     int sel;
 
-    public SellMenu(Session s, string buyer) : base(s) { this.buyer = buyer; }
+    readonly Func<FishItem, bool> takes; readonly float pays; readonly string note;
+
+    /// <summary>takes: what this buyer wants (null: everything). pays: how much better than the usual price.</summary>
+    public SellMenu(Session s, string buyer, Func<FishItem, bool> takes = null, float pays = 1, string note = null) : base(s) { this.buyer = buyer; this.takes = takes; this.pays = pays; this.note = note; }
+    int Price(FishItem f) => (int)MathF.Round(f.Value * pays);
 
     protected override void Draw(float dt)
     {
@@ -244,7 +249,7 @@ public class SellMenu : Menu
         Ui.Icon(Art.Icons["coin"], r.Right() - 86, r.Y + 8);
         Text.Draw(Util.Coins(S.P.Coins), r.Right() - 72, r.Y + 10, Pal.Ink);
         if (Ui.CloseButton(r) || Esc()) { Close(); return; }
-        var list = S.P.Bag.OrderByDescending(f => f.Value).ToList();
+        var list = S.P.Bag.Where(f => takes == null || takes(f)).OrderByDescending(f => f.Value).ToList();
         if (sel == 0 || list.All(f => f.Uid != sel)) sel = list.FirstOrDefault()?.Uid ?? 0;
         var area = new Rectangle(r.X + 8, r.Y + 32, 4 * (FishGrid.CW + 3), r.Height - 58);
         FishGrid.Draw(area, list, ref sel, "sell", S.HeldFish?.Uid ?? -1);
@@ -254,24 +259,25 @@ public class SellMenu : Menu
         float by = d.Bottom() + 6;
         if (it != null)
         {
-            if (Ui.Button(new Rectangle(d.X, by, d.Width, 14), $"Sell for {it.Value}c", !it.Fav, false, Pal.Accent, it.Fav ? "Favourited fish can't be sold. Unfavourite it first." : null))
+            if (Ui.Button(new Rectangle(d.X, by, d.Width, 14), $"Sell for {Price(it)}c", !it.Fav, false, Pal.Accent, it.Fav ? "Favourited fish can't be sold. Unfavourite it first." : null))
                 SellOne(it);
             if (Ui.Button(new Rectangle(d.X, by + 18, d.Width, 14), it.Fav ? "Unfavourite" : "Favourite (keep)")) { it.Fav = !it.Fav; Snd.Play("click"); }
         }
-        var sellable = S.P.Bag.Where(f => !f.Fav).ToList();
-        long total = sellable.Sum(f => (long)f.Value);
+        var sellable = list.Where(f => !f.Fav).ToList();
+        long total = sellable.Sum(f => (long)Price(f));
         if (Ui.Button(new Rectangle(d.X, r.Bottom() - 22, d.Width, 15), $"Sell all ({sellable.Count}) {total}c", sellable.Count > 0, false, Pal.Accent))
         {
             foreach (var f in sellable) S.P.Bag.Remove(f);
             Sold(total, sellable.Count);
         }
-        Text.Draw($"BAG {S.P.Bag.Count}/{S.BagCap}   Favourites are never sold.", r.X + 10, r.Bottom() - 18, Pal.InkLight);
+        if (list.Count == 0) Text.Draw(takes == null ? "Your bag is empty." : "Nothing here they'd want yet.", area.CX(), area.CY(), Pal.InkLight, 1, Align.Center);
+        Text.Draw(note ?? $"BAG {S.P.Bag.Count}/{S.BagCap}   Favourites are never sold.", r.X + 10, r.Bottom() - 18, Pal.InkLight);
     }
 
     void SellOne(FishItem it)
     {
         S.P.Bag.Remove(it);
-        Sold(it.Value, 1);
+        Sold(Price(it), 1);
     }
 
     void Sold(long total, int n)
@@ -383,7 +389,7 @@ public class BagMenu : Menu
             var rr = new Rectangle(body.X, y - off, body.Width - 8, 36);
             bool eq = S.P.Rod == id;
             Ui.Panel(rr, eq ? Style.Paper : Style.Inset, false);
-            Raylib.DrawLineEx(new Vector2(rr.X + 6, rr.Bottom() - 5), new Vector2(rr.X + 18, rr.Y + 5), 2, Pal.Hex(rd.Color));
+            Pics.Rod(id, rr.X + 13, rr.CY());
             Text.Draw(rd.Name, rr.X + 26, rr.Y + 4, Pal.Ink);
             Text.Draw(rd.MaxKg >= 99999 ? "unlimited kg" : $"max {rd.MaxKg:0} kg", rr.X + 160, rr.Y + 4, Pal.InkLight);
             int stars = Ranks.Stars(S.RodCatches(id));

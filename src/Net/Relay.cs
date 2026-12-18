@@ -14,7 +14,7 @@ public sealed class RelayLink
     public static string Address => Environment.GetEnvironmentVariable("DI_RELAY") is { Length: > 0 } a ? a : Home;
 
     /// <summary>Goes up whenever the messages or the islands change, so only matching games can meet.</summary>
-    public const string Protocol = "2";
+    public const string Protocol = "3";
 
     public const int Taken = 4001, Version = 4002, Full = 4003, NoRoom = 4004, TooMuch = 4008;
     // no letters or numbers that look alike (no I, L, O, 0 or 1)

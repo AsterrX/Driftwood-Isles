@@ -57,6 +57,19 @@ public static class FishData
 
     public static readonly Dictionary<string, ZoneDef> ZoneById = Zones.ToDictionary(z => z.Id);
 
+    /// <summary>What the market makes of each water, so every new island pays better than the last (see DI_QUICK=balance).</summary>
+    static readonly Dictionary<string, double> Worth = new()
+    {
+        ["pond"] = 1.2, ["ocean"] = 1.15, ["cavern"] = 1, ["reef"] = 0.75, ["lotus"] = 1.1, ["frost"] = 1.4, ["crystal"] = 1.4, ["ghost"] = 1.45, ["deep"] = 1.6, ["lava"] = 1.35, ["starfall"] = 1.05, ["abyss"] = 2, ["ruins"] = 0.85,
+    };
+
+    static int Priced(int v, string zone)
+    {
+        double p = v * Worth.GetValueOrDefault(zone, 1); if (p < 100) return Math.Max(1, (int)Math.Round(p));
+        double step = Math.Pow(10, Math.Floor(Math.Log10(p)) - 1) * (p / Math.Pow(10, Math.Floor(Math.Log10(p))) < 3 ? 0.5 : 1);     // round, friendly prices
+        return (int)(Math.Round(p / step) * step);
+    }
+
     // name, zone, rarity, value, minKg, maxKg, time, weather, shape, colors, pattern, speed, extras, description
     static readonly object[][] Raw =
     {
@@ -287,7 +300,7 @@ public static class FishData
         {
             var f = new FishDef
             {
-                Name = (string)r[0], Zone = (string)r[1], Rarity = (string)r[2], Value = (int)r[3],
+                Name = (string)r[0], Zone = (string)r[1], Rarity = (string)r[2], Value = Priced((int)r[3], (string)r[1]),
                 WMin = (float)(double)r[4], WMax = (float)(double)r[5], Time = (string)r[6], Weather = (string)r[7],
                 Shape = (string)r[8], Colors = ((string)r[9]).Split(','), Pattern = (string)r[10], Speed = (int)r[11],
                 Extras = (string)r[12], Desc = (string)r[13],

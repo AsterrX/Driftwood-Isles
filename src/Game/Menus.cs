@@ -100,7 +100,7 @@ public static class DialogueBox
         {
             var tr = new Rectangle(r.X + 6, r.Y - 12, Text.Width(title) + 12, 13);
             Ui.RRect(tr.Inflate(1), Pal.Outline);
-            Ui.RRect(tr, Pal.WoodDark);
+            Ui.RRect(tr, Pal.Hull);
             Text.Draw(title, tr.X + 6, tr.Y + 3, Pal.PaperLight);
         }
         string shown = line.Substring(0, Math.Min(line.Length, (int)chars));
@@ -176,6 +176,14 @@ public class NpcMenu : Menu
         ["bones"] = new[] { "Arr, {0}. Forgive me for not getting up. No knees.", "Ahoy, {0}! Still breathing, I see. Show-off." },
         ["thalia"] = new[] { "Walk softly, {0}. The city is still waking.", "The tide told me you were near, {0}." },
         ["atlas"] = new[] { "*glub* Sorry. Hello, {0}!", "Dry land, {0}. Can't get used to it." },
+        ["olive"] = new[] { "Morning, {0}! The tea's picked fresh today.", "{0}! Mind the seedlings, would you?" },
+        ["rusty"] = new[] { "One angler's boot is my treasure, {0}.", "Got any old cans, {0}? The rustier the better." },
+        ["dot"] = new[] { "Step right up, {0}! Five games a day!", "{0}! The crabs are feeling cheeky today." },
+        ["momo"] = new[] { "The lanterns have a new song, {0}.", "Welcome, {0}. Quick hands, quiet mind." },
+        ["coco"] = new[] { "Thirsty, {0}? Everything's squeezed this morning.", "{0}! Sit, sip, then fish." },
+        ["greta"] = new[] { "Is it big, {0}? I only smoke the big ones.", "Come in out of the cold, {0}. Smells good, doesn't it?" },
+        ["edda"] = new[] { "You climbed all this way, {0}? Good legs!", "Quiet up here, {0}. Just us and the wind." },
+        ["robin"] = new[] { "A visitor! Hello, {0}. Is it still Tuesday?", "{0}! You found me. Nobody finds me." },
         ["moon"] = new[] { "Shhh... come closer. Rare wares, only by moonlight." },
         ["gnomeking"] = new[] { "Halt! Who dares approach the Gnome King?" },
     };
@@ -224,10 +232,14 @@ public class NpcMenu : Menu
             choices.Add(new() { Draw = Pic(q), Caption = "Done!", Tip = q.Title, Act = () => TurnIn(q), Col = Pal.Accent, Mark = "check" });
         foreach (var q in Quests.All.Where(q => q.Giver == k && S.QuestAvailable(q)))
             choices.Add(new() { Draw = Pic(q), Caption = q.Main ? "Story" : "Help", Tip = q.Title, Act = () => { offer = q; Say(Quests.Pitch[q.Id]); }, Col = Pal.Select, Mark = "excl" });
-        string shop = k is "pip" or "nalu" or "yuki" or "cinder" or "orla" or "moon" or "marla" or "tobias" or "fen" or "hana" or "willa" or "bones" or "thalia" ? k : null;
-        if (shop != null) choices.Add(new() { Icon = k == "tobias" ? "boat" : k == "marla" ? "tea" : "rod", Caption = k == "tobias" ? "Boats" : "Shop", Act = () => { Close(); S.Open(new ShopMenu(S, shop, npc.Name)); } });
+        string shop = k is "pip" or "nalu" or "yuki" or "cinder" or "orla" or "moon" or "marla" or "tobias" or "fen" or "hana" or "willa" or "bones" or "thalia" or "olive" or "coco" ? k : null;
+        if (shop != null) choices.Add(new() { Icon = k switch { "tobias" => "boat", "marla" or "olive" => "tea", "coco" => "smoothie", _ => "rod" }, Caption = k == "tobias" ? "Boats" : "Shop", Act = () => { Close(); S.Open(new ShopMenu(S, shop, npc.Name)); } });
         if (k is "marla" or "nalu" or "yuki" or "cinder" or "orla" or "hana" or "willa" or "thalia")
             choices.Add(new() { Icon = "coin", Caption = "Sell", Tip = "Sell your fish", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name)); } });
+        if (k == "rusty") choices.Add(new() { Icon = "boot", Caption = "Sell junk", Tip = "Pays half as much again for junk", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name, f => FishData.ById[f.Fid].Junk, 1.5f, "Boots, cans, rings and rope: +50%.")); } });
+        if (k == "greta") choices.Add(new() { Icon = "fish", Caption = "Sell big", Tip = "Pays more for fish over 30 kg", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name, f => f.W >= 30 && !FishData.ById[f.Fid].Junk, 1.2f, "For the smokehouse: 30 kg or more, +20%.")); } });
+        if (k == "edda") choices.Add(new() { Draw = (x, y) => Pics.Rod("skyline", x, y), Caption = "Rod", Tip = "This year's rod", Act = () => { Close(); S.Open(new NicheMenu(S, "skyline")); } });
+        if (k is "dot" or "momo") choices.Add(new() { Icon = "ticket", Caption = "Play", Tip = "Games of skill. Win tickets!", Act = () => { Close(); S.Open(new ArcadeMenu(S, k)); }, Col = Pal.Select });
         if (k == "tobias")
         {
             int ready = S.P.Bounties.Count(b => b.Have >= b.Need);
@@ -364,22 +376,23 @@ public class PauseMenu : Menu
 
     protected override void Draw(float dt)
     {
-        int w = 170, h = 184;
+        int w = 170, h = Account.Admin ? 202 : 185;
         var r = Ui.Panel(new Rectangle((Game.VW - w) / 2, (Game.VH - h) / 2, w, h));
-        Text.Draw("PAUSED", r.CX(), r.Y + 8, Pal.Ink, 2, Align.Center);
+        Text.Draw("Drop anchor", r.CX(), r.Y + 8, Pal.Ink, 2, Align.Center);
         Text.Draw($"{S.P.Name}  -  {Util.PlayTime(S.P.PlayTime)}", r.CX(), r.Y + 27, Pal.InkLight, 1, Align.Center);
         var items = new (string, Action)[]
         {
             ("Resume", Close),
-            (S.Online ? "Friends" : "Play with friends", () => S.Menu = new FriendsMenu(S)),
+            (S.Online ? "Friends" : "Invite friends", () => S.Menu = new FriendsMenu(S)),
             ("Guide", () => S.Menu = new GuideMenu(S)),
             ("What's new", () => S.Menu = new NotesMenu(S)),
             ("Settings", () => S.Menu = new SettingsMenu(S)),
             ("Save game", () => { S.Save(); S.Toast("Game saved!", Pal.Green, "check"); Close(); }),
             ("Characters & title", () => { S.Save(); S.WantsTitle = true; Close(); }),
             ("Save & quit", () => { S.Save(); S.WantsQuit = true; }),
-        };
-        for (int i = 0; i < items.Length; i++)
+        }.ToList();
+        if (Account.Admin) items.Insert(1, ("Harbour master (F1)", () => S.Menu = new AdminMenu(S)));
+        for (int i = 0; i < items.Count; i++)
             if (Ui.Button(new Rectangle(r.X + 18, r.Y + 40 + i * 17, w - 36, 13), items[i].Item1)) { items[i].Item2(); return; }
         if (Esc()) Close();
     }
@@ -563,7 +576,7 @@ public static class LookEditor
         int dir = ((int)(rot / 1.2f)) % 4;
         int[] order = { 0, 2, 1, 3 };
         int frame = 1 + (int)(rot * 7) % 4;
-        People.DrawIn(look, (Dir)order[dir], frame, new Rectangle(pv.X + 12, pv.Y + 1, 72, 96));
+        People.DrawIn(look, (Dir)order[dir], frame, new Rectangle(pv.CX() - 30, pv.Y + 2, 60, 90));
         if (Ui.Button(new Rectangle(pv.X + 8, pv.Bottom() - 16, 80, 12), "Randomize")) Randomize(look, extraHats);
 
         float x = r.X + 106, y = r.Y + 2, w = r.Width - 106;
@@ -601,7 +614,7 @@ public static class LookEditor
             bool sel = c == cur;
             Ui.RRect(sr.Inflate(1), Pal.Outline);
             Ui.RRect(sr, Pal.Hex(c));
-            if (sel) Ui.Frame(sr.Inflate(2), Pal.WoodDark);
+            if (sel) Ui.Frame(sr.Inflate(2), Pal.Hull);
             if (Ui.Area(sr, false)) cur = c;
             sx += 14;
             if (sx > x + w - 10) break;

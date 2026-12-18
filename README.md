@@ -19,6 +19,8 @@ Those warnings appear because the game isn't signed with a paid developer certif
 
 Your characters are saved in `~/Library/Application Support/DriftwoodIsles/` on a Mac and in `%APPDATA%\DriftwoodIsles\` on Windows. Updating or uninstalling keeps them.
 
+**Accounts:** the first time you open the game it offers an account (or **Account** on the title screen later). With one, your 3 anglers follow you to any Mac or PC you sign in on. You can always play as a guest instead.
+
 New to the game? Press **ESC** and open the **Guide**. It has pictures of everything.
 
 ### Controls
@@ -42,13 +44,14 @@ New to the game? Press **ESC** and open the **Guide**. It has pictures of everyt
 
 ## Play with friends
 
-2 to 4 players can share the same islands over the internet. Press **ESC**, choose **Play with friends**, and one of you opens a room. Send the 5-letter code to the others and they can join, from a Mac or a PC.
+2 to 4 players can share the same islands over the internet. On the title screen, choose **Friends** and pick an angler. One of you opens a room (you can also open one from the **ESC** menu while playing). Send the 5-letter code to the others and they type it in on their Friends screen, from a Mac or a PC.
 
 - Everybody keeps their own character, coins, bag and quests.
 - Everybody opens the seas for themselves, so meet on an island you can all reach.
 - You see each other walk, sail, fish and show off catches. Time, weather and villagers are shared.
-- Fishing close to a friend makes you both a little luckier.
-- Sail to a race start together for a 3-2-1 start, or start a derby and see who lands the most.
+- Fishing close to a friend makes you both a little luckier. Press **Meet up** in the friends menu to take the ferry to them.
+- When a friend hooks a sea giant, stand close and press **E** on the beat to heave with them. Each of you earns your own win.
+- Press **E** at a race flag together for a 3-2-1 start, or start a derby and see who lands the most.
 - If someone loses the connection, they get their place back. If the one who opened the room leaves, the others keep playing.
 
 Everyone needs the same version of the game.
@@ -58,13 +61,17 @@ Everyone needs the same version of the game.
 - **A voyage across nine islands:** Willowmere, Mossy Marsh, Coral Cay, Lantern Isle, Frostpine, Hollow Reach, Ember Rock, Starfall Atoll and Old Thalassa, plus the Abyss Trench and secret islets. Walls of weather close the later seas. Finish each island's story quest and the way to the next one clears.
 - **Sea Legends:** eight giants circle the isles as huge shadows. Cast beside one and fight it over three rounds. Each has its own tricks, and a prize.
 - **188 species** in 16 zones, plus 7 oddities, all drawn in two sizes. Rarities go Common → Mythic, then **Exotic** and **Secret**. There are 13 mutations, three of them found at a single new island.
-- **25 rods**, each with its own line, bobber and ability, from the Mosswood Rod that loves the rain to the Clockwork Rod that winds itself up. Seven are secret. Rods earn up to five **stars** as you use them.
+- **31 rods**, each with its own line, bobber and ability, from the Mosswood Rod that loves the rain to the Clockwork Rod that winds itself up. Some are secret, five are hidden around the isles (one behind a waterfall, one at the top of Frostpine's mountain) and one is an arcade prize. Rods earn up to five **stars** as you use them.
 - **Rewards at every level:** coins, gear, 12 outfits, titles and a Dragon Boat. Each level also gives a point for one of six skills.
 - **Treasure maps:** look at the sketch, find the X, and dig.
 - **10 boats**, one of them secret. **Call your boat** from anywhere in the Bag's Boats tab. Your rod's **max weight** matters most, because heavy fish snap weak lines.
 - **A storyline** that goes from your first fish to the Mother of Tides, with side quests on every island and repeatable requests from Old Tobias.
+- **Frostpine's mountain:** walk round and round it to reach the top. At a bend, hold **W** to go round the back.
+- **Fog of war:** the Sea Chart only shows the places you've been.
+- **Quick-buy baskets** next to the shops, **bait crates** from wooden to starlit, and chests and finds that grow back.
+- **Two arcades** on Coral Cay and Lantern Isle, with games of skill, tickets and a prize rod. A **ferry** at every harbour goes to the islands you've visited.
 - **Hills, cliffs and caves:** Echo Cavern, Crystal Grotto and the Magma Tunnels have their own fish, treasure and geodes to crack open.
-- **A living village:** people walk, fish, chat, sleep and play. Animals, dolphins and whales turn up too.
+- **A living village:** people walk, fish, chat, sleep and play, and many have a job they're busy with: hammering, sweeping, gardening, reading. Animals, dolphins and whales turn up too.
 - **Boat races** round all nine islands, with medals and the ghost of your best lap.
 - **Silly fun:** a beach ball and goals, feelings, fireworks, bonking people with fish, a repeatable fishing derby and a records board.
 - **Enchanting (mid to late game):** find 3 Lens Shards to wake the altar in Willowmere, then use Enchantment Stones to give a rod one of 13 enchantments, from Lucky to Divine.
@@ -88,15 +95,29 @@ dotnet run -c Release -- --shots DIR  # automated visual test and gameplay playt
 
 For every update, raise the version in `DriftwoodIsles.csproj` and describe what changed in `src/Data/PatchNotes.cs`. Players see it as **What's new** the first time they open the new version.
 
-### The relay
+### The relay and accounts
 
-Rooms go through a small relay in `relay/`, a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that fits in the free plan. It only passes messages on: no accounts, nothing stored, and players never see each other's IP address.
+Rooms and accounts go through a small server in `relay/`, a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that fits in the free plan.
+
+- **Rooms** only pass messages on. Nothing is stored, and players never see each other's IP address.
+- **Accounts** keep each player's 3 save files (sealed, up to 512 KB each). Passwords are stretched on the player's computer (PBKDF2, 210,000 rounds) and the server only keeps a salted hash of that. Sign-ins are rate-limited and lock for 15 minutes after 8 wrong tries.
 
 ```bash
 cd relay && npm install
-npm run dev                            # a relay on your own computer, at ws://127.0.0.1:8787
+npm run dev                            # the server on your own computer, at http://127.0.0.1:8787
+npm test                               # relay and account tests (with npm run dev running)
 npm run deploy                         # put it online (asks you to sign in to Cloudflare)
 ```
+
+**The admin account.** One name gets the admin desk (F1 in game). Its password is never in this repo. The server only knows a hash of it, set as a secret:
+
+```bash
+# prints the hash to give Cloudflare; type the admin name and password when asked
+node relay/tools/admin_hash.mjs
+npx wrangler secret put ADMIN_HASH     # paste the hash
+```
+
+For `npm run dev`, put `ADMIN_HASH=...` in `relay/.dev.vars` (it is ignored by git).
 
 The game uses the address in `src/Net/Relay.cs`. Set `DI_RELAY` to try another one. `tools/test_friends.sh PROGRAM OUTDIR` plays the game with several players against the local relay.
 
@@ -109,12 +130,11 @@ src/Art       procedural pixel art (characters, fish, tiles, buildings, icons)
 src/Audio     synthesizer, music composer, sound effects, mixer
 src/World     island generation, docks, collisions, zones, baked terrain
 src/Game      session logic, fishing, rendering and shaders, HUD, menus
-src/Net       playing with friends
+src/Net       playing with friends, accounts and cloud saves
 src/Screens   title, character select, creator, gameplay
 ```
 
 ## Credits
 
-- Font: **Silkscreen** by Jason Kottke (SIL Open Font License, see `assets/fonts/OFL.txt`).
-- Everything else, including all art, music and sound, is original and generated in code. The music is inspired by the cozy feel of games like Fisch, but every melody is newly composed.
+- Everything, including the hand-drawn lettering, all art, music and sound, is original and generated in code. The music is inspired by the cozy feel of games like Fisch, but every melody is newly composed.
 - Uses [raylib](https://www.raylib.com) through [Raylib-cs](https://github.com/ChrisDill/Raylib-cs) (zlib license).

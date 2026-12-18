@@ -7,8 +7,8 @@ namespace Driftwood;
 public static unsafe class Render
 {
     public static RenderTexture2D Scene, LightRT, Final;
-    static RenderTexture2D ReflRT, ShadeRT, BloomA, BloomB;
-    static Fx water, post, shade, shadePaint, brightPass, blur, seal;
+    static RenderTexture2D ReflRT, ShadeRT, BloomA, BloomB, GroundRT, FieldRT;
+    static Fx water, post, ghost, shade, shadePaint, brightPass, blur, seal;
     static Texture2D clouds, fogTex;
     static readonly List<Vector3> rain = new();
     static bool shadersOk;
@@ -16,7 +16,7 @@ public static unsafe class Render
     /// <summary>(Re)creates the render textures at the current view size.</summary>
     public static void Resize()
     {
-        foreach (var rt in new[] { Scene, LightRT, Final, ReflRT, ShadeRT, BloomA, BloomB }) if (rt.Id != 0) Raylib.UnloadRenderTexture(rt);
+        foreach (var rt in new[] { Scene, LightRT, Final, ReflRT, ShadeRT, BloomA, BloomB, GroundRT, FieldRT }) if (rt.Id != 0) Raylib.UnloadRenderTexture(rt);
         Scene = Raylib.LoadRenderTexture(Game.VW, Game.VH);
         LightRT = Raylib.LoadRenderTexture(Game.VW, Game.VH);
         Final = Raylib.LoadRenderTexture(Game.VW, Game.VH);
@@ -27,6 +27,8 @@ public static unsafe class Render
         BloomB = Raylib.LoadRenderTexture(Game.VW / 3, Game.VH / 3);
         Raylib.SetTextureFilter(BloomA.Texture, TextureFilter.Bilinear);
         Raylib.SetTextureFilter(BloomB.Texture, TextureFilter.Bilinear);
+        GroundRT = Raylib.LoadRenderTexture(Game.VW, Game.VH); FieldRT = Raylib.LoadRenderTexture(Game.VW, Game.VH);
+        Raylib.SetTextureFilter(FieldRT.Texture, TextureFilter.Bilinear);
         rain.Clear();
         int drops = Game.VW * Game.VH / 1000;
         for (int i = 0; i < drops; i++) rain.Add(new Vector3(Util.Rand(0, Game.VW), Util.Rand(0, Game.VH), Util.Rand(0.7f, 1.3f)));
@@ -35,7 +37,7 @@ public static unsafe class Render
     public static void Init()
     {
         water = new Fx(Glsl.Water); post = new Fx(Glsl.Post); shade = new Fx(Glsl.Shade); shadePaint = new Fx(Glsl.ShadePaint);
-        brightPass = new Fx(Glsl.Bright); blur = new Fx(Glsl.Blur); seal = new Fx(Glsl.Seal);
+        brightPass = new Fx(Glsl.Bright); blur = new Fx(Glsl.Blur); ghost = new Fx(Glsl.Ghost); seal = new Fx(Glsl.Seal);
         shadersOk = new[] { water, post, shade, shadePaint, brightPass, blur, seal }.All(f => f.Ok);
         // cloud shadows
         var c = new Canvas(256, 192);
@@ -94,23 +96,78 @@ public static unsafe class Render
         Rlgl.MultMatrixf(m);
     }
 
-    static void DrawShades(List<Entity> ents, Sky sky, int cx, int cy, float t)
+    readonly record struct Lamp(float X, float Y, float R, float K);
+
+    /// <summary>Everything bright enough near the view to throw shadows: lanterns, fires, lava, whoever carries a light.</summary>
+    static List<Lamp> Lamps(Session s, List<Entity> ents, int cx, int cy, float dark)
     {
+        var l = new List<Lamp>();
+        if (dark < 0.08f) return l;
+        foreach (var e in ents)
+            foreach (var (x, y, r, c) in e.Lights(s.Time))
+                // a lantern hangs high: what counts is the ground right under it
+                if (r >= 30) l.Add(new(x, MathF.Max(y, Foot(e) - 3), r * 1.25f, MathF.Min(1, dark * (c.R + c.G + c.B) / 430f)));
+        foreach (var q in s.W.LavaLights) if (MathF.Abs(q.X - cx - Game.VW / 2) < Game.VW && MathF.Abs(q.Y - cy - Game.VH / 2) < Game.VH) l.Add(new(q.X, q.Y, 120, MathF.Max(dark, 0.3f)));
+        if (s.InCave) foreach (var c in World.Caves) l.Add(new(c.DoorX * 16 + 8, c.DoorY * 16 + 20, 110, 1));
+        foreach (var (x, y, _, left) in s.Flashes) l.Add(new(x, y + 60, 190, MathF.Min(1, left) * dark));
+        return l;
+    }
+
+    static void DrawShades(Session s, List<Entity> ents, Sky sky, float dark, int cx, int cy, float t)
+    {
+        var lamps = Lamps(s, ents, cx, cy, dark);
+        const float LampPower = 0.42f;
+        ShadePower = MathF.Max(sky.ShadowPower, lamps.Count > 0 ? LampPower * dark : 0);
+        if (ShadePower < 0.02f) { ShadePower = 0; return; }
         Raylib.BeginTextureMode(ShadeRT);
         Raylib.ClearBackground(Pal.Clear);
+        Rlgl.DrawRenderBatchActive(); Rlgl.DisableBackfaceCulling();
+        // the deepest shadow wins where several fall on the same spot
+        Rlgl.SetBlendFactorsSeparate(1, 1, 1, 1, 0x8006, 0x8008); Raylib.BeginBlendMode(BlendMode.CustomSeparate);
         shade.Begin();
-        foreach (var e in ents)
+        float Lift(Entity e) => e is Player pl ? pl.Lift : e is Npc n ? n.Lift : 0;
+        // the sun or the moon: the same way for everyone, but washed out where lamps burn
+        if (sky.ShadowPower > 0.02f)
         {
-            if (!Upright(e)) continue;
-            float lift = e is Player pl ? pl.Lift : e is Npc n ? n.Lift : 0;
-            float foot = MathF.Floor(Foot(e) - lift * 0.6f - cy);
-            Rlgl.PushMatrix(); Bend(sky.Shear, sky.Squash, foot);
-            e.Draw(cx, cy, t);
-            Rlgl.PopMatrix();
+            shade.Set("deep", sky.ShadowPower / ShadePower * (lamps.Count > 0 ? 0.8f : 1));
+            foreach (var e in ents)
+            {
+                if (!Upright(e)) continue;
+                Rlgl.PushMatrix(); Bend(sky.Shear, sky.Squash, MathF.Floor(Foot(e) - Lift(e) * 0.6f - cy)); e.Draw(cx, cy, t); Rlgl.PopMatrix();
+            }
+            Rlgl.DrawRenderBatchActive();
         }
+        // lamps: every shadow points away from the light, longer the further off it is
+        if (lamps.Count > 0)
+            foreach (var e in ents)
+            {
+                if (!Upright(e) || e is Prop { Kind: "building" or "lighthouse" or "mill" }) continue;
+                float ex = e is Prop p ? p.DrawX + p.Width / 2f : e.X, ey = Foot(e);
+                if (ex < cx - 60 || ex > cx + Game.VW + 60 || ey < cy - 60 || ey > cy + Game.VH + 60) continue;
+                (float k, Lamp l) a = default, b = default;
+                foreach (var l in lamps)
+                {
+                    float dx = ex - l.X, dy = (ey - l.Y) * 1.3f, d = MathF.Sqrt(dx * dx + dy * dy);
+                    if (d < 7 || d > l.R) continue;
+                    float k = l.K * MathF.Min(1, (l.R - d) / l.R * 1.5f) * MathF.Min(1, (d - 6) / 10);
+                    if (k > a.k) { b = a; a = (k, l); } else if (k > b.k) b = (k, l);
+                }
+                foreach (var (k, l) in new[] { a, b })
+                {
+                    if (k < 0.07f) continue;
+                    float dx = ex - l.X, dy = ey - l.Y, d = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy)), len = 0.32f + 0.75f * MathF.Min(1, d / l.R);
+                    float flat = -dy / d * len * 0.8f; if (MathF.Abs(flat) < 0.14f) flat = flat < 0 ? -0.14f : 0.14f;
+                    shade.Set("deep", MathF.Min(1, k * LampPower / ShadePower * (k == a.k ? 1 : 0.7f)));
+                    Rlgl.PushMatrix(); Bend(dx / d * len, flat, MathF.Floor(ey - Lift(e) * 0.6f - cy)); e.Draw(cx, cy, t); Rlgl.PopMatrix();
+                    Rlgl.DrawRenderBatchActive();
+                }
+            }
         shade.End();
+        Raylib.EndBlendMode(); Rlgl.DrawRenderBatchActive(); Rlgl.EnableBackfaceCulling();
         Raylib.EndTextureMode();
     }
+
+    static float ShadePower;
 
     static void DrawMirror(List<Entity> ents, int cx, int cy, float t)
     {
@@ -196,6 +253,7 @@ public static unsafe class Render
         var ents = W.Visible(cx, cy, Game.VW, Game.VH, s.IsNight).ToList();
         if (!s.InBoat) ents.Add(s.Pl);
         if (s.DigSpot is Prop dig && Math.Abs(dig.X - cx - Game.VW / 2) < Game.VW && Math.Abs(dig.Y - cy - Game.VH / 2) < Game.VH) ents.Add(dig);
+        foreach (var q in s.Finds) if (Math.Abs(q.X - cx - Game.VW / 2) < Game.VW && Math.Abs(q.Y - cy - Game.VH / 2) < Game.VH) ents.Add(q);
         var puppets = new Dictionary<Entity, Session> { [s.Pl] = s };
         bool Near(float x, float y) => Math.Abs(x - cx - Game.VW / 2) < Game.VW && Math.Abs(y - cy - Game.VH / 2) < Game.VH;
         foreach (var f in s.Here)
@@ -208,20 +266,29 @@ public static unsafe class Render
         if (Near(s.Boat.X, s.Boat.Y)) ents.Add(s.Boat);
         SeatSailor(s);
         ents.Sort((a, b) => a.SortY.CompareTo(b.SortY));
-        bool casts = fancy && g.Shadows && sky.ShadowPower > 0.02f, mirrors = fancy && g.Reflections;
+        float dark = DarkAt(sky);
+        bool casts = fancy && g.Shadows, mirrors = fancy && g.Reflections;
         if (mirrors) DrawMirror(ents, cx, cy, t);
-        if (casts) DrawShades(ents, sky, cx, cy, t);
+        if (casts) DrawShades(s, ents, sky, dark, cx, cy, t);
 
+        W.LookAt(cx, cy, Game.VW, Game.VH, s.InBoat ? s.Boat.Vx : 0, s.InBoat ? s.Boat.Vy : 0);
+        if (fancy)
+        {
+            // the water shader needs the ground and the coastline as pictures of this view
+            Raylib.BeginTextureMode(GroundRT); W.DrawGround(cx, cy, Game.VW, Game.VH); Raylib.EndTextureMode();
+            Raylib.BeginTextureMode(FieldRT); W.DrawGround(cx, cy, Game.VW, Game.VH, 0, 0, true); Raylib.EndTextureMode();
+        }
         Raylib.BeginTextureMode(Scene);
         Raylib.ClearBackground(Pal.Hex("1f477c"));
-        Raylib.DrawTextureRec(W.Ground, new Rectangle(cx, cy, Game.VW, Game.VH), Vector2.Zero, Color.White);
+        if (fancy) Raylib.DrawTextureRec(GroundRT.Texture, new Rectangle(0, 0, Game.VW, -Game.VH), Vector2.Zero, Color.White);
+        else W.DrawGround(cx, cy, Game.VW, Game.VH);
         if (fancy)
         {
             water.Begin();
             water.Set("time", t % 3600).Set("mapPx", new Vector2(World.W * 16, World.H * 16)).Set("res", new Vector2(Game.VW, Game.VH)).Set("cam", new Vector2(cx, cy))
                 .Set("detail", g.WaterFull ? 1 : 0).Set("refl", mirrors ? 1 : 0).Set("sun", sky.Sun).Set("low", sky.Low).Set("rain", s.P.Weather == "rain" && !s.InCave ? 0.8f : 0)
                 .Set("stars", s.InCave ? 0 : (1 - sky.Sun) * (s.P.Weather is "clear" or "starfall" ? 1 : 0.25f)).Set("aurora", s.InCave ? 0 : sky.Aurora)
-                .Tex("typeTex", W.TypeTex).Tex("fieldTex", W.FieldTex).Tex("groundTex", W.Ground).Tex("reflTex", ReflRT.Texture);
+                .Tex("typeTex", W.TypeTex).Tex("fieldTex", FieldRT.Texture).Tex("groundTex", GroundRT.Texture).Tex("reflTex", ReflRT.Texture);
             Raylib.DrawTexturePro(W.DepthTex, new Rectangle(0, 0, World.W, World.H),
                 new Rectangle(-cx, -cy, World.W * 16, World.H * 16), Vector2.Zero, 0, Color.White);
             water.End();
@@ -261,10 +328,10 @@ public static unsafe class Render
         s.DrawRace(cx, cy);
 
         // entities
-        if (casts)
+        if (casts && ShadePower > 0)
         {
             shadePaint.Begin();
-            shadePaint.Set("power", sky.ShadowPower).Set("tint", sky.ShadowTint).Set("px", new Vector2(1f / Game.VW, 1f / Game.VH));
+            shadePaint.Set("power", ShadePower).Set("tint", sky.ShadowTint).Set("px", new Vector2(1f / Game.VW, 1f / Game.VH));
             Raylib.DrawTexturePro(ShadeRT.Texture, new Rectangle(0, 0, Game.VW, -Game.VH), new Rectangle(0, 0, Game.VW, Game.VH), Vector2.Zero, 0, Color.White);
             shadePaint.End();
         }
@@ -283,8 +350,18 @@ public static unsafe class Render
             }
             else e.Draw(cx, cy, t);
         }
+        // whoever is behind the mountain still shows as a soft shape
+        if (W.Peak != null)
+            foreach (var (e, who) in puppets)
+                if (!who.InBoat && W.Peak.Side(e.X, e.Y) == 2)
+                {
+                    if (fancy) ghost.Begin();
+                    e.Draw(cx, cy, t);
+                    if (fancy) ghost.End();
+                }
         if (s.InBoat) DrawHeldFish(s, cx, cy);
         foreach (var f in s.Here) { if (f.Puppet.InBoat) DrawHeldFish(f.Puppet, cx, cy); f.Puppet.Fish.DrawWorld(cx, cy, t); }
+        s.DrawRopes(cx, cy);
         s.Fish.DrawWorld(cx, cy, t);
 
         foreach (var r in s.Rockets)
@@ -452,13 +529,14 @@ public static unsafe class Render
     }
 
     /// <summary>Puts whoever is sailing a boat on its bench, rod and all.</summary>
-    static void SeatSailor(Session s) => s.Boat.DrawSailor = !s.InBoat ? null : (ox, oy) =>
+    static void SeatSailor(Session s) => s.Boat.DrawSailor = !s.InBoat ? null : (ox, oy, after) =>
     {
-        var at = s.Body;
         bool behind = s.Fish.RodBehind;
+        if (after) { if (!behind) s.Fish.DrawRod(ox, oy); return; }
+        var at = s.Body;
         if (behind) s.Fish.DrawRod(ox, oy);
-        People.Draw(s.Pl.Look, s.Pl.Face, s.Pl.Holding ? 6 : 0, at.X - ox, at.Y - oy + 3, 25);
-        if (!behind) s.Fish.DrawRod(ox, oy);
+        bool rows = s.Boat.Id is "rowboat" or "kayak" && !s.Pl.Holding;
+        People.Draw(s.Pl.Look, s.Pl.Face, s.Pl.Holding ? People.SitRod : rows ? People.Row + (MathF.Cos(s.Boat.Row) > 0 ? 0 : 1) : People.Sit, at.X - ox, at.Y - oy);
     };
 
     static void DrawHeldFish(Session s, float cx, float cy)
@@ -467,7 +545,7 @@ public static unsafe class Render
         var it = s.HeldFish;
         if (it == null) return;
         int scale = it.W >= 100 ? 3 : it.W >= 5 ? 2 : 1;
-        float x = s.Body.X - 12 * scale - cx, y = s.Body.Y - 24 - 13 * scale - cy;
+        float x = s.Body.X - 12 * scale - cx, y = s.Body.Y - s.Head + 5 - 13 * scale - cy;
         if (s.SwingT > 0)
         {
             // swung like a club: from over the head down to the front
@@ -507,10 +585,12 @@ public static unsafe class Render
             }
     }
 
+    static float DarkAt(Sky sky) => Math.Clamp((1 - Pal.Lum(sky.Ambient)) * 1.9f - 0.16f, 0, 1);
+
     static void DrawLights(Session s, int cx, int cy)
     {
         var amb = Ambient(s);
-        float dark = Math.Clamp((1 - Pal.Lum(amb)) * 1.9f - 0.16f, 0, 1);
+        float dark = DarkAt(Sky.At(s));
         Raylib.BeginTextureMode(LightRT);
         Raylib.ClearBackground(amb);
         if (dark > 0.02f)
@@ -528,6 +608,7 @@ public static unsafe class Render
                 foreach (var c in World.Caves) Glow(c.DoorX * 16 + 8 - cx, c.DoorY * 16 + 8 - cy, 74, new Color(255, 244, 210, 255), 1);
             }
             else Glow(s.Pl.X - cx, s.Pl.Y - 8 - cy, 30, new Color(70, 58, 48, 255), dark);
+            foreach (var fi in s.Here.Select(f => f.Puppet.Fish).Append(s.Fish)) if (fi.BossLight() is var (bx, by, br, bc)) Glow(bx - cx, by - cy, br, bc, dark);
             foreach (var f in s.W.Falls) if (f.kind == "lava") Glow(f.top.X - cx, f.top.Y + 14 - cy, 54, new Color(255, 120, 50, 255), Math.Max(dark, 0.3f));
             foreach (var (fx, fy, fc, ft) in s.Flashes) Glow(fx - cx, fy - cy, 150, fc, dark * Math.Min(1, ft) * 0.38f);
             foreach (var r in s.Rockets) Glow(r.X - cx, r.Y - r.Z - cy, 40, new Color(255, 200, 120, 255), dark);
@@ -549,7 +630,7 @@ public static unsafe class Render
                 if (SealLooks[q.Kind].glow is { Length: > 0 } gl && s.SealOpen(q) is var op && op < 1)
                     for (int i = 0; i < 12; i++) { float a = i / 12f * MathF.Tau + s.Time * 0.03f; Glow(q.Cx + MathF.Cos(a) * q.Rx * 0.95f - cx, q.Cy + MathF.Sin(a) * q.Ry * 0.95f - cy, 150, Pal.Hex(gl), dark * 0.38f * (1 - op)); }
             if (s.Region == "starfall" || s.P.Weather == "starfall")
-                Glow(41 * 16 - cx, 36 * 16 - cy, 220, new Color(120, 110, 220, 255), dark * 0.7f);
+                Glow(World.Spot("starfall", 0, 3).X - cx, World.Spot("starfall", 0, 3).Y - cy, 300, new Color(120, 110, 220, 255), dark * 0.7f);
             Raylib.EndBlendMode();
         }
         Raylib.EndTextureMode();

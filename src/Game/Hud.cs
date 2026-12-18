@@ -84,7 +84,7 @@ public static class Hud
         var r = DialRect;
         Ui.Shadow(r);
         Ui.RRect(r.Inflate(1), Pal.Outline);
-        Ui.RRect(r, Pal.WoodDark);
+        Ui.RRect(r, Pal.Hull);
         var w = r.Inflate(-2);
         float h = P.Clock;
         var sky = Pal.Hex(Sky[0].top);
@@ -118,6 +118,7 @@ public static class Hud
         Buff("tea", P.LuckHours, 3, $"+50% luck   {P.LuckHours:0.0}h");
         Buff("brew", P.GiantHours, 3, $"Fish are 40% heavier   {P.GiantHours:0.0}h");
         Buff("goldbrew", P.GoldHours, 3, $"Fish are worth 25% more   {P.GoldHours:0.0}h");
+        Buff("smoothie", P.JuiceHours, 4, $"Bites come 25% faster   {P.JuiceHours:0.0}h");
         Buff("coffee", P.CoffeeHours, 3, $"Faster feet & bites   {P.CoffeeHours:0.0}h");
         if (s.Company) Buff("heart", 1, 1, $"Fishing together: +{Session.CompanyLuck * 100:0}% luck");
         Buff("pan", P.FedHours, 8, $"+{P.FedLuck * 100:0}% luck, faster bites   {P.FedHours:0.0}h");
@@ -204,6 +205,7 @@ public static class Hud
     public static void Draw(Session s)
     {
         var P = s.P;
+        if (s.Fish.Cinematic) { s.Fish.DrawCinema(s.Time); return; }
         bool play = s.Menu == null && s.Result == null;
         // ---------------- level & coins
         string coins = Util.Coins(P.Coins);
@@ -245,11 +247,42 @@ public static class Hud
         }
 
         if (s.Fish.Boss == null || s.Fish.State != "reel") { DrawBait(s); DrawHotbar(s); }   // a boss fight needs the room
+        s.DrawHelp();
+        DrawRacePrompt(s);
+        DrawTurnHint(s);
         if (s.WheelOpen && play) DrawWheel(s);
         DrawBanner(s);
         DrawLegendPlate(s);
         DrawToasts(s);
         if (s.Result != null) DrawResult(s);
+    }
+
+    static float promptT;
+    /// <summary>A small invitation when you drift up to a starting buoy. It never starts by itself.</summary>
+    /// <summary>Where the mountain path turns: a little W with an arrow, until you've gone round a few times.</summary>
+    static void DrawTurnHint(Session s)
+    {
+        if (!s.AtTurn || s.Menu != null || s.P.Stat("h_climb") > 600) return;
+        float x = s.Pl.X - s.CamX, y = s.Pl.Y - s.CamY - 44 + MathF.Round(MathF.Sin(s.Time * 4) * 1.5f);
+        Pics.Key("W", x - 6, y, s.Time % 1 < 0.3f);
+        Raylib.DrawTriangle(new(x + 10, y + 6), new(x + 16, y + 6), new(x + 13, y + 2), Pal.Outline);
+        Raylib.DrawRectangle((int)x + 12, (int)y + 6, 3, 4, Pal.Outline);
+        Raylib.DrawTriangle(new(x + 11, y + 5), new(x + 15, y + 5), new(x + 13, y + 3), Pal.White);
+        Raylib.DrawRectangle((int)x + 13, (int)y + 5, 1, 4, Pal.White);
+    }
+
+    static void DrawRacePrompt(Session s)
+    {
+        var c = s.Menu == null && s.Result == null && !s.Fish.Busy && s.LineT <= 0 && s.Boat.Speed < 90 ? s.RaceHere : null;
+        promptT = Math.Clamp(promptT + Raylib.GetFrameTime() * (c != null ? 5 : -5), 0, 1);
+        if (c == null) return;
+        float best = s.Record("race_" + c.Id);
+        string say = best > 0 ? $"Best {best:0.0}s" : $"Bronze: {c.Par(1):0}s";
+        int w = Text.Width(say) + 74;
+        var r = new Rectangle((Game.VW - w) / 2, HotbarY - 30 + (1 - promptT) * 8, w, 18);
+        Ui.Panel(r, Style.Dark, false);
+        Pics.Key("E", r.X + 5, r.Y + 3, s.Time % 1 < 0.3f); Pics.Icon("flag", r.X + 26, r.CY()); Text.Draw("Race", r.X + 34, r.Y + 6, Pal.Hex("f0dca0"));
+        Text.Draw(say, r.Right() - 6, r.Y + 6, Pal.White, 1, Align.Right);
     }
 
     static void DrawRaceUi(Session s)
@@ -323,10 +356,10 @@ public static class Hud
             bool sel = i == P.HotbarSel;
             if (sel) sr = sr.Move(0, -2);
             bool hov = Input.Hover(sr);
-            Ui.RRect(sr.Inflate(1), sel ? Pal.WoodDark : Pal.Outline);
+            Ui.RRect(sr.Inflate(1), sel ? Pal.Hull : Pal.Outline);
             Ui.RRect(sr, sel ? Pal.PaperLight : hov ? Pal.Mix(Pal.Paper, Color.White, 0.25f) : Pal.Paper);
             if (!sel) Ui.RRect(sr.Inflate(-2), Pal.PaperDark);
-            else { Ui.Frame(sr.Inflate(1), Pal.WoodDark); Raylib.DrawRectangle((int)sr.X + 3, (int)sr.Bottom() + 1, (int)sr.Width - 6, 1, Pal.WoodDark); }
+            else { Ui.Frame(sr.Inflate(1), Pal.Hull); Raylib.DrawRectangle((int)sr.X + 3, (int)sr.Bottom() + 1, (int)sr.Width - 6, 1, Pal.Hull); }
             string e = P.Hotbar[i];
             if (!(dragFrom == i && dragMoved)) DrawEntry(s, e, sr);
             Text.Draw(((i + 1) % 10).ToString(), sr.X + 2, sr.Y + 1, e == "" ? Pal.A(Pal.InkLight, 150) : Pal.InkLight);
@@ -357,7 +390,7 @@ public static class Hud
                 if (i != dragFrom && Input.Hover(SlotRect(i).Inflate(1))) Ui.Frame(SlotRect(i).Inflate(2), Pal.Gold);
             var g = new Rectangle((int)Input.Mouse.X - SlotW / 2, (int)Input.Mouse.Y - SlotW / 2 - 3, SlotW, SlotW);
             Ui.Shadow(g);
-            Ui.RRect(g.Inflate(1), Pal.WoodDark);
+            Ui.RRect(g.Inflate(1), Pal.Hull);
             Ui.RRect(g, Pal.PaperLight);
             DrawEntry(s, e, g);
             return;
@@ -380,10 +413,7 @@ public static class Hud
             var rd = Items.RodById[e[4..]];
             bool ench = P.Enchants.ContainsKey(rd.Id);
             if (ench) Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), 4, Pal.A(Pal.Hex(Items.EnchantById[P.Enchants[rd.Id]].Color), 0.35f + 0.2f * MathF.Sin(s.Time * 3)));
-            Raylib.DrawLineEx(new Vector2(sr.X + 5, sr.Y + 18), new Vector2(sr.X + 17, sr.Y + 5), 2, Pal.Outline);
-            Raylib.DrawLineV(new Vector2(sr.X + 5, sr.Y + 17), new Vector2(sr.X + 17, sr.Y + 5), Pal.Hex(rd.Color));
-            Raylib.DrawLineV(new Vector2(sr.X + 17, sr.Y + 5), new Vector2(sr.X + 18, sr.Y + 14), Pal.Hex(rd.LineA));
-            Raylib.DrawCircle((int)sr.X + 8, (int)sr.Y + 15, 2, Pal.Hex("8a8a90"));
+            var ic = RodArt.Icon(rd.Id); Raylib.DrawTexture(ic, (int)(sr.CX() - ic.Width / 2f), (int)(sr.CY() - ic.Height / 2f), Color.White);
         }
         else if (e.StartsWith("fish:") && int.TryParse(e[5..], out int uid))
         {
@@ -493,7 +523,7 @@ public static class Hud
             string txt = Text.Fit(t.Text, 300);
             int w = Text.Width(txt) + 12 + (t.Icon != null ? 14 : 0);
             var r = new Rectangle(Game.VW / 2 - w / 2 - 20, y, w, 13);
-            Ui.RRect(r, new Color(30, 22, 44, (int)(210 * a)));
+            Ui.Soft(r, Pal.A(Pal.Deep, (int)(225 * a)));
             float tx = r.X + 6;
             if (t.Icon != null && Art.Icons.TryGetValue(t.Icon, out var ic)) { Ui.Icon(ic, r.X + 3, r.Y + 1, 1, Pal.A(Color.White, a)); tx += 13; }
             Text.Draw(txt, tx, r.Y + 3, Pal.A(t.Color, a));
@@ -597,8 +627,8 @@ public static class Hud
             var ip = tgt.IPos;
             float top = tgt switch
             {
-                Npc => tgt.Y - 22,
-                Boat => tgt.Y - 14,
+                Npc n => tgt.Y - (n.Small ? 27 : 33),
+                Boat => tgt.Y - 18,
                 Prop p => p.DrawY - 2,
                 _ => tgt.Y - 20,
             };
@@ -606,7 +636,7 @@ public static class Hud
             if (tgt is not Npc { EmoteT: > 0, Words: not null } && s.Knows("move", 220)) Ui.Bubble(ip.X - cx, top - cy + bob, "E");
         }
         // stepping ashore: the key floats over the spot you'd land on
-        if (s.InBoat && s.Menu == null && s.Result == null && !s.Fish.Busy && s.Race == null && s.Boat.Speed < 60 && s.LandingSpot() is Vector2 land)
+        if (s.InBoat && s.Menu == null && s.Result == null && !s.Fish.Busy && s.Race == null && s.RaceHere == null && s.Helping == null && s.Boat.Speed < 60 && s.LandingSpot() is Vector2 land)
         {
             float k = s.Time * 1.6f % 1;
             Raylib.DrawEllipseLines((int)(land.X - cx), (int)(land.Y - cy), 3 + k * 6, 1.5f + k * 3, Pal.A(Color.White, 1 - k));
@@ -620,7 +650,7 @@ public static class Hud
             if (Quests.All.Any(q => q.Giver == n.Key && s.P.Quests.ContainsKey(q.Id) && s.QuestComplete(q) && q.Objectives.All(o => o.Type != "talk"))) mark = "?";
             else if (Quests.All.Any(q => q.Giver == n.Key && s.QuestAvailable(q))) mark = "!";
             bool targeted = tgt == n && s.Menu == null;
-            float nx = n.X - cx, ny = n.Y - cy - 17 - n.Lift;
+            float nx = n.X - cx, ny = n.Y - cy - (n.Small ? 14 : 20) - n.Lift;
             if (n.EmoteT > 0 && (n.Words != null || n.Emote != null) && d2 < 260 * 260 && !(targeted && n.Words == null))
             {
                 if (n.Words != null) Ui.Bubble(nx, ny, n.Words);
@@ -637,15 +667,15 @@ public static class Hud
             if (fx < -40 || fy < -40 || fx > Game.VW + 40 || fy > Game.VH + 60) continue;
             var fish = p.HeldFish;
             int up = fish != null && !p.Fish.Busy && !p.Pl.Swimming ? 13 * (fish.W >= 100 ? 3 : fish.W >= 5 ? 2 : 1) : 0;
-            if (p.EmoteT > 0) Ui.IconBubble(fx, fy - 17 - up, p.Emote, Math.Min(1, p.EmoteT * 5));
-            else if (p.Fish.State == "bite") Ui.Bubble(fx, fy - 24 - (int)(MathF.Abs(MathF.Sin(s.Time * 14)) * 3), "!", Pal.Red);
-            else Text.DrawOutlined(f.Name, fx, fy - 27 - up, FriendColor(f), Pal.Outline, 1, Align.Center);
+            if (p.EmoteT > 0) Ui.IconBubble(fx, fy - p.Head + 13 - up, p.Emote, Math.Min(1, p.EmoteT * 5));
+            else if (p.Fish.State == "bite") Ui.Bubble(fx, fy - p.Head + 5 - (int)(MathF.Abs(MathF.Sin(s.Time * 14)) * 3), "!", Pal.Red);
+            else Text.DrawOutlined(f.Name, fx, fy - p.Head - 1 - up, FriendColor(f), Pal.Outline, 1, Align.Center);
         }
-        if (s.EmoteT > 0 && s.Emote != null) Ui.IconBubble(s.Body.X - cx, s.Body.Y - cy - 17, s.Emote, Math.Min(1, Math.Min(s.EmoteT * 5, (2.2f - s.EmoteT) * 8 + 0.3f)));
+        if (s.EmoteT > 0 && s.Emote != null) Ui.IconBubble(s.Body.X - cx, s.Body.Y - cy - s.Head + 13, s.Emote, Math.Min(1, Math.Min(s.EmoteT * 5, (2.2f - s.EmoteT) * 8 + 0.3f)));
         // what's left in the sails
         if (s.InBoat && (s.Boat.Wind < 0.99f))
         {
-            var wr = new Rectangle((int)(s.Boat.X - cx) - 14, (int)(s.Boat.Y - cy) + 15, 28, 3);
+            var wr = new Rectangle((int)(s.Boat.X - cx) - 14, (int)(s.Boat.Y - cy) + 22, 28, 3);
             Ui.Bar(wr, s.Boat.Wind, s.Boat.Boosting ? Pal.Gold : Pal.Hex("8ad8f0"));
         }
         foreach (var f in s.Floats)
@@ -654,7 +684,7 @@ public static class Hud
         if (held != null && !s.Fish.Busy && !s.Pl.Swimming)
         {
             int scale = held.W >= 100 ? 3 : held.W >= 5 ? 2 : 1;
-            Text.DrawOutlined(Util.Kg(held.W), s.Body.X - cx, s.Body.Y - cy - 22 - 13 * scale, Pal.White, Pal.Outline, 1, Align.Center);
+            Text.DrawOutlined(Util.Kg(held.W), s.Body.X - cx, s.Body.Y - cy - s.Head + 5 - 13 * scale, Pal.White, Pal.Outline, 1, Align.Center);
         }
         s.Fish.DrawOverlay(cx, cy, s.Time);
         DrawHints(s, cx, cy);

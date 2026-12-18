@@ -164,6 +164,31 @@ public static class SfxLib
         ["countdown"] = (() => { var b = Synth.Buf(0.2f); Synth.Pluck(b, 0, M(76), 0.2f, 0.7f, 14); return b; }, 0.4f, "sfx"),
         ["go"] = (() => { var b = Synth.Buf(0.5f); Synth.Pluck(b, 0, M(88), 0.5f, 0.8f, 6); Synth.Pluck(b, 0, M(76), 0.5f, 0.5f, 6); return b; }, 0.45f, "sfx"),
         ["sizzle"] = (() => { var b = Synth.Buf(1.2f); Synth.Noise(b, 0, 1.2f, 0.6f, 2, 0.95f, 0.6f); var r = new Random(8); for (int i = 0; i < 18; i++) Synth.Noise(b, (float)r.NextDouble() * 1.1f, 0.015f, 0.3f, 200, 0.9f, seed: i); return b; }, 0.22f, "sfx"),
+        // something enormous opens its mouth
+        ["roar"] = (() =>
+        {
+            var b = Synth.Buf(1.9f); var r = new Random(21); float y = 0, ph = 0, ph2 = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)Synth.SR, f = 96 - 44 * t + 9 * MathF.Sin(TAU * 5.5f * t), env = Math.Min(1, t * 14) * MathF.Exp(-1.5f * t);
+                ph += f / Synth.SR; ph2 += f * 1.51f / Synth.SR; y += 0.22f * ((float)(r.NextDouble() * 2 - 1) - y);
+                float growl = 0.6f + 0.4f * MathF.Sin(TAU * 27 * t);
+                b[i] = MathF.Tanh((MathF.Sin(TAU * ph) + 0.6f * MathF.Sin(TAU * ph * 2 + MathF.Sin(TAU * ph2)) + 0.35f * MathF.Sin(TAU * ph2 * 2)) * 1.6f + y * 1.4f) * env * growl;
+            }
+            return b;
+        }, 0.6f, "sfx"),
+        // the sea holding its breath
+        ["swell"] = (() =>
+        {
+            var b = Synth.Buf(1.5f); var r = new Random(22); float y = 0, ph = 0;
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)Synth.SR, k = t / 1.5f, env = k * k * Math.Min(1, (1.5f - t) * 12);
+                ph += (34 + 46 * k * k) / Synth.SR; y += (0.02f + 0.12f * k) * ((float)(r.NextDouble() * 2 - 1) - y);
+                b[i] = (MathF.Sin(TAU * ph) * 0.8f + MathF.Sin(TAU * ph * 1.5f) * 0.3f + y * 2.2f) * env;
+            }
+            return b;
+        }, 0.55f, "sfx"),
         ["whoosh"] = (() =>
         {
             var b = Synth.Buf(0.5f); var r = new Random(13); float y = 0;

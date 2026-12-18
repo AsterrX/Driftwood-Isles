@@ -346,6 +346,7 @@ public static class Npcs
         "hana" => "Hana", "taro" => "Taro", "willa" => "Willa", "bones" => "Captain Bones", "thalia" => "Thalia", "atlas" => "Atlas",
         "gnomeking" => "Gnome King",
         "nib" => "Nib", "wren" => "Wren", "bram" => "Bram", "moss" => "Moss", "kiki" => "Kiki", "sven" => "Sven", "ash" => "Ash", "lumi" => "Lumi",
+        "olive" => "Olive", "rusty" => "Rusty", "dot" => "Dot", "momo" => "Momo", "coco" => "Coco", "greta" => "Greta", "edda" => "Edda", "robin" => "Robin",
         _ => key,
     };
 
@@ -423,5 +424,37 @@ public static class Npcs
             "The trench? Been there. Dark. Wet. Ten out of ten.",
             "Something down here has a heartbeat. I can feel it in my boots.",
             "Never trust a clean diving suit." },
+        ["olive"] = new[] {
+            "My tea grows in the mill's shadow. That's what makes it lucky.",
+            "Bram looks after the hens. The hens look after Bram.",
+            "There's a spring up in the hills. Follow the water down, I always say." },
+        ["rusty"] = new[] {
+            "Boots, cans, old rope: I pay half as much again as anyone else.",
+            "One mushroom out west has a door in it. I'm not joking.",
+            "Nothing's junk. It's just lost." },
+        ["dot"] = new[] {
+            "Five games a day win tickets. After that it's just for glory.",
+            "The crabs agreed to this. We have a contract.",
+            "It's all in the hands here. No luck, no tricks." },
+        ["momo"] = new[] {
+            "Watch the lanterns closely. They like to be remembered.",
+            "Nobody has ever beaten my grandmother's score.",
+            "Save your tickets! The top shelf is worth it." },
+        ["coco"] = new[] {
+            "Mango, papaya, a pinch of sea salt. Don't tell anyone.",
+            "The tiny umbrella is the most important part.",
+            "Nalu drinks six of these a day. Six!" },
+        ["greta"] = new[] {
+            "Big fish, low smoke, two days. Thirty kilos or more and I'll pay extra.",
+            "The smoke keeps the bears away. And the neighbours.",
+            "My sister Edda lives at the top of that mountain. She says it's quiet." },
+        ["edda"] = new[] {
+            "You walked up here? Good. Sit down, the view is free.",
+            "From here you can see weather before it happens.",
+            "I carve one rod a year. This year's is a light one." },
+        ["robin"] = new[] {
+            "Rescue? No, no. I live here now. On purpose. Mostly.",
+            "Day 412. Built a better hut. Day 413. Still better.",
+            "There's nothing behind the hut. Why would you ask that?" },
     };
 }

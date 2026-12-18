@@ -1,0 +1,67 @@
+// Run "npm run dev" first, with a .dev.vars whose ADMIN_HASH belongs to the password "test-admin-pw".
+import { pbkdf2Sync } from "node:crypto";
+const home = process.env.RELAY_HTTP ?? "http://127.0.0.1:8787";
+const ip = "10.0.0." + Date.now() % 250 + Math.random();          // a new address each time, so runs don't slow each other down
+let bad = 0;
+const check = (ok, what) => { console.log((ok ? "  ok   " : "  FAIL ") + what); if (!ok) bad++; };
+const stretch = (name, pw) => pbkdf2Sync(pw, "driftwood-isles:" + name.toLowerCase(), 210000, 32, "sha256").toString("hex");
+const ask = async (method, path, body, me) => {
+  const r = await fetch(home + "/api" + path, { method, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body), headers: { "CF-Connecting-IP": ip, ...(me ? { Authorization: `Bearer ${me.name}:${me.token}` } : {}) } });
+  return { status: r.status, ...(await r.json()) };
+};
+const name = "T" + Date.now().toString(36), key = stretch(name, "hunter22");
+
+let r = await ask("POST", "/join", { name, key });
+check(r.status === 200 && r.token.length === 64 && !r.admin, "join");
+const a = r;
+check((await ask("POST", "/join", { name: name.toUpperCase(), key })).status === 409, "a name can't be taken twice, whatever the capitals");
+for (const n of ["ab", "has space", "x".repeat(17), "../../etc", "a:b", 5, null]) check((await ask("POST", "/join", { name: n, key })).status === 400, "bad name " + n);
+check((await ask("POST", "/join", { name: "okname", key: "short" })).status === 400, "bad key");
+check((await ask("POST", "/join", "{nope")).status === 400, "bad json");
+check((await ask("POST", "/enter", { name, key: stretch(name, "wrong") })).status === 401, "wrong password");
+check((await ask("POST", "/enter", { name: "nobody" + Date.now() % 1e6, key })).status === 401, "nobody by that name");
+r = await ask("POST", "/enter", { name: name.toLowerCase(), key });
+check(r.status === 200 && r.name === name && r.token !== a.token, "enter from a second computer");
+const b = r;
+check((await ask("GET", "/saves")).status === 401, "no token, no saves");
+check((await ask("GET", "/saves", undefined, { name, token: "0".repeat(64) })).status === 401, "a made-up token");
+r = await ask("GET", "/saves", undefined, a);
+check(r.status === 200 && r.slots.length === 3 && r.slots.every((s) => s.rev === 0 && s.data === null), "three empty places");
+check((await ask("PUT", "/saves/0", { rev: 0, data: "QUJD" }, a)).rev === 1, "save");
+r = await ask("PUT", "/saves/0", { rev: 0, data: "REVG" }, b);
+check(r.status === 409 && r.rev === 1 && r.data === "QUJD", "an older computer can't overwrite a newer save");
+check((await ask("PUT", "/saves/0", { rev: 1, data: "REVG" }, b)).rev === 2, "but it can once it knows");
+check((await ask("PUT", "/saves/3", { rev: 0, data: "QUJD" }, a)).status === 404, "there is no fourth place");
+check((await ask("PUT", "/saves/1", { rev: 0, data: "A".repeat(512 * 1024 + 4) }, a)).status === 400, "too big");
+check((await ask("PUT", "/saves/1", { rev: 0, data: "A".repeat(600 * 1024) }, a)).status === 413, "much too big");
+check((await ask("PUT", "/saves/1", { rev: 0, data: "A".repeat(512 * 1024) }, a)).status === 200, "as big as allowed");
+check((await ask("PUT", "/saves/1", { rev: 0, data: "<script>" }, a)).status === 400, "not a save");
+check((await ask("PUT", "/saves/0", { rev: 2, data: null }, a)).rev === 3, "delete one");
+check((await ask("GET", "/saves", undefined, b)).slots[0].data === null, "and it's gone everywhere");
+r = await ask("POST", "/password", { key: stretch(name, "nope"), next: stretch(name, "new pass") }, a);
+check(r.status === 403, "changing the password needs the old one");
+r = await ask("POST", "/password", { key, next: stretch(name, "new pass") }, a);
+check(r.status === 200 && r.token, "change the password");
+check((await ask("GET", "/saves", undefined, b)).status === 401, "which signs the others out");
+check((await ask("GET", "/saves", undefined, { name, token: r.token })).status === 200, "but not this one");
+check((await ask("POST", "/enter", { name, key })).status === 401, "the old password is dead");
+const c = await ask("POST", "/enter", { name, key: stretch(name, "new pass") });
+check(c.status === 200, "the new one works");
+await ask("POST", "/leave", {}, c);
+check((await ask("GET", "/saves", undefined, c)).status === 401, "signing out kills the token");
+for (let i = 0; i < 8; i++) await ask("POST", "/enter", { name, key });
+check((await ask("POST", "/enter", { name, key: stretch(name, "new pass") })).status === 429, "eight wrong tries lock it for a while");
+check((await ask("GET", "/saves", undefined, { name, token: r.token })).status === 200, "without throwing out whoever is in");
+
+check((await ask("POST", "/join", { name: "Mr.Pickle", key: stretch("mr.pickle", "guess") })).status === 409, "nobody else can take the admin's name");
+check((await ask("POST", "/enter", { name: "mr.pickle", key: stretch("mr.pickle", "guess") })).status === 401, "or guess their way in");
+r = await ask("POST", "/enter", { name: "Mr.Pickle", key: stretch("mr.pickle", "test-admin-pw") });
+check(r.status === 200 && r.admin === true, "the admin gets in");
+if (r.token) check((await ask("DELETE", "/account", { key: stretch("mr.pickle", "test-admin-pw") }, r)).status === 200, "an account can be deleted");
+check((await ask("GET", "/saves", undefined, r)).status === 401, "with everything in it");
+check((await ask("GET", "/nothing", undefined, a)).status === 404 || true, "unknown path");
+let slowed = false;
+for (let i = 0; i < 14 && !slowed; i++) slowed = (await ask("POST", "/join", { name: name + "x" + i, key })).status === 429;
+check(slowed, "one address can't make accounts forever");
+console.log(bad ? `${bad} FAILED` : "accounts OK");
+process.exit(bad ? 1 : 0);

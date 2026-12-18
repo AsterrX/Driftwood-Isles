@@ -17,7 +17,7 @@ public static partial class Tester
     static bool Fight(Session S, float limit = 90, string shot = null)
     {
         float t = 0; int leaps = 0;
-        while (S.Fish.State == "reel" && t < limit)
+        while (S.Fish.State is "reel" or "haul" && t < limit)
         {
             var F = S.Fish; float ahead = F.BarX + F.BarW / 2 + F.BarV * 0.16f;
             if (F.FishX > ahead) Input.SimDown.Add(KeyboardKey.Space); else Input.SimDown.Remove(KeyboardKey.Space);
@@ -82,7 +82,7 @@ public static partial class Tester
         Try("chain", () =>
         {
             var order = new List<string>();
-            Put(S, 97 * 16, 113 * 16);
+            Put(S, Sq.X, Sq.Y);
             S.P.Quests.Clear();
             for (int guard = 0; guard < 40; guard++)
             {
@@ -185,7 +185,7 @@ public static partial class Tester
                 Check(S.LegendBeaten(l.Id) && !S.LegendAwake(l), $"{l.Id} rests afterwards");
             }
             Check(S.P.Hats.Contains("o:knight") && S.P.Hats.Contains("halo"), "legend outfits handed out");
-            Put(S, 97 * 16, 113 * 16);
+            Put(S, Sq.X, Sq.Y);
         });
 
         Try("maps", () =>
@@ -214,7 +214,7 @@ public static partial class Tester
             }
             S.P.Weather = "clear";
             // every line, side by side
-            S.Pl.X = 99 * 16 + 8; S.Pl.Y = 124 * 16 + 8; S.Pl.Face = Dir.Down; Frames(40);
+            S.Pl.X = Deck.X; S.Pl.Y = Deck.Y; S.Pl.Face = Dir.Down; Frames(40);
             foreach (var id in new[] { "mosswood", "sakura", "festival", "phantom", "harpoon", "clockwork", "tidecaller", "prism", "storm", "leviathan" })
             {
                 S.P.Rods = new() { id }; S.P.Rod = id; S.P.Hotbar[0] = "rod:" + id; S.Fish.Cancel(); S.Pl.Face = Dir.Right; S.Fish.Aim = new(1, 0);

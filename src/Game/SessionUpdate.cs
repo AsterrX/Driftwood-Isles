@@ -28,6 +28,7 @@ public sealed partial class Session
         moveX = moveY = 0;
         boostHeld = free && Input.Down(KeyboardKey.LeftShift, KeyboardKey.RightShift);
         if (free) HandleInput();
+        else if (Fish.Playing && Menu == null && (Input.Ok || Input.Click)) { Input.ClickConsumed = true; Fish.Skip(); }
         else if (Fish.State is "charge") Fish.Release();
         holding = free && (Input.Down(KeyboardKey.Space) || (Input.MouseDown && !Hud.Dragging && !Hud.OverUi(Input.Mouse)));
 
@@ -52,7 +53,7 @@ public sealed partial class Session
     float goT, pushT;
     public bool Travelling => going != null;
     /// <summary>Something is being played out that the player can't interrupt.</summary>
-    public bool Busy => going != null || Pl.HopT > 0 || reveal != null;
+    public bool Busy => going != null || Pl.HopT > 0 || reveal != null || Fish.Playing;
     public bool InCave => World.InCaves(Pl.Y);
     /// <summary>How black the screen is while walking through a cave mouth.</summary>
     public float TravelDark => reveal != null ? RevealDark : going == null ? 0 : Math.Clamp(1.25f - MathF.Abs(goT - 0.35f) / 0.28f, 0, 1);
@@ -144,8 +145,10 @@ public sealed partial class Session
         UpdateLineUp(dt);
         UpdateRace(dt);
         UpdateDerbyVerdict();
+        UpdateTogether(dt);
         if (!InBoat) Boat.UpdateWake(dt);
         UpdateFlotsam(dt);
+        UpdateExplore(dt);
         UpdateFoliage(dt);
         UpdateParticles(dt);
     }
@@ -189,10 +192,12 @@ public sealed partial class Session
         if (P.Clock >= 24) { P.Clock -= 24; P.Day++; }
         P.LuckHours = Math.Max(0, P.LuckHours - hours);
         P.CoffeeHours = Math.Max(0, P.CoffeeHours - hours);
+        P.JuiceHours = Math.Max(0, P.JuiceHours - hours);
         P.FedHours = Math.Max(0, P.FedHours - hours);
         P.GiantHours = Math.Max(0, P.GiantHours - hours);
         P.GoldHours = Math.Max(0, P.GoldHours - hours);
         if (geodeDay != P.Day) RefreshGeodes();
+        UpdateFinds();
         if (!IsHost) return;        // the host decides about the weather
         P.WeatherLeft -= hours;
         if (P.WeatherLeft <= 0)
@@ -239,6 +244,7 @@ public sealed partial class Session
             }
             SelectSlot(n);
         }
+        if (Account.Admin && Input.Pressed(KeyboardKey.F1)) { Open(new AdminMenu(this)); return; }
         if (Input.BagKey) { Open(new BagMenu(this)); return; }
         if (Input.BestiaryKey) { Open(new BestiaryMenu(this)); return; }
         if (Input.MapKey) { Open(new MapMenu(this)); return; }
@@ -276,7 +282,8 @@ public sealed partial class Session
 
         if (Input.Pressed(KeyboardKey.E) && !Fish.Busy)
         {
-            if (InBoat) TryDisembark();
+            if (Helping != null) Heave();
+            else if (InBoat) { if (RaceHere != null) AskRace(); else TryDisembark(); }
             else if (Target != null) DoInteract(Target);
         }
 
@@ -307,7 +314,12 @@ public sealed partial class Session
         FloatAt(Bait?.Name ?? "No bait", Pl.X, Pl.Y - 26, Pal.Paper);
     }
 
-    float SpeedMult => P.CoffeeHours > 0 ? 1.3f : 1f;
+    /// <summary>The stretch of mountain path underfoot, -1 when not on the mountain.</summary>
+    public int Climbing = -1;
+    /// <summary>Standing where the path turns: up goes on round the mountain.</summary>
+    public bool AtTurn => !InBoat && Climbing >= 0 && W.Peak.Turn(Climbing, Pl.X, Pl.Y, true) >= 0;
+
+    float SpeedMult => (P.CoffeeHours > 0 ? 1.3f : 1f) * (AdminMenu.Fast ? 3 : 1);
 
     void MovePlayer(float dt, int mx, int my)
     {
@@ -318,6 +330,16 @@ public sealed partial class Session
             float sp = (Pl.Swimming ? 42 : 76) * SpeedMult * (1 + Perk("boot"));
             float vx = mx / l * sp * dt, vy = my / l * sp * dt;
             Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
+            // a mountain path climbs as you walk along it
+            if (W.Peak.Side(Pl.X, Pl.Y) > 0)
+            {
+                int leg = W.Peak.LegAt(Pl.X, Pl.Y, Climbing);
+                // at a turn, up goes round the back to the next stretch and down comes back
+                if (my != 0 && W.Peak.Turn(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; Learn("climb"); }
+                Climbing = leg;
+                if (mx != 0) { float up = W.Peak.SlopeOf(leg) * vx; if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y + up))) Pl.Y += up; }
+            }
+            else Climbing = -1;
             if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y), true)) { Pl.X += vx; Pl.Moving = true; }
             else if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y))) { }
             else DeepWaterHint(Pl.X + vx * 4, Pl.Y);
@@ -325,7 +347,7 @@ public sealed partial class Session
             else DeepWaterHint(Pl.X, Pl.Y + vy * 4);
             // lean against a ledge for a moment to hop down
             pushT = my > 0 && !Pl.Swimming && W.Collides(Pl.Feet(Pl.X, Pl.Y + vy), true) ? pushT + dt : 0;
-            if (pushT > 0.16f && W.HopDown(new Vector2(Pl.X, Pl.Y), Pl.Feet) is Vector2 down) { pushT = 0; StartHop(down); return; }
+            if (pushT > 0.16f && W.Peak.Side(Pl.X, Pl.Y) == 0 && W.HopDown(new Vector2(Pl.X, Pl.Y), Pl.Feet) is Vector2 down) { pushT = 0; StartHop(down); return; }
         }
         EnterPortals();
         bool wasSwimming = Pl.Swimming;
@@ -358,12 +380,12 @@ public sealed partial class Session
     {
         if (Pl.Swimming) { Snd.PlayVar("paddle", 0.15f, 0.5f); return; }
         byte t = W.At((int)(Pl.X / 16), (int)(Pl.Y / 16));
-        string s = t switch
+        string s = W.Peak.Side(Pl.X, Pl.Y) > 0 ? "step_snow" : W.TrailDist(Pl.X, Pl.Y) < 0 && t is not (Tl.Snow or Tl.Marble) ? "step_rock" : t switch
         {
             Tl.PlankH or Tl.PlankV => "step_wood",
             Tl.Sand or Tl.WhiteSand or Tl.StarSand => "step_sand",
             Tl.Snow or Tl.Ice => "step_snow",
-            Tl.Rock or Tl.Path => "step_rock",
+            Tl.Rock or Tl.Marble => "step_rock",
             _ => "step_grass",
         };
         Snd.PlayVar(s, 0.12f);
@@ -435,7 +457,7 @@ public sealed partial class Session
             float d = Vector2.DistanceSquared(n.IPos, front);
             if (d < bd) { bd = d; best = n; }
         }
-        foreach (var p in W.Props)
+        foreach (var p in W.PropsNear(Pl.X, Pl.Y).Concat(Finds))
         {
             if (p.Interact == null || p.Hidden) continue;
             if (Math.Abs(p.InteractPos.X - front.X) > 40 || Math.Abs(p.InteractPos.Y - front.Y) > 40) continue;
@@ -527,7 +549,16 @@ public sealed partial class Session
                 }
                 break;
             case "post":
-                CallBoat(p.Key);
+                Open(new PostMenu(this, p.Key));
+                break;
+            case "bulk":
+                Open(new BulkMenu(this, p.Key));
+                break;
+            case "niche":
+                if (P.Rods.Contains(p.Key)) Toast("An empty stand. You have what was on it.", Pal.Paper, "rod"); else Open(new NicheMenu(this, p.Key));
+                break;
+            case "find":
+                PickUp(p);
                 break;
             case "altar":
                 TouchAltar();
@@ -551,7 +582,8 @@ public sealed partial class Session
     void OpenChest(Prop p)
     {
         string flag = "chest_" + p.Key;
-        if (P.Flag(flag)) { Toast("It's empty.", Pal.Paper); return; }
+        if (ChestEmpty(p.Key)) { Toast(p.Key == "driftwood" ? "Only roots and worms now." : "It's empty. Look again in a few days.", Pal.Paper); return; }
+        if (P.Flag(flag)) { RefilledChest(p); return; }
         if (p.Key == "driftwood" && ++digs < 4)
         {
             Snd.PlayVar("step_sand", 0.15f);
@@ -560,6 +592,7 @@ public sealed partial class Session
             return;
         }
         P.SetFlag(flag);
+        P.Stats["chestday_" + p.Key] = P.Day;
         p.Tex = Art.T["chest_open"];
         Snd.Play("chest");
         Burst(p.X, p.Y - 8, Pal.Gold, 20);
@@ -578,11 +611,14 @@ public sealed partial class Session
             "cave_willow_chest" => GiveReward("bait:glow:5"),
             "cave_frost_chest" => GiveReward("item:relic:1"),
             "cave_ember_chest" => GiveReward("bait:golden:5"),
+            "willow_peak" => GiveReward("item:crate_wood:1"),
+            "castaway_chest" => GiveReward("item:crate_iron:1"),
+            "frost_shelf" => GiveReward("item:crate_gold:1"),
             _ => "Coins!",
         };
         int coins = p.Key switch
         {
-            "sandbar" => 200, "marsh_chest" => 120, "cave_willow_chest" => 100, "coral_chest" => 250, "lantern_chest" => 400, "cave_frost_chest" => 700,
+            "willow_peak" => 60, "castaway_chest" => 150, "frost_shelf" => 450, "sandbar" => 200, "marsh_chest" => 120, "cave_willow_chest" => 100, "coral_chest" => 250, "lantern_chest" => 400, "cave_frost_chest" => 700,
             "hollow_chest" => 800, "ember_chest" => 1000, "cave_ember_chest" => 1200, "starfall_chest" => 1500, "thalassa_chest" => 4000, _ => 0,
         };
         if (coins > 0) { P.Coins += coins; msg += $" and {coins}c"; }
@@ -614,7 +650,7 @@ public sealed partial class Session
     }
 
     int geodeDay = -1;
-    void RefreshGeodes()
+    public void RefreshGeodes()
     {
         geodeDay = P.Day;
         foreach (var p in W.Props.Where(q => q.Kind == "geode"))
@@ -660,6 +696,14 @@ public sealed partial class Session
         // in a boat, look a little ahead of where you're going
         var ahead = InBoat ? new Vector2(Boat.Vx, Boat.Vy) * 0.42f : Vector2.Zero;
         camLead += (ahead - camLead) * Math.Min(1, dt * 1.6f);
+        if (Fish.Cinematic)
+        {
+            // it's all about the giant now
+            float lean = Fish.Rising ? 0.72f : 0.6f;
+            CamX += (Pl.X + (Fish.Bob.X - Pl.X) * lean - Game.VW / 2f - CamX) * k * 0.45f; CamY += (Pl.Y + (Fish.Bob.Y - Pl.Y) * lean - Game.VH * 0.66f - CamY) * k * 0.45f;
+            ClampCamera();
+            return;
+        }
         if (Fish.Boss != null && Fish.State == "reel")
         {
             // hold you and the legend in view together, above the fight panel
@@ -755,8 +799,8 @@ public sealed partial class Session
         foreach (var p in Parts.Where(p => p.Kind == "firefly")) { p.Vx = MathF.Sin(Time * 0.8f + p.G * 3) * 9; p.Vy = MathF.Cos(Time * 0.6f + p.G * 5) * 7; }
         // weather particles (world space, near the camera)
         string reg = W.RegionAt((int)((CamX + Game.VW / 2) / 16), (int)((CamY + Game.VH / 2) / 16));
-        bool frosty = reg == "frost" || (CamX + Game.VW / 2 > 155 * 16 && CamX + Game.VW / 2 < 197 * 16 && CamY + Game.VH / 2 < 56 * 16);
-        bool embery = reg == "ember" || Vector2.Distance(new Vector2(CamX + 240, CamY + 135), new Vector2(241 * 16, 135 * 16)) < 340;
+        bool About(string id) { var i = World.IslandById[id]; return reg == id || MathF.Abs((CamX + Game.VW / 2) / 16 - i.Cx) < i.Rx + 8 && MathF.Abs((CamY + Game.VH / 2) / 16 - i.Cy) < i.Ry + 8; }
+        bool frosty = About("frost"), embery = About("ember");
         if (frosty && Parts.Count(p => p.Kind == "snow") < 90 * Busyness && Util.Chance(dt * 60 * Busyness))
             Parts.Add(new Particle { X = CamX + Util.Rand(-20, Game.VW + 20), Y = CamY - 4, Vx = Util.Rand(-6, 6), Vy = Util.Rand(12, 24), Life = 14, Max = 14, C = Color.White, Kind = "snow", Size = Util.Chance(0.3) ? 2 : 1 });
         if (embery && Parts.Count(p => p.Kind == "ember") < 50 * Busyness && Util.Chance(dt * 25 * Busyness))
@@ -824,7 +868,7 @@ public sealed partial class Session
         Snd.Ambient("waves", InBoat ? 0.9f : 0.25f + 0.6f * shore);
         Snd.Ambient("rain", P.Weather == "rain" ? 0.9f : 0);
         Snd.Ambient("wind", reg == "frost" || P.Weather == "fog" || (InBoat && string.IsNullOrEmpty(reg)) ? 0.55f : 0);
-        Snd.Ambient("lava", Vector2.Distance(new Vector2(Pl.X, Pl.Y), new Vector2(243 * 16, 135 * 16)) < 260 ? 0.8f : 0);
+        Snd.Ambient("lava", Vector2.Distance(new Vector2(Pl.X, Pl.Y), World.Spot("ember", 2, 0)) < 320 ? 0.8f : 0);
         Snd.Ambient("birds", island && !IsNight && P.Weather is "clear" or "cloudy" && reg is "willow" or "coral" or "marsh" or "gnome" ? 0.5f : 0);
         Snd.Ambient("crickets", island && IsNight && reg is "willow" or "marsh" or "coral" ? 0.45f : 0);
     }

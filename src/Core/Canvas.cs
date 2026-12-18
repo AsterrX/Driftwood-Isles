@@ -7,31 +7,34 @@ public sealed class Canvas
 {
     public readonly int W, H;
     public readonly Color[] P;
+    public int OX, OY;      // where its top-left corner lies, for canvases that are one piece of something bigger
 
     public Canvas(int w, int h)
     {
         W = w; H = h; P = new Color[w * h];
     }
 
-    public bool In(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
-    public Color Get(int x, int y) => In(x, y) ? P[y * W + x] : Pal.Clear;
-    public bool Solid(int x, int y) => In(x, y) && P[y * W + x].A > 40;
+    public bool In(int x, int y) { x -= OX; y -= OY; return x >= 0 && y >= 0 && x < W && y < H; }
+    public int At(int x, int y) => (y - OY) * W + x - OX;
+    public Color Get(int x, int y) => In(x, y) ? P[At(x, y)] : Pal.Clear;
+    public bool Solid(int x, int y) => In(x, y) && P[At(x, y)].A > 40;
 
     public void Set(int x, int y, Color c)
     {
-        if (In(x, y)) P[y * W + x] = c;
+        if (In(x, y)) P[At(x, y)] = c;
     }
 
     /// <summary>Alpha-blends c over the existing pixel.</summary>
     public void Blend(int x, int y, Color c)
     {
         if (!In(x, y)) return;
-        if (c.A >= 255) { P[y * W + x] = c; return; }
-        var d = P[y * W + x];
+        int at = At(x, y);
+        if (c.A >= 255) { P[at] = c; return; }
+        var d = P[at];
         float a = c.A / 255f;
         float oa = a + d.A / 255f * (1 - a);
         if (oa <= 0) return;
-        P[y * W + x] = new Color(
+        P[at] = new Color(
             (int)((c.R * a + d.R * d.A / 255f * (1 - a)) / oa),
             (int)((c.G * a + d.G * d.A / 255f * (1 - a)) / oa),
             (int)((c.B * a + d.B * d.A / 255f * (1 - a)) / oa),

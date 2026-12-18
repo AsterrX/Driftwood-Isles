@@ -24,7 +24,7 @@ done
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -R "$OUT/publish/." "$APP/Contents/MacOS/"
 # data files belong in Resources (code signing rejects them next to the program)
-mv "$APP/Contents/MacOS/assets" "$APP/Contents/Resources/assets"
+[ -d "$APP/Contents/MacOS/assets" ] && mv "$APP/Contents/MacOS/assets" "$APP/Contents/Resources/assets"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -16,8 +16,8 @@ public sealed partial class Session
     /// <summary>How each boat handles: turning (radians a second), pull (how fast it gets going), grip (how little it drifts).</summary>
     static (float turn, float pull, float grip) Handling(string id) => id switch
     {
-        "rowboat" => (2.7f, 1.1f, 3.0f), "kayak" => (3.8f, 1.7f, 3.2f), "sailboat" => (2.2f, 0.8f, 2.4f), "skiff" => (2.9f, 1.5f, 1.7f),
-        "icebreaker" => (1.9f, 0.7f, 3.6f), "swan" => (2.6f, 1.0f, 2.8f), "gondola" => (3.0f, 1.2f, 2.2f), "duckboat" => (3.4f, 1.4f, 1.5f), _ => (2.6f, 1, 2.6f),
+        "rowboat" => (3.4f, 1.6f, 4.2f), "kayak" => (4.6f, 2.2f, 4.4f), "sailboat" => (2.9f, 1.2f, 3.4f), "skiff" => (3.6f, 2.0f, 2.6f),
+        "icebreaker" => (2.5f, 1.0f, 4.6f), "swan" => (3.3f, 1.4f, 3.8f), "gondola" => (3.7f, 1.6f, 3.2f), "duckboat" => (4.2f, 1.9f, 2.4f), _ => (3.3f, 1.4f, 3.6f),
     };
 
     public float BoatSpeed() => Boat.Speed;
@@ -59,14 +59,17 @@ public sealed partial class Session
         else Boat.Turning -= Boat.Turning * Math.Min(1, dt * 4);
 
         // pull towards the wanted speed, coast to a stop without it, and let the keel eat sideways drift
-        along = steer ? Util.Approach(along, want, top * pull * dt * (along > want ? brake / pull : 1)) : along * MathF.Exp(-0.85f * dt);
+        along = steer ? Util.Approach(along, want, top * pull * dt * (along > want ? brake / pull : 1)) : along * MathF.Exp(-1.5f * dt);
         across *= MathF.Exp(-grip * dt);
         hx = MathF.Cos(Boat.Heading); hy = MathF.Sin(Boat.Heading);
         Boat.Vx = along * hx - across * hy; Boat.Vy = along * hy + across * hx;
         if (!steer && Boat.Speed < 2) Boat.Vx = Boat.Vy = 0;
         SlideAlong(dt);
         Pl.X = Boat.X; Pl.Y = Boat.Y;
-        Pl.Turn(hx, hy * 0.9f);
+        // the sailor only looks another way once the boat has clearly turned, so a diagonal course doesn't make them twitch
+        bool wide = Pl.Face is Dir.Left or Dir.Right;
+        if (wide ? MathF.Abs(hy) > MathF.Abs(hx) * 1.3f : MathF.Abs(hx) > MathF.Abs(hy) * 1.05f) wide = !wide;
+        Pl.Face = wide ? (hx > 0 ? Dir.Right : Dir.Left) : hy > 0 ? Dir.Down : Dir.Up;
 
         float sp = Boat.Speed;
         bool rows = P.Boat is "rowboat" or "kayak";
@@ -169,7 +172,7 @@ public sealed partial class Session
                 if (!W.Walkable(tx, ty)) continue;
                 var c = new Vector2(tx * 16 + 8, ty * 16 + 10);
                 float d = Vector2.Distance(c, new Vector2(Boat.X, Boat.Y));
-                if (d >= bd || d >= 42 || W.Collides(Pl.Feet(c.X, c.Y))) continue;
+                if (d >= bd || d >= 48 || W.Collides(Pl.Feet(c.X, c.Y))) continue;
                 bd = d; best = c;
             }
         return best;
@@ -189,12 +192,13 @@ public sealed partial class Session
         Boat.Vx = Boat.Vy = 0;
     }
 
-    public void CallBoat(string region)
+    public void CallBoat(string region, bool tell = true)
     {
         var d = W.Docks.First(k => k.Region == region);
         Boat.Id = P.Boat;
         Boat.X = d.Moor.X; Boat.Y = d.Moor.Y; Boat.Vx = Boat.Vy = 0; Boat.Wake.Clear();
         Boat.Heading = d.MoorVertical ? MathF.Sign(d.Moor.Y - d.PostPos.Y) * MathF.PI / 2 : d.Moor.X > d.PostPos.X ? 0 : MathF.PI;
+        if (!tell) return;
         Snd.Play("whoosh");
         Burst(Boat.X, Boat.Y, new Color(240, 250, 255, 255), 14, 30);
         Toast($"Here it comes!", Pal.Paper, "boat");
@@ -244,7 +248,8 @@ public sealed partial class Session
             else
             {
                 int c = (int)(Util.RandI(12, 30) * (1 + P.Level * 0.12f));
-                P.Coins += c; got = $"+{c}c"; Snd.Play("coin");
+                if (Util.Chance(Rod.Ability == "Beachcomber" ? 0.3 : 0.15)) { got = GiveReward($"item:crate_{PickCrate(Progress, Util.Rng)}:1"); P.AddStat("crates_found"); Snd.Play("chest"); }
+                else { P.Coins += c; got = $"+{c}c"; Snd.Play("coin"); }
             }
             FloatAt(got, f.X, f.Y - 14, Pal.Gold);
             AddXp(4);

@@ -49,6 +49,57 @@ public static class Ui
         Raylib.DrawRectangle(x + w - 1, y + 1, 1, h - 2, c);
     }
 
+    /// <summary>A softer rectangle: corners cut in two steps. Panels, buttons and tiles use it.</summary>
+    public static void Soft(Rectangle r, Color c)
+    {
+        int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height;
+        if (w < 7 || h < 7) { RRect(r, c); return; }
+        Raylib.DrawRectangle(x + 2, y, w - 4, 1, c); Raylib.DrawRectangle(x + 2, y + h - 1, w - 4, 1, c);
+        Raylib.DrawRectangle(x + 1, y + 1, w - 2, 1, c); Raylib.DrawRectangle(x + 1, y + h - 2, w - 2, 1, c);
+        Raylib.DrawRectangle(x, y + 2, w, h - 4, c);
+    }
+
+    /// <summary>Sailcloth edge stitching, a few pixels inside a panel.</summary>
+    static void Stitches(Rectangle r, Color c)
+    {
+        int x0 = (int)r.X, y0 = (int)r.Y, x1 = (int)r.Right() - 1, y1 = (int)r.Bottom() - 1;
+        for (int x = x0 + 4; x < x1 - 4; x += 6) { Raylib.DrawRectangle(x, y0, 3, 1, c); Raylib.DrawRectangle(x, y1, 3, 1, c); }
+        for (int y = y0 + 4; y < y1 - 4; y += 6) { Raylib.DrawRectangle(x0, y, 1, 3, c); Raylib.DrawRectangle(x1, y, 1, 3, c); }
+    }
+
+    /// <summary>A rope lashed over a corner of the frame. sx and sy point into the panel.</summary>
+    static void Lashing(int x, int y, int sx, int sy)
+    {
+        void Px(int dx, int dy, int w, int h, Color c) => Raylib.DrawRectangle(sx > 0 ? x + dx : x - dx - w + 1, sy > 0 ? y + dy : y - dy - h + 1, w, h, c);
+        Px(-2, 3, 10, 4, Pal.Outline); Px(3, -2, 4, 10, Pal.Outline); Px(-2, -2, 9, 9, Pal.Outline);
+        Px(-1, -1, 7, 7, Pal.RopeDark); Px(-1, 4, 8, 2, Pal.Rope); Px(4, -1, 2, 8, Pal.Rope);
+        Px(0, 0, 2, 2, Pal.Rope); Px(2, 2, 2, 2, Pal.Rope); Px(0, 3, 1, 1, Pal.Rope); Px(3, 0, 1, 1, Pal.Rope);
+    }
+
+    /// <summary>A swallow-tailed pennant with writing on it. Returns its width.</summary>
+    public static int Pennant(float fx, float fy, string text, int size = 2, Color? cloth = null)
+    {
+        int x = (int)fx, y = (int)fy, h = size == 1 ? 13 : 19, w = Text.Width(text, size) + (size == 1 ? 16 : 24);
+        Color c = cloth ?? Pal.Hull, dark = Pal.Shade(c, 0.7f), light = Pal.Mix(c, Color.White, 0.22f);
+        void Cloth(int dx, int dy, int grow, Color col)
+        {
+            for (int j = -grow; j < h + grow; j++)
+            {
+                int cut = Math.Max(0, (h / 2 - Math.Abs(j - h / 2)) / 2 + 1 - grow);
+                Raylib.DrawRectangle(x - grow + dx, y + j + dy, w - cut + grow * 2, 1, col);
+            }
+        }
+        Cloth(1, 2, 1, new Color(20, 30, 44, 60));
+        Cloth(0, 0, 1, Pal.Outline);
+        Cloth(0, 0, 0, c);
+        Raylib.DrawRectangle(x, y, w - 1, 1, light); Raylib.DrawRectangle(x, y + h - 1, w - 1, 1, dark);
+        for (int i = x + 2; i < x + w - 8; i += 5) { Raylib.DrawRectangle(i, y + 2, 2, 1, light); Raylib.DrawRectangle(i, y + h - 3, 2, 1, light); }
+        // the fold where it wraps round the frame
+        Raylib.DrawRectangle(x - 1, y + h, 5, 1, Pal.Outline); Raylib.DrawRectangle(x, y + h, 4, 2, dark); Raylib.DrawRectangle(x + 1, y + h + 2, 3, 1, dark);
+        Text.Draw(text, x + (size == 1 ? 6 : 10), y + (size == 1 ? 3 : 2), Pal.White, size, Align.Left, dark);
+        return w;
+    }
+
     public static void Frame(Rectangle r, Color c)
     {
         int x = (int)r.X, y = (int)r.Y, w = (int)r.Width, h = (int)r.Height;
@@ -67,20 +118,28 @@ public static class Ui
         switch (s)
         {
             case Style.Paper:
-                RRect(r.Inflate(1), Pal.Outline);
-                RRect(r, Pal.WoodDark);
-                RRect(r.Inflate(-2), Pal.Paper);
-                Rect(r.X + 3, r.Y + 2, r.Width - 6, 1, Pal.PaperLight);
-                Rect(r.X + 3, r.Bottom() - 3, r.Width - 6, 1, Pal.PaperDark);
+                Soft(r.Inflate(2), Pal.Outline);
+                Soft(r.Inflate(1), Pal.Hull);
+                Rect(r.X + 1, r.Y - 1, r.Width - 2, 1, Pal.HullLight);
+                Rect(r.X + 1, r.Bottom(), r.Width - 2, 1, Pal.HullDark);
+                Soft(r.Inflate(-1), Pal.HullDark);
+                Soft(r.Inflate(-2), Pal.Paper);
+                Rect(r.X + 4, r.Y + 2, r.Width - 8, 1, Pal.PaperLight);
+                if (r.Width > 60 && r.Height > 40) Stitches(r.Inflate(-4), Pal.Mix(Pal.Paper, Pal.PaperDark, 0.8f));
+                if (r.Width > 150 && r.Height > 100)
+                {
+                    int x0 = (int)r.X, y0 = (int)r.Y, x1 = (int)r.Right() - 1, y1 = (int)r.Bottom() - 1;
+                    Lashing(x0, y0, 1, 1); Lashing(x1, y0, -1, 1); Lashing(x0, y1, 1, -1); Lashing(x1, y1, -1, -1);
+                }
                 break;
             case Style.Dark:
-                RRect(r.Inflate(1), new Color(20, 14, 30, 200));
-                RRect(r, new Color(44, 34, 58, 215));
-                Rect(r.X + 2, r.Y + 1, r.Width - 4, 1, new Color(255, 255, 255, 30));
+                Soft(r.Inflate(1), new Color(14, 24, 36, 190));
+                Soft(r, Pal.A(Pal.Deep, 222));
+                Rect(r.X + 2, r.Y, r.Width - 4, 1, Pal.A(Pal.HullLight, 120));
                 break;
             case Style.Wood:
-                RRect(r.Inflate(1), Pal.Outline);
-                RRect(r, Pal.Wood);
+                Soft(r.Inflate(1), Pal.Outline);
+                Soft(r, Pal.Wood);
                 Rect(r.X + 2, r.Y + 1, r.Width - 4, 1, Pal.Shade(Pal.Wood, 1.25f));
                 Rect(r.X + 2, r.Bottom() - 2, r.Width - 4, 1, Pal.WoodDark);
                 break;
@@ -103,13 +162,15 @@ public static class Ui
         else if (selected) face = Pal.Select;
         else if (hover) face = Pal.Mix(face, Color.White, 0.35f);
         var rr = down ? r.Move(0, 1) : r;
-        if (!down) RRect(r.Move(0, 1), Pal.Shade(Pal.WoodDark, 0.8f));
-        RRect(rr.Inflate(1), Pal.Outline);
-        RRect(rr, face);
-        Rect(rr.X + 2, rr.Y + 1, rr.Width - 4, 1, Pal.A(Color.White, 90));
+        if (!down) Soft(r.Inflate(1).Move(0, 1), Pal.Outline);
+        Soft(rr.Inflate(1), Pal.Outline);
+        Soft(rr, face);
+        Rect(rr.X + 2, rr.Y, rr.Width - 4, 1, Pal.Mix(face, Color.White, 0.55f));
+        Rect(rr.X + 2, rr.Bottom() - 1, rr.Width - 4, 1, Pal.Shade(face, 0.82f));
+        if (rr.Width > 8) Rect(rr.X + 1, rr.Bottom() - 2, rr.Width - 2, 1, Pal.Shade(face, 0.9f));
         var tc = enabled ? (Pal.Lum(face) < 0.45f ? Pal.White : Pal.Ink) : Pal.InkLight;
         string text = label.Length <= 2 ? label : Text.Fit(label, (int)r.Width - 6);
-        Text.Draw(text, rr.CX(), rr.Y + (rr.Height - 8) / 2 + 0, tc, 1, Align.Center);
+        Text.Draw(text, rr.CX(), rr.Y + (rr.Height - 7) / 2, tc, 1, Align.Center);
         if (hover && tip != null) Tooltip(tip);
         if (enabled && Input.Clicked(r))
         {
@@ -145,9 +206,9 @@ public static class Ui
             bool on = i == sel;
             bool hover = Input.Hover(tr);
             if (hover) HoverSound(tr);
-            RRect(tr.Inflate(1), Pal.Outline);
-            RRect(tr, on ? Pal.WoodDark : hover ? Pal.Mix(Pal.PaperDark, Color.White, 0.3f) : Pal.PaperDark);
-            Text.Draw(tabs[i], tr.CX(), tr.Y + (tr.Height - 8) / 2, on ? Pal.PaperLight : Pal.Ink, 1, Align.Center);
+            Soft(tr.Inflate(1), Pal.Outline);
+            Soft(tr, on ? Pal.Hull : hover ? Pal.Mix(Pal.PaperDark, Color.White, 0.3f) : Pal.PaperDark);
+            Text.Draw(tabs[i], tr.CX(), tr.Y + (tr.Height - 7) / 2, on ? Pal.PaperLight : Pal.Ink, 1, Align.Center);
             if (Input.Clicked(tr) && !on) { Snd.Play("tab"); sel = i; }
             x += w + 3;
         }
@@ -160,7 +221,7 @@ public static class Ui
         var track = new Rectangle(r.X + 70, r.Y + 2, r.Width - 100, 4);
         RRect(track.Inflate(1), Pal.Outline);
         Rect(track, Pal.PaperDark);
-        Rect(track.X, track.Y, track.Width * v, track.Height, Pal.Hex("8ab88a"));
+        Rect(track.X, track.Y, track.Width * v, track.Height, Pal.HullLight);
         float kx = track.X + track.Width * v;
         var knob = new Rectangle(kx - 3, r.Y - 1, 7, 10);
         var hit = new Rectangle(track.X - 4, r.Y - 3, track.Width + 8, 14);
@@ -189,7 +250,7 @@ public static class Ui
     public static void Bar(Rectangle r, float frac, Color c, Color? back = null)
     {
         Raylib.DrawRectangleRec(r.Inflate(1), Pal.Outline);
-        Raylib.DrawRectangleRec(r, back ?? new Color(60, 50, 70, 255));
+        Raylib.DrawRectangleRec(r, back ?? Pal.Deep);
         frac = Math.Clamp(frac, 0, 1);
         if (frac > 0) Raylib.DrawRectangleRec(new Rectangle(r.X, r.Y, Math.Max(1, r.Width * frac), r.Height), c);
         if (r.Height > 2) Raylib.DrawRectangle((int)r.X, (int)r.Y, (int)(r.Width * frac), 1, Pal.A(Color.White, 60));
@@ -218,8 +279,8 @@ public static class Ui
         int w = lines.Max(l => Text.Width(l)) + 8, h = lines.Count * Text.LineH + 5;
         float x = Math.Min(p.X + 8, Game.VW - w - 2), y = Math.Min(p.Y + 10, Game.VH - h - 2);
         var r = new Rectangle(x, y, w, h);
-        RRect(r.Inflate(1), Pal.Outline);
-        RRect(r, new Color(44, 34, 58, 245));
+        Soft(r.Inflate(1), Pal.Outline);
+        Soft(r, Pal.A(Pal.Deep, 248));
         for (int i = 0; i < lines.Count; i++) Text.Draw(lines[i], x + 4, y + 3 + i * Text.LineH, Pal.White);
     }
 
@@ -286,10 +347,12 @@ public static class Ui
         var face = color ?? Pal.PaperLight;
         if (!enabled) face = Pal.PaperDark; else if (hover) face = Pal.Mix(face, Color.White, 0.4f);
         var rr = down ? r.Move(0, 1) : r;
-        if (!down) RRect(r.Move(0, 2), Pal.Shade(Pal.WoodDark, 0.8f));
-        RRect(rr.Inflate(1), Pal.Outline);
-        RRect(rr, face);
-        Rect(rr.X + 2, rr.Y + 1, rr.Width - 4, 1, Pal.A(Color.White, 110));
+        if (!down) Soft(r.Inflate(1).Move(0, 1), Pal.Outline);
+        Soft(rr.Inflate(1), Pal.Outline);
+        Soft(rr, face);
+        Rect(rr.X + 2, rr.Y, rr.Width - 4, 1, Pal.Mix(face, Color.White, 0.55f));
+        Rect(rr.X + 1, rr.Bottom() - 2, rr.Width - 2, 1, Pal.Shade(face, 0.9f));
+        Rect(rr.X + 2, rr.Bottom() - 1, rr.Width - 4, 1, Pal.Shade(face, 0.82f));
         float cy = rr.CY() - (caption != null ? 5 : 0) - (hover ? 1 : 0);
         if (draw != null) draw(rr.CX(), cy); else Pics.Icon(icon, rr.CX(), cy, 2, enabled ? Color.White : new Color(255, 255, 255, 110));
         if (caption != null) Text.Draw(caption, rr.CX(), rr.Bottom() - 10, Pal.Ink, 1, Align.Center);
@@ -325,18 +388,20 @@ public static class Ui
         return dir;
     }
 
-    public static void Dim(int a = 120) => Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(18, 12, 28, a));
+    public static void Dim(int a = 120) => Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(12, 22, 36, a));
+
+    /// <summary>"SELL FISH" becomes "Sell Fish".</summary>
+    static string Titled(string s) => string.Join(' ', s.Split(' ').Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant()));
 
     public static void Title(Rectangle panel, string title)
     {
-        Text.Draw(title, panel.X + 10, panel.Y + 7, Pal.Ink, 2);
-        Rect(panel.X + 8, panel.Y + 25, panel.Width - 16, 1, Pal.PaperDark);
+        Pennant(panel.X - 5, panel.Y + 5, Titled(title));
     }
 
     /// <summary>Close (X) button in a panel's top-right corner.</summary>
     public static bool CloseButton(Rectangle panel)
     {
         var r = new Rectangle(panel.Right() - 17, panel.Y + 5, 12, 12);
-        return Button(r, "X", true, false, Pal.Warn, "Close (Esc)");
+        return Button(r, "×", true, false, Pal.Warn, "Close (Esc)");
     }
 }

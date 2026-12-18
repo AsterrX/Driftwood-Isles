@@ -102,48 +102,6 @@ public sealed partial class World
         for (int y = e - 1; y <= e + 4; y++) for (int x = tx - 1; x <= tx + 1; x++) { occupied.Add(I(x, y)); Reserved.Add(I(x, y)); }
     }
 
-    void GenHills()
-    {
-        // Willowmere highlands, with the old lookout on top
-        Raise(71, 58, 15, 6.6f, 1, 31);
-        Raise(77, 55.5f, 7, 2.8f, 2, 32);
-        AddStair(67, 60, 1);
-        AddStair(74, 56, 2);
-        AddCaveMouth("cave_willow", 79, 60, 1);
-        // Mossy Marsh: a dry knoll over the pools
-        Raise(23, 105, 8.5f, 3.4f, 1, 33);
-        AddStair(28, 105, 1);
-        // Coral Cay: palm hill
-        Raise(123, 120.5f, 6, 3.8f, 1, 34);
-        AddStair(121, 121, 1);
-        // Frostpine peaks
-        Raise(122, 15.5f, 15, 6.2f, 1, 35);
-        Raise(124, 14, 10, 3.4f, 2, 36);
-        Raise(125.5f, 12.4f, 5, 1.8f, 3, 37);
-        AddStair(115, 18, 1);
-        AddStair(120, 15, 2);
-        AddStair(125, 12, 3);
-        AddCaveMouth("cave_frost", 131, 18, 1);
-        // Ember Rock: the caldera sits up on the volcano's shoulder
-        Raise(174, 92.5f, 9.5f, 7.2f, 1, 38);
-        Raise(177, 84.5f, 8, 3.0f, 2, 39);
-        AddStair(172, 96, 1);
-        AddStair(181, 85, 2);
-        AddCaveMouth("cave_ember", 178, 96, 1);
-        // Starfall Atoll: the lighthouse cliff
-        Raise(32, 17, 9, 4.0f, 1, 40);
-        AddStair(27, 18, 1);
-        for (int i = 0; i < Hgt.Length; i++) if (T[i] == Tl.Ocean || Tl.Plank(T[i])) Hgt[i] = 0;
-        SmoothHills();
-        // smoothing must not undo the straight edges
-        foreach (var s in Stairs) StraightEdge(s.X - 1, s.X + 2, s.Y - 1, s.Level);
-        foreach (var (_, x, y) in mouths) StraightEdge(x - 1, x + 1, y - 1, 1);
-        // the highland spring runs off the edge into the Lily Pond, and the caldera spills over its rim
-        Falls.Add((new Vector2(61 * TS + 8, FallEdge(61, 60, 1) * TS), 22, "water"));
-        Falls.Add((new Vector2(168 * TS + 8, FallEdge(168, 95, 1) * TS), 18, "lava"));
-        MarkCliffs();
-    }
-
     /// <summary>Straightens the edge under a spring and returns the first tile row below it.</summary>
     int FallEdge(int tx, int ty, int level)
     {
@@ -300,10 +258,10 @@ public sealed partial class World
         return Pal.Shade(c, 1.04f - 0.26f * k / FaceH);
     }
 
-    void BakeCliffs(Canvas g)
+    void BakeCliffs(Canvas g, int X0, int Y0, int X1, int Y1)
     {
-        for (int ty = 1; ty < H - 1; ty++)
-            for (int tx = 1; tx < W - 1; tx++)
+        for (int ty = Math.Max(1, Y0); ty < Math.Min(H - 1, Y1); ty++)
+            for (int tx = Math.Max(1, X0); tx < Math.Min(W - 1, X1); tx++)
             {
                 int ti = I(tx, ty);
                 bool wall = T[ti] == Tl.Void;
@@ -312,14 +270,14 @@ public sealed partial class World
                     if (wall) g.Rect(tx * TS, ty * TS, TS, TS, Pal.Hex("0c0a12"));
                     else if (Hgt[ti] > 0 && !Tl.Water(T[ti]))
                         for (int y = 0; y < TS; y++)
-                            for (int x = 0; x < TS; x++) { int i = (ty * TS + y) * g.W + tx * TS + x; g.P[i] = Lift(g.P[i], Hgt[ti]); }
+                            for (int x = 0; x < TS; x++) { int i = g.At(tx * TS + x, ty * TS + y); g.P[i] = Lift(g.P[i], Hgt[ti]); }
                     continue;
                 }
                 string reg = NearReg(tx, ty);
                 for (int y = 0; y < TS; y++)
                     for (int x = 0; x < TS; x++)
                     {
-                        int px = tx * TS + x, py = ty * TS + y, i = py * g.W + px;
+                        int px = tx * TS + x, py = ty * TS + y, i = g.At(px, py);
                         int lv = 0; float top = 0;
                         for (int L = 3; L >= 1; L--) { top = Rise(L, px + 0.5f, py + 0.5f); if (top >= 0.5f) { lv = L; break; } }
                         int face = 0, shade = 0;
@@ -355,8 +313,8 @@ public sealed partial class World
         var rock = Pal.Hex("0c0a12");
         g.Rect(0, SeaH * TS, W * TS, TS, rock); g.Rect(0, (H - 1) * TS, W * TS, TS, rock);
         g.Rect(0, SeaH * TS, TS, (H - SeaH) * TS, rock); g.Rect((W - 1) * TS, SeaH * TS, TS, (H - SeaH) * TS, rock);
-        foreach (var s in Stairs) PaintStair(g, s);
-        foreach (var (cave, x, y) in mouths) PaintMouth(g, cave, x, y);
+        foreach (var s in Stairs) if (s.X >= X0 - 3 && s.X <= X1 + 1 && s.Y >= Y0 - 4 && s.Y <= Y1 + 2) PaintStair(g, s);
+        foreach (var (cave, x, y) in mouths) if (x >= X0 - 2 && x <= X1 + 2 && y >= Y0 - 4 && y <= Y1 + 3) PaintMouth(g, cave, x, y);
     }
 
     /// <summary>Higher ground catches a little more light.</summary>

@@ -18,7 +18,8 @@ public static class Paths
         return Path.Combine(string.IsNullOrEmpty(root) ? "." : root, "DriftwoodIsles");
     }
 
-    public static string Saves => Path.Combine(Data, "saves");
+    public static string GuestSaves => Path.Combine(Data, "saves");
+    public static string Saves => Account.SignedIn ? Path.Combine(GuestSaves, "@" + Account.Name.ToLowerInvariant()) : GuestSaves;
     public static string Cache => Path.Combine(Data, "cache");
 
     public static void Ensure()
@@ -71,6 +72,8 @@ public class SettingsData
     public bool VSync { get; set; } = true;
     public int FpsCap { get; set; } = 0;      // 0 = same as the display, -1 = no limit
     public int LastSlot { get; set; } = -1;
+    public bool HadAccount { get; set; }          // someone signed in here before
+    public bool AskedAccount { get; set; }        // the welcome window was shown
     public string SeenNotes { get; set; } = "";   // the last version whose patch notes were shown
     // quick-open keybinds (0 = none); defaults: § bag (I on Windows, which has no § key), B bestiary, comma map, J quests
     public int KeyBag { get; set; } = OperatingSystem.IsMacOS() ? Input.SectionKey : (int)KeyboardKey.I;
@@ -195,7 +198,7 @@ public static class Input
 
     public static bool Repeat(params KeyboardKey[] keys)
     {
-        foreach (var k in keys) if (Raylib.IsKeyPressed(k) || Raylib.IsKeyPressedRepeat(k)) return true;
+        foreach (var k in keys) if (Raylib.IsKeyPressed(k) || Raylib.IsKeyPressedRepeat(k) || SimPressed.Contains(k)) return true;
         return false;
     }
 
