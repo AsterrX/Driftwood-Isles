@@ -129,13 +129,12 @@ public sealed partial class World
         return Swimmable(i % W, i / W);
     }
 
-    /// <summary>Shallow, warm-ish water the player can swim in.</summary>
+    /// <summary>Water the player can swim in: all of it, except lava and the humming star pool. Boats are just faster.</summary>
     public bool Swimmable(int x, int y)
     {
         if (!In(x, y)) return false;
         byte t = T[I(x, y)];
-        if (t is Tl.Pond or Tl.MarshW or Tl.CaveW or Tl.SpringW or Tl.RuinW) return true;
-        return t == Tl.Ocean && Depth[I(x, y)] <= 3 && !InTrench(x + 0.5f, y + 0.5f);
+        return Tl.Water(t) && t is not (Tl.Lava or Tl.StarPool);
     }
 
     public World()
@@ -734,11 +733,15 @@ public sealed partial class World
     const int Sq = 128;
     readonly Dictionary<int, List<Prop>> propGrid = new();
 
+    /// <summary>Things far taller than the screen search reaches (the mountain): always checked by their whole picture.</summary>
+    readonly List<Prop> tallProps = new();
+
     void FileProps()
     {
-        propGrid.Clear();
+        propGrid.Clear(); tallProps.Clear();
         foreach (var p in Props)
         {
+            if (p.Height > 200) tallProps.Add(p);
             int k = (int)(p.Y / Sq) * 4096 + (int)(p.X / Sq);
             if (!propGrid.TryGetValue(k, out var l)) propGrid[k] = l = new();
             l.Add(p);
@@ -761,9 +764,11 @@ public sealed partial class World
         var view = new Rectangle(cx - 64, cy - 48, vw + 128, vh + 140);
         foreach (var p in PropsIn(cx - 64, cy - 48, cx + vw + 64, cy + vh + 92))
         {
-            if (p.Hidden && !(p.NightOnly && night)) continue;
+            if (p.Hidden && !(p.NightOnly && night) || p.Height > 200) continue;
             if (Raylib.CheckCollisionRecs(view, new Rectangle(p.DrawX, p.DrawY, p.Width, p.Height))) yield return p;
         }
+        foreach (var p in tallProps)
+            if (!p.Hidden && Raylib.CheckCollisionRecs(view, new Rectangle(p.DrawX, p.DrawY, p.Width, p.Height))) yield return p;
         foreach (var n in Npcs)
         {
             if (!n.Visible) continue;

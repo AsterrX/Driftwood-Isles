@@ -62,6 +62,57 @@ public static partial class Art
         return s.Outlined(Pal.Outline);
     }
 
+    /// <summary>The Shell Casino: cream walls, gold trim, a teal dome with a roulette wheel on top, and a red carpet.</summary>
+    static Canvas Casino()
+    {
+        var s = new Canvas(128, 112);
+        Color gold = Pal.Hex("f2c063"), goldDk = Pal.Hex("b8863a"), cream = Pal.Hex("f6e8cc"), red = Pal.Hex("d84a4a"), ink = Pal.Hex("2a2244");
+        Wall(s, 8, 56, 112, 53, "stone", cream);
+        s.Rect(8, 56, 112, 3, goldDk); s.Line(8, 56, 119, 56, gold); s.Rect(8, 106, 112, 3, Dk(cream, 0.7f));
+        // gold columns
+        foreach (int x in new[] { 8, 36, 88, 116 }) { s.Rect(x, 59, 4, 47, goldDk); s.Line(x + 1, 59, x + 1, 105, gold); s.Rect(x - 1, 59, 6, 3, gold); s.Rect(x - 1, 103, 6, 3, gold); }
+        // tall arched windows full of warm light and a table's silhouette
+        foreach (int x in new[] { 16, 96 })
+        {
+            s.Rect(x, 68, 16, 30, goldDk); s.Ellipse(x + 8, 68, 8, 6, goldDk);
+            s.Rect(x + 2, 70, 12, 26, Pal.Hex("ffd27a")); s.Ellipse(x + 8, 70, 6, 4.4f, Pal.Hex("ffe6a8"));
+            s.Rect(x + 2, 88, 12, 8, Pal.Hex("e0a050")); s.Ellipse(x + 8, 88, 5, 2, Pal.Hex("2a7a54")); s.Rect(x + 7, 88, 2, 8, Pal.Hex("8a5a34"));
+            s.Line(x + 8, 66, x + 8, 96, goldDk);
+        }
+        // the doors: gold frame, deep red doors held open, warm inside
+        s.Rect(48, 70, 32, 39, goldDk); s.Ellipse(64, 70, 16, 9, goldDk); s.Rect(50, 72, 28, 37, gold); s.Ellipse(64, 72, 14, 7.6f, gold);
+        s.Rect(53, 74, 22, 35, Pal.Hex("4a1e2a")); s.Ellipse(64, 74, 11, 5.6f, Pal.Hex("4a1e2a"));
+        s.Rect(56, 78, 16, 31, Pal.Hex("ffcf7a")); s.Ellipse(64, 78, 8, 4, Pal.Hex("ffe0a0"));
+        s.Rect(53, 76, 3, 33, red); s.Rect(72, 76, 3, 33, red); s.Set(55, 92, gold); s.Set(72, 92, gold);
+        // red carpet with gold ropes either side
+        s.Poly(new[] { (57f, 108f), (71f, 108f), (75f, 111f), (53f, 111f) }, red); s.Line(57, 108, 70, 108, Pal.Hex("ff7a6a"));
+        foreach (int x in new[] { 44, 83 }) { s.Rect(x, 99, 2, 10, goldDk); s.Circle(x + 1, 99, 1.6f, gold); }
+        // awning over the doors
+        Stripes(s, 44, 64, 40, 7, "d84a4a", "fff0d8", 5); for (int i = 0; i < 8; i++) s.Ellipse(46.5f + i * 5, 71, 2.5f, 1.6f, Pal.Hex(i % 2 == 0 ? "d84a4a" : "fff0d8"));
+        // a teal dome
+        Roof(s, 64, 14, 56, 18, 60, Pal.Hex("3aa0a0"), curve: 0.6f);
+        s.Rect(6, 54, 116, 3, gold); s.Line(6, 54, 121, 54, Pal.Hex("fff0b0"));
+        // the marquee
+        s.Rect(24, 30, 80, 22, goldDk); s.Rect(26, 32, 76, 18, ink); Bulbs(s, 25, 102, 30, 4); Bulbs(s, 25, 102, 50, 4);
+        void Suit(int k, float x, float y, Color c)
+        {
+            switch (k)
+            {
+                case 0: s.Circle(x - 2, y + 1, 2.4f, c); s.Circle(x + 2, y + 1, 2.4f, c); s.Poly(new[] { (x - 4.4f, y + 0.4f), (x + 4.4f, y + 0.4f), (x, y - 5f) }, c); s.Rect((int)x, (int)y + 1, 1, 4, c); break;
+                case 1: s.Circle(x - 2, y - 1, 2.4f, c); s.Circle(x + 2, y - 1, 2.4f, c); s.Poly(new[] { (x - 4.4f, y - 0.4f), (x + 4.4f, y - 0.4f), (x, y + 5f) }, c); break;
+                case 2: s.Poly(new[] { (x, y - 5f), (x + 3.6f, y), (x, y + 5f), (x - 3.6f, y) }, c); break;
+                default: s.Circle(x, y - 2, 2.2f, c); s.Circle(x - 2.4f, y + 1, 2.2f, c); s.Circle(x + 2.4f, y + 1, 2.2f, c); s.Rect((int)x, (int)y + 1, 1, 4, c); break;
+            }
+        }
+        Suit(0, 37, 41, Pal.Hex("e8e8f4")); Suit(1, 54, 41, Pal.Hex("ff5a6a")); Suit(2, 74, 41, Pal.Hex("ff5a6a")); Suit(3, 91, 41, Pal.Hex("e8e8f4"));
+        // a little roulette wheel crowning the dome
+        s.Rect(63, 8, 2, 8, goldDk);
+        s.Circle(64, 8, 7.5f, goldDk); s.Circle(64, 8, 6.5f, Pal.Hex("c83a3a"));
+        for (int k = 0; k < 8; k++) { float a = k * MathF.PI / 4; s.Poly(new[] { (64f, 8f), (64 + MathF.Cos(a) * 6.5f, 8 + MathF.Sin(a) * 6.5f), (64 + MathF.Cos(a + 0.39f) * 6.5f, 8 + MathF.Sin(a + 0.39f) * 6.5f) }, Pal.Hex("2a2a36")); }
+        s.Circle(64, 8, 3, Pal.Hex("a87040")); s.Circle(64, 8, 1.4f, gold); s.Set(61, 5, Pal.White);
+        return s.Outlined(Pal.Outline);
+    }
+
     static Canvas JuiceBar()
     {
         var s = new Canvas(64, 62);
@@ -173,7 +224,7 @@ public static partial class Art
 
     static void BuildExtras()
     {
-        T["arcade"] = Arcade(0).ToTexture(); T["arcade2"] = Arcade(1).ToTexture(); T["juicebar"] = JuiceBar().ToTexture(); T["smokehouse"] = Smokehouse().ToTexture();
+        T["casino"] = Casino().ToTexture(); T["arcade"] = Arcade(0).ToTexture(); T["arcade2"] = Arcade(1).ToTexture(); T["juicebar"] = JuiceBar().ToTexture(); T["smokehouse"] = Smokehouse().ToTexture();
         T["junkpile"] = JunkPile(0).ToTexture(); T["junkpile2"] = JunkPile(1).ToTexture(); T["hollowshroom"] = HollowShroom().ToTexture(); T["shipwrecked"] = Shipwrecked().ToTexture();
         T["summit_tent"] = SummitTent().ToTexture(); T["rodniche"] = Niche().ToTexture();
         foreach (var b in new[] { "worm", "shrimp", "glow", "reef", "mochi", "frostgrub", "gravemoss", "magmagrub", "pearl", "coffee", "luck_tea", "firework", "gold_brew" }) T["bulk_" + b] = Bulk(b).ToTexture();
@@ -189,6 +240,16 @@ public static partial class Art
         var po = new Canvas(12, 12); po.Circle(5.5f, 7.5f, 3.8f, Pal.Hex("a8683a")); po.Circle(4.6f, 6.6f, 2, Pal.Hex("c8884e")); po.Rect(4, 2, 4, 3, Pal.Hex("8a5230")); po.Rect(3, 4, 6, 1, Pal.Hex("ffd050")); po.Circle(9.5f, 10, 1.5f, Pal.Hex("ffd050")); T["find_pouch"] = po.Pad(1).Outlined(Pal.Outline).ToTexture();
         var sh = new Canvas(12, 11); for (int y = 0; y < 8; y++) { int w = y < 3 ? 3 + y : 5 - Math.Max(0, y - 5); for (int x = -w; x <= w; x++) sh.Set(6 + x, 1 + y, Pal.Hex(Math.Abs(x) % 3 == 1 ? "f0a0b0" : y < 3 ? "fff0e8" : "ffd0c8")); } sh.Rect(4, 9, 5, 1, Pal.Hex("d08090")); T["find_shell"] = sh.Pad(1).Outlined(Pal.Outline).ToTexture();
         var f = new Canvas(16, 30); f.Line(2, 1, 2, 28, Pal.Hex("a8744a"), 2); for (int y = 0; y < 9; y++) f.Rect(3, 2 + y, 11 - (y % 3 == 1 ? 0 : 1) - Math.Abs(4 - y) / 3, 1, Pal.Hex(y < 3 ? "ff8a6a" : y < 6 ? "fff4e0" : "5ab0d8")); T["summit_flag"] = f.Outlined(Pal.Outline).ToTexture();
+        {
+            // a wooden sled with a rope, for the quick way down
+            var s = new Canvas(22, 11); Color wood = Pal.Hex("c08850"), woodLo = Pal.Hex("8a5a30"), runner = Pal.Hex("5a6478"), rope = Pal.Hex("e2c48e");
+            for (int x = 3; x < 19; x++) { s.Rect(x, 3, 1, 4, x % 4 == 0 ? woodLo : wood); }
+            s.Rect(3, 3, 16, 1, Pal.Hex("e0b080")); s.Rect(3, 6, 16, 1, woodLo);
+            s.Rect(2, 8, 17, 1, runner); s.Rect(19, 6, 1, 2, runner); s.Rect(20, 5, 1, 1, runner);
+            s.Rect(6, 7, 1, 1, runner); s.Rect(15, 7, 1, 1, runner);
+            s.Line(19, 4, 21, 1, rope); s.Line(21, 1, 21, 3, rope);
+            T["sled"] = s.Outlined(Pal.Outline).ToTexture();
+        }
         var a = new Canvas(20, 24); a.Rect(9, 4, 3, 17, Pal.Hex("6a7488")); a.Line(9, 4, 9, 20, Pal.Hex("9aa6ba")); a.Rect(5, 7, 11, 2, Pal.Hex("8a5a34")); a.Circle(10.5f, 3, 2.6f, Pal.Hex("6a7488")); a.Circle(10.5f, 3, 1.2f, Pal.Clear); for (int k = -8; k <= 8; k++) a.Rect(10 + k, 20 - k * k / 9, 2, 3, Pal.Hex(k < 0 ? "8a96aa" : "5a6478")); T["anchor"] = a.Outlined(Pal.Outline).ToTexture();
         var c = new Canvas(10, 6); c.Ellipse(5, 3.5f, 4, 2, Pal.Hex("e06a5a")); c.Ellipse(5, 2.8f, 2.8f, 1.1f, Pal.Hex("8a5a3a")); T["cat_bowl"] = c.Outlined(Pal.Outline).ToTexture();
         var cr = new Canvas(44, 26); for (int r = 0; r < 3; r++) { cr.Rect(1, 5 + r * 8, 42, 4, Pal.Hex("8a6040")); cr.Line(1, 5 + r * 8, 42, 5 + r * 8, Pal.Hex("a87a52")); for (int x = 4; x < 42; x += 7) { var g = Pal.Hex("5fa04a"); cr.Rect(x, 2 + r * 8, 1, 4, g); cr.Set(x - 1, 2 + r * 8, Lt(g)); cr.Set(x + 1, 1 + r * 8, Lt(g)); cr.Set(x - 2, 3 + r * 8, g); cr.Set(x + 2, 2 + r * 8, g); if ((x + r) % 3 != 0) cr.Circle(x + 0.5f, 6 + r * 8, 1.5f, Pal.Hex(r == 1 ? "ff9a4a" : "e8605a")); } } T["crops"] = cr.ToTexture();

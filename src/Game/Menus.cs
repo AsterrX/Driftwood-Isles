@@ -178,6 +178,7 @@ public class NpcMenu : Menu
         ["atlas"] = new[] { "*glub* Sorry. Hello, {0}!", "Dry land, {0}. Can't get used to it." },
         ["olive"] = new[] { "Morning, {0}! The tea's picked fresh today.", "{0}! Mind the seedlings, would you?" },
         ["rusty"] = new[] { "One angler's boot is my treasure, {0}.", "Got any old cans, {0}? The rustier the better." },
+        ["vera"] = new[] { "Welcome to the Shell Casino, {0}!", "{0}, darling! Feeling lucky tonight?" },
         ["dot"] = new[] { "Step right up, {0}! Five games a day!", "{0}! The crabs are feeling cheeky today." },
         ["momo"] = new[] { "The lanterns have a new song, {0}.", "Welcome, {0}. Quick hands, quiet mind." },
         ["coco"] = new[] { "Thirsty, {0}? Everything's squeezed this morning.", "{0}! Sit, sip, then fish." },
@@ -239,6 +240,7 @@ public class NpcMenu : Menu
         if (k == "rusty") choices.Add(new() { Icon = "boot", Caption = "Sell junk", Tip = "Pays half as much again for junk", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name, f => FishData.ById[f.Fid].Junk, 1.5f, "Boots, cans, rings and rope: +50%.")); } });
         if (k == "greta") choices.Add(new() { Icon = "fish", Caption = "Sell big", Tip = "Pays more for fish over 30 kg", Act = () => { Close(); S.Open(new SellMenu(S, npc.Name, f => f.W >= 30 && !FishData.ById[f.Fid].Junk, 1.2f, "For the smokehouse: 30 kg or more, +20%.")); } });
         if (k == "edda") choices.Add(new() { Draw = (x, y) => Pics.Rod("skyline", x, y), Caption = "Rod", Tip = "This year's rod", Act = () => { Close(); S.Open(new NicheMenu(S, "skyline")); } });
+        if (k == "vera") choices.Add(new() { Icon = "coin", Caption = "Play", Tip = "Roulette, blackjack and poker", Act = () => { Close(); S.Open(new CasinoMenu(S)); }, Col = Pal.Select });
         if (k is "dot" or "momo") choices.Add(new() { Icon = "ticket", Caption = "Play", Tip = "Games of skill. Win tickets!", Act = () => { Close(); S.Open(new ArcadeMenu(S, k)); }, Col = Pal.Select });
         if (k == "tobias")
         {
@@ -388,8 +390,8 @@ public class PauseMenu : Menu
             ("What's new", () => S.Menu = new NotesMenu(S)),
             ("Settings", () => S.Menu = new SettingsMenu(S)),
             ("Save game", () => { S.Save(); S.Toast("Game saved!", Pal.Green, "check"); Close(); }),
-            ("Characters & title", () => { S.Save(); S.WantsTitle = true; Close(); }),
-            ("Save & quit", () => { S.Save(); S.WantsQuit = true; }),
+            ("Save & main menu", () => { S.Save(); S.WantsTitle = true; Close(); }),
+            ("Save & quit game", () => { S.Save(); S.WantsQuit = true; }),
         }.ToList();
         if (Account.Admin) items.Insert(1, ("Harbour master (F1)", () => S.Menu = new AdminMenu(S)));
         for (int i = 0; i < items.Count; i++)

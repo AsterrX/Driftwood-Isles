@@ -64,6 +64,46 @@ public static partial class Tester
             var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Roam");
             g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
         }
+        if (quick == "fullscreen")
+        {
+            // fullscreen must never change the screen's own resolution (it did with raylib's borderless mode on Mac)
+            Game.StartSession(new Profile { Name = "Robin" }, 2); Frames(10);
+            int m = Raylib.GetCurrentMonitor(); var before = (Raylib.GetMonitorWidth(m), Raylib.GetMonitorHeight(m));
+            Console.WriteLine($"screen before {before}");
+            Game.Settings.Fullscreen = true; Game.ApplyFullscreen();
+            for (int i = 0; i < 300; i++) Frames(1);
+            var during = (Raylib.GetMonitorWidth(m), Raylib.GetMonitorHeight(m));
+            Console.WriteLine($"screen during {during}, window {Raylib.GetScreenWidth()}x{Raylib.GetScreenHeight()}, mac fullscreen {(OperatingSystem.IsMacOS() ? MacWindow.IsFullscreen() : false)}");
+            Shot("fullscreen");
+            Check(during == before, "fullscreen keeps the screen's resolution");
+            Game.Settings.Fullscreen = false; Game.ApplyFullscreen();
+            for (int i = 0; i < 300; i++) Frames(1);
+            var after = (Raylib.GetMonitorWidth(m), Raylib.GetMonitorHeight(m));
+            Console.WriteLine($"screen after {after}, window {Raylib.GetScreenWidth()}x{Raylib.GetScreenHeight()}");
+            Check(after == before, "leaving fullscreen keeps the screen's resolution");
+            Console.WriteLine(fails == 0 ? "FULLSCREEN OK" : $"FULLSCREEN: {fails} FAILED");
+            return;
+        }
+        if (quick == "casino")
+        {
+            Game.StartSession(new Profile { Name = "Robin" }, 2); var ks = ((PlayScreen)Game.Screen).S; Frames(5); ks.Menu = null;
+            Session.ShowReveals = false;
+            var vera = ks.W.Npcs.First(q => q.Key == "vera");
+            ks.Pl.X = vera.X; ks.Pl.Y = vera.Y + 30; ks.CamX = ks.Pl.X - Game.VW / 2; ks.CamY = ks.Pl.Y - Game.VH / 2 - 20; Frames(60); Shot("casino_outside");
+            Casino(ks);
+            Console.WriteLine(fails == 0 ? "CASINO OK" : $"CASINO: {fails} FAILED");
+            return;
+        }
+        if (quick == "climb")
+        {
+            Game.StartSession(new Profile { Name = "Robin" }, 2); var cs = ((PlayScreen)Game.Screen).S; Frames(5); cs.Menu = null;
+            Session.ShowReveals = false;
+            var edda = cs.W.Npcs.First(q => q.Key == "edda");
+            Check(Climb(cs, edda), "walked all the way up to Edda with only left and right");
+            Mountain(cs);
+            Console.WriteLine(fails == 0 ? "CLIMB OK" : $"CLIMB: {fails} FAILED");
+            return;
+        }
         if (quick == "6") { Try("friends", FriendsTest); return; }
         if (quick == "7") { Voyage(); return; }
         if (quick == "8") { Home(); return; }
@@ -122,6 +162,7 @@ public static partial class Tester
             Check(S.Menu is BagMenu, "and the Bag stays open");
             S.Menu = null; S.P.BagLevel = lv; S.P.Coins = coins;
         });
+        Try("casino", () => { long had = S.P.Coins; Casino(S, false); S.P.Coins = had; S.Menu = null; });
         Try("bestiary", () => { S.Menu = new BestiaryMenu(S); Frames(5); Shot("14_bestiary"); S.Menu = null; });
         Try("map", () => { S.P.Visited.AddRange(new[] { "willow", "marsh", "coral" }); S.Menu = new MapMenu(S); Frames(5); Shot("15_map"); S.Menu = null; });
         Try("quests", () => { S.Menu = new QuestMenu(S); Frames(5); Shot("16_quests"); S.Menu = null; });
@@ -531,7 +572,26 @@ public static partial class Tester
         Check(S.Fish.State == "idle", "can't cast while swimming");
         Hold(KeyboardKey.A, 400);
         int ptx = (int)(S.Pl.X / 16), pty = (int)((S.Pl.Y - 2) / 16);
-        Check(S.W.Swimmable(ptx, pty) || S.W.Walkable(ptx, pty), "swimming stops before deep water");
+        Check(S.Pl.Swimming && S.W.Depth[pty * World.W + ptx] > 3, $"you can swim out into deep water (depth {S.W.Depth[pty * World.W + ptx]:0.0})");
+        // ...but not through a wall of weather, and never into lava
+        {
+            var q = World.Seals.First(z => !S.IsOpen(z));
+            float ang = 0; Vector2 edge = default;
+            for (; ang < MathF.PI * 2; ang += 0.05f)
+            {
+                edge = new Vector2(q.Cx + MathF.Cos(ang) * q.Rx * 1.25f, q.Cy + MathF.Sin(ang) * q.Ry * 1.25f);
+                if (S.W.SwimmablePx(edge.X, edge.Y - 2) && !S.W.Collides(S.Pl.Feet(edge.X, edge.Y), true)) break;
+            }
+            S.Pl.X = edge.X; S.Pl.Y = edge.Y; Frames(2);
+            var inward = Vector2.Normalize(new Vector2(q.Cx, q.Cy) - edge);
+            KeyboardKey kx = inward.X < 0 ? KeyboardKey.A : KeyboardKey.D, ky = inward.Y < 0 ? KeyboardKey.W : KeyboardKey.S;
+            Hold(Math.Abs(inward.X) > Math.Abs(inward.Y) ? kx : ky, 600);
+            Check(q.Reach(S.Pl.X, S.Pl.Y) > 1.0f, $"a closed sea stops swimmers too ({q.Id}, reach {q.Reach(S.Pl.X, S.Pl.Y):0.00})");
+        }
+        {
+            int lava = Array.FindIndex(S.W.T, t => t == Tl.Lava), star = Array.FindIndex(S.W.T, t => t == Tl.StarPool);
+            Check(lava >= 0 && !S.W.Swimmable(lava % World.W, lava / World.W) && star >= 0 && !S.W.Swimmable(star % World.W, star / World.W), "no swimming in lava or the Starfall lake");
+        }
 
         // ---- enchanting at the altar
         var altar = S.W.Props.First(pp => pp.Kind == "altar");
@@ -930,17 +990,44 @@ public static partial class Tester
         var m = S.W.Peak; S.Menu = null; S.P.InBoat = false; S.Boat.Occupied = false;
         S.Pl.X = m.Bx - 150; S.Pl.Y = m.By + 3; Frames(3);
         bool right = true; int shot = 0;
-        for (int leg = 0; leg < 9; leg++, right = !right)
+        // walk to the end of each stretch and keep going: that takes you round the corner, no W needed
+        for (int leg = 0; leg < m.Legs + 1; leg++, right = !right)
         {
             Input.SimDown.Clear();
-            if (leg > 0) { Check(S.AtTurn, $"turn {leg} of the mountain path says so"); if (leg == 1) Shot("climb_turn"); Input.SimDown.Add(KeyboardKey.W); Frames(4); Input.SimDown.Clear(); }
+            Console.WriteLine($"  leg {leg}: at {S.Pl.X - m.Bx:0.0},{S.Pl.Y - m.By:0.0} on {S.Climbing}");
+            if (leg == 1) Shot("climb_turn");
             Input.SimDown.Add(right ? KeyboardKey.D : KeyboardKey.A);
             float last = -1; int still = 0;
-            for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (f == 60 && shot++ < 4) Shot("climb_" + leg); if (Vector2.Distance(new(S.Pl.X, S.Pl.Y), new(n.X, n.Y)) < 22) { Input.SimDown.Clear(); Shot("climb_top"); return true; } }
+            for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (f == 60 && shot++ < 12) Shot("climb_" + leg); if (Vector2.Distance(new(S.Pl.X, S.Pl.Y), new(n.X, n.Y)) < 22) { Input.SimDown.Clear(); Shot("climb_top"); return true; } }
         }
         Input.SimDown.Clear();
         Console.WriteLine($"  got to {S.Pl.X - m.Bx:0},{S.Pl.Y - m.By:0}");
         return false;
+    }
+
+    /// <summary>The sled at the top takes you to the foot; and you can walk back down the way you came.</summary>
+    static void Mountain(Session S)
+    {
+        var sled = S.W.Props.First(p => p.Kind == "sled");
+        S.Pl.X = sled.X - 2; S.Pl.Y = sled.Y + 10; S.Pl.Face = Dir.Up; S.Climbing = S.W.Peak.Legs - 1; Frames(3);
+        Check(S.Target == sled, "the sled at the summit can be used");
+        Shot("sled_top");
+        Key(KeyboardKey.E); Frames(40);
+        Check(S.Pl.Y > S.W.Peak.By && Math.Abs(S.Pl.X - S.W.Peak.Bx) < 220 && !S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y)), $"the sled lands you at the foot ({S.Pl.X - S.W.Peak.Bx:0},{S.Pl.Y - S.W.Peak.By:0})");
+        Shot("sled_bottom");
+        // and the long way: from the summit, walk back down with left and right only
+        var m = S.W.Peak; var top = m.Ledge(m.Fronts - 1, 1);
+        S.Pl.X = top.X; S.Pl.Y = top.Y; S.Climbing = m.Legs - 1; Frames(3);
+        bool left = true;
+        for (int leg = 0; leg < m.Legs + 1 && S.Climbing != -1; leg++, left = !left)
+        {
+            Input.SimDown.Clear(); Input.SimDown.Add(left ? KeyboardKey.A : KeyboardKey.D);
+            float last; int still = 0;
+            for (int f = 0; f < 900 && still < 6; f++) { last = S.Pl.X; Frames(1); still = MathF.Abs(S.Pl.X - last) < 0.2f ? still + 1 : 0; if (m.Side(S.Pl.X, S.Pl.Y) == 0) break; }
+            if (m.Side(S.Pl.X, S.Pl.Y) == 0) break;
+        }
+        Input.SimDown.Clear();
+        Check(m.Side(S.Pl.X, S.Pl.Y) == 0 && S.Pl.Y > m.By - 20, $"and you can walk all the way back down ({S.Pl.X - m.Bx:0},{S.Pl.Y - m.By:0})");
     }
 
     /// <summary>Can you get from the dock to here on foot and by swimming?</summary>

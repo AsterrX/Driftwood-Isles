@@ -626,7 +626,7 @@ public static class GuideContent
                 Sea(r);
                 Pics.Icon("ferry", r.X + 10 + (time * 12 % (r.Width - 20)), r.CY(), 2);
             }),
-            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. At a bend, hold W to go round the back.", r =>
+            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. Just keep walking: at the end of a stretch you go round the back on your own.", r =>
             {
                 Raylib.DrawRectangleRec(r, Pal.Hex("bfe0f0"));
                 float bx = r.CX(), by = r.Bottom() - 4, hw = r.Width * 0.42f, top = r.Y + 6;
@@ -644,8 +644,13 @@ public static class GuideContent
                 Raylib.DrawRectangle(wx - 1, wy - 6, 3, 4, Pal.Hex("4a8a6a")); Raylib.DrawRectangle(wx - 1, wy - 8, 3, 2, Pal.Hex("f0c8a0"));
                 Raylib.DrawRectangle(wx - 2, wy - 9, 5, 1, Pal.Hex("e8c050")); Raylib.DrawRectangle(wx - 1, wy - 2, 1, 2, Pal.Hex("3a4a6a")); Raylib.DrawRectangle(wx + 1, wy - 2, 1, 2, Pal.Hex("3a4a6a"));
                 if (leg % 2 == 1) Raylib.DrawRectangle(wx - 2, wy - 9, 5, 9, new Color(122, 138, 160, 130));
-                Keys(new Rectangle(r.Right() - 16, r.Y + 2, 14, 12), "W");
-            }),
+                Keys(new Rectangle(r.Right() - 30, r.Y + 2, 14, 12), "A"); Keys(new Rectangle(r.Right() - 15, r.Y + 2, 14, 12), "D");
+            }, "Take the sled at the top to zoom back down."),
+            C("The Shell Casino", "North of the square on Coral Cay. Vera runs roulette, blackjack and Casino Hold'em poker.", r =>
+            {
+                var a = Find(q => q.Tex.Id == Art.T["casino"].Id);
+                if (a != null) Photo(r, a.X, a.Y - 64); else Raylib.DrawRectangleRec(r, Pal.Hex("1f6a4a"));
+            }, "Bets from 10 to 5,000 coins.", Purple),
             C("Giants together", "When a friend hooks a sea giant, stand close and press E when the rings meet to heave with them.", r =>
             {
                 Sea(r);
@@ -748,7 +753,7 @@ public static class GuideContent
                 Sprite(r, Art.T["boat_rowboat_h"], 1, 50 - 44 * k, 6);
                 Ui.Bubble(r.X + 13, r.CY() - 6, "Hey!");
             }),
-            C("Swimming", "Light blue water, ponds and marsh pools are fine. Deep water needs a boat.", r =>
+            C("Swimming", "Swim anywhere except lava and the Starfall lake. Boats are much faster. In your boat, press E far from shore to jump in.", r =>
             {
                 Sea(r);
                 float b = MathF.Sin(time * 4) * 0.8f;
