@@ -303,6 +303,8 @@ public class BagMenu : Menu
 
     public BagMenu(Session s) : base(s) { }
     public void SetTab(int t) => tab = t;
+    /// <summary>Where the upgrade button was last drawn, for the tester.</summary>
+    public static Rectangle LastUpgrade;
     public static Rectangle UpgradeRect(Rectangle r) => new(r.X + 64, r.Y + 6, 96, 15);
 
     protected override void Draw(float dt)
@@ -313,13 +315,15 @@ public class BagMenu : Menu
         if (Ui.CloseButton(r) || Esc() || Input.BagKey) { Close(); return; }
         if (S.BagUpgradePrice > 0)
         {
-            // sew on another pocket, right here
-            bool can = S.P.Coins >= S.BagUpgradePrice;
-            var u = UpgradeRect(r);
-            if (Ui.Button(u, "", true, false, can ? Pal.Accent : null, $"Bigger bag: {S.BagCap} > {Items.BagSizes[S.P.BagLevel + 1]} fish")) S.UpgradeBag();
+            // sew on another pocket, right here. Read everything first: buying the last bag leaves no next one to show.
+            int price = S.BagUpgradePrice, next = Items.BagSizes[S.P.BagLevel + 1], now = S.BagCap;
+            bool can = S.P.Coins >= price;
+            var u = LastUpgrade = UpgradeRect(r);
+            bool bought = Ui.Button(u, "", true, false, can ? Pal.Accent : null, $"Bigger bag: {now} > {next} fish");
             Pics.Icon("bag_up", u.X + 10, u.CY() - (can ? (int)(MathF.Abs(MathF.Sin(T * 3)) * 2) : 0));
-            Text.Draw($"+{Items.BagSizes[S.P.BagLevel + 1] - S.BagCap}", u.X + 19, u.Y + 4, Pal.Ink);
-            Pics.Icon("coin", u.X + 48, u.CY()); Text.Draw(Util.Coins(S.BagUpgradePrice), u.X + 56, u.Y + 4, can ? Pal.Ink : Pal.Red);
+            Text.Draw($"+{next - now}", u.X + 19, u.Y + 4, Pal.Ink);
+            Pics.Icon("coin", u.X + 48, u.CY()); Text.Draw(Util.Coins(price), u.X + 56, u.Y + 4, can ? Pal.Ink : Pal.Red);
+            if (bought) S.UpgradeBag();
         }
         tab = Ui.Tabs(new Rectangle(r.X + 8, r.Y + 30, 300, 12), TabNames, tab);
         var body = new Rectangle(r.X + 8, r.Y + 48, r.Width - 16, r.Height - 54);

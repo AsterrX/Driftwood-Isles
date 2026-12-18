@@ -111,6 +111,17 @@ public static partial class Tester
         Try("shop", () => { S.Menu = new ShopMenu(S, "pip", "Pip"); Frames(5); Shot("11_shop"); S.Menu = null; });
         Try("sell", () => { S.Menu = new SellMenu(S, "Marla"); Frames(5); Shot("12_sell"); S.Menu = null; });
         Try("bag", () => { S.Menu = new BagMenu(S); Frames(5); Shot("13_bag"); S.Menu = null; });
+        Try("biggest bag", () =>
+        {
+            // buying the last bag from inside the Bag once crashed it
+            int lv = S.P.BagLevel; long coins = S.P.Coins;
+            S.P.BagLevel = Items.BagSizes.Length - 2; S.P.Coins = 1_000_000;
+            S.Menu = new BagMenu(S); Frames(5);
+            Click(new Vector2(BagMenu.LastUpgrade.CX(), BagMenu.LastUpgrade.CY())); Frames(5);
+            Check(S.P.BagLevel == Items.BagSizes.Length - 1, $"the biggest bag can be bought from the Bag ({S.BagCap} fish)");
+            Check(S.Menu is BagMenu, "and the Bag stays open");
+            S.Menu = null; S.P.BagLevel = lv; S.P.Coins = coins;
+        });
         Try("bestiary", () => { S.Menu = new BestiaryMenu(S); Frames(5); Shot("14_bestiary"); S.Menu = null; });
         Try("map", () => { S.P.Visited.AddRange(new[] { "willow", "marsh", "coral" }); S.Menu = new MapMenu(S); Frames(5); Shot("15_map"); S.Menu = null; });
         Try("quests", () => { S.Menu = new QuestMenu(S); Frames(5); Shot("16_quests"); S.Menu = null; });
