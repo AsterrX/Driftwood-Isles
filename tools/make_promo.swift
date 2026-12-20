@@ -33,7 +33,8 @@ if total == 0 { total = frames.count }
 /// How dark a frame is: a quick dip to black around each cut, a fade in at the start and out at the end.
 func dark(_ i: Int) -> CGFloat {
     var d: CGFloat = 0
-    if i < 12 { d = max(d, 1 - CGFloat(i) / 12) }
+    let fadeIn = H > W ? 3 : 12     // a tall clip for TikTok has to grab you from the first frame
+    if i < fadeIn { d = max(d, 1 - CGFloat(i) / CGFloat(fadeIn)) }
     if i >= total - 20 { d = max(d, CGFloat(i - (total - 20)) / 19) }
     for c in cuts {
         if i < c && c - i <= 5 { d = max(d, CGFloat(6 - (c - i)) / 6) }
