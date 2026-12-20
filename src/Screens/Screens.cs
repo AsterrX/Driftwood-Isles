@@ -320,6 +320,7 @@ public sealed class CreatorScreen : IScreen
 {
     readonly int slot;
     readonly Look look = new();
+    internal Look Look => look;
     string name;
     float t;
     static readonly string[] Names = { "Marina", "Finn", "Coral", "Rowan", "Juniper", "Basil", "Willow", "Pebble", "Sunny", "Kai", "Maple", "Bramble" };
@@ -361,7 +362,6 @@ public sealed class CreatorScreen : IScreen
             return;
         }
         if (Ui.Button(new Rectangle(r.X + 12, r.Bottom() - 22, 60, 15), "Back") || Input.Pressed(KeyboardKey.Escape)) Game.Screen = friends ? new FriendsScreen() : new SelectScreen();
-        Text.Draw("Tip: change your look any time at the mirror by your cottage.", r.CX(), r.Bottom() - 34, Pal.InkLight, 1, Align.Center);
     }
 }
 

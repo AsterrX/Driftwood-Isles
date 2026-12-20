@@ -25,10 +25,22 @@ public static class FishData
         ["Common"] = 60, ["Uncommon"] = 26, ["Rare"] = 10, ["Epic"] = 3.4, ["Legendary"] = 0.75, ["Mythic"] = 0.09, ["Exotic"] = 0.02, ["Secret"] = 0.004,
     };
 
+    /// <summary>
+    /// How strongly luck pulls each rarity up: its chance is multiplied by (1 + luck) to this power.
+    /// No luck leaves RarityWeight as it is; +100% luck doubles a rare and quadruples a legendary.
+    /// </summary>
     public static readonly Dictionary<string, double> RarityLuck = new()
     {
-        ["Common"] = -0.35, ["Uncommon"] = 0.3, ["Rare"] = 0.8, ["Epic"] = 1.2, ["Legendary"] = 1.6, ["Mythic"] = 2.0, ["Exotic"] = 2.4, ["Secret"] = 2.8,
+        ["Common"] = -1.0, ["Uncommon"] = 0.3, ["Rare"] = 0.9, ["Epic"] = 1.5, ["Legendary"] = 2.0, ["Mythic"] = 2.2, ["Exotic"] = 2.3, ["Secret"] = 2.4,
     };
+
+    /// <summary>The chance of each rarity, given the rarities a spot has and your luck: the same sum the game rolls.</summary>
+    public static Dictionary<string, double> RarityOdds(IEnumerable<string> present, float luck)
+    {
+        var w = present.Distinct().ToDictionary(r => r, r => RarityWeight[r] * Math.Pow(1 + Math.Max(0, luck), RarityLuck[r]));
+        double total = w.Values.Sum();
+        return w.ToDictionary(k => k.Key, k => k.Value / total);
+    }
 
     public static readonly Dictionary<string, int> RarityXp = new()
     {

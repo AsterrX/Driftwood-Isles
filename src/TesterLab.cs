@@ -6,6 +6,37 @@ namespace Driftwood;
 /// <summary>Small tools for looking at one thing at a time (DI_QUICK=people, or DI_QUICK=at with DI_AT).</summary>
 public static partial class Tester
 {
+    /// <summary>Every body type, from every side, and no hat is cut off at the top when tall (DI_QUICK=bodies).</summary>
+    static void Bodies()
+    {
+        var baseLook = new Look { Hat = "straw", Hair = "long", HairColor = "c98a3a", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a", Outfit = "vest" };
+        var sheet = new Canvas(People.CW * 12, People.FH * 9);
+        int row = 0;
+        foreach (var h in Look.Heights) foreach (var b in Look.Builds)
+        {
+            var l = baseLook.Clone(); l.Build = b; l.Height = h;
+            var s = People.BuildSheet(l);
+            for (int d = 0; d < 4; d++) for (int k = 0; k < 3; k++)
+            {
+                int pose = new[] { 0, 2, 6 }[k];
+                for (int y = 0; y < People.FH; y++) for (int x = 0; x < People.CW; x++) sheet.Set((d * 3 + k) * People.CW + x, row * People.FH + y, s.Get(pose * People.CW + x, d * People.FH + y));
+            }
+            row++;
+        }
+        sheet.Scaled(3).SavePng(Path.Combine(dir, "bodies.png"));
+        // tall must not lose the top of any hat or hairdo
+        int cut = 0;
+        foreach (var hat in Items.Hats) foreach (var hair in Items.HairStyles)
+        {
+            var l = baseLook.Clone(); l.Hat = hat.Id; l.Hair = hair; l.Height = "tall";
+            var s = People.BuildSheet(l);
+            bool hit = false; for (int d = 0; d < 4 && !hit; d++) for (int x = 0; x < s.W; x++) if (s.Get(x, d * People.FH).A > 0) { hit = true; break; }
+            if (hit) { cut++; Console.WriteLine($"  cut off: {hat.Id} {hair}"); }
+        }
+        Check(cut == 0, "tall anglers keep the whole of every hat and hairdo");
+        Console.WriteLine(fails == 0 ? "BODIES OK" : $"BODIES: {fails} FAILED");
+    }
+
     static void PeopleSheet()
     {
         var looks = People.NpcLooks.Values.ToList();
@@ -75,6 +106,7 @@ public static partial class Tester
         Game.StartSession(new Profile { Name = "Robin" }, 2);
         var S = ((PlayScreen)Game.Screen).S;
         S.Menu = null;
+        Hud.Clean = Environment.GetEnvironmentVariable("DI_CLEAN") == "1";
         if (Environment.GetEnvironmentVariable("DI_SEALED") != "1") { foreach (var r in World.RegionIds) if (r != "") S.P.Visited.Add(r); S.P.SetFlag("open_trench"); }
         foreach (var one in list.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {

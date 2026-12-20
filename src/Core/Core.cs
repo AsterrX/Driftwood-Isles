@@ -110,6 +110,8 @@ public static class Input
     public static bool ClickConsumed;
     // simulated input (used by the automated tester)
     public static readonly HashSet<KeyboardKey> SimDown = new(), SimPressed = new(), SimReleased = new();
+    /// <summary>Letters a test types: they arrive with the next frame.</summary>
+    public static string SimTyped = "";
 
     public static Vector2? SimMouse;
     public static bool SimMouseDown;
@@ -187,6 +189,7 @@ public static class Input
         int ch;
         while ((ch = Raylib.GetCharPressed()) != 0)
             if ((ch >= 32 && ch < 127) || ch == 167 || ch == 177) Typed += (char)ch;
+        Typed += SimTyped; SimTyped = "";
     }
 
     public static bool Pressed(params KeyboardKey[] keys)

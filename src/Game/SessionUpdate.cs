@@ -322,6 +322,7 @@ public sealed partial class Session
     /// <summary>At a bend of the mountain path: 1 when W goes round the back, 2 when S comes out in front.</summary>
     public int TurnWay => InBoat || Climbing < 0 ? 0 : W.Peak.StepHere(Climbing, Pl.X, Pl.Y);
     Vector2 turnedAt = new(-999, -999);
+    float dropT;
 
     float SpeedMult => (P.CoffeeHours > 0 ? 1.3f : 1f) * (AdminMenu.Fast ? 3 : 1);
 
@@ -341,6 +342,13 @@ public sealed partial class Session
                 // at a bend, W steps round to the back of the mountain and S comes back out in front
                 if (my != 0 && W.Peak.Step(leg, Pl.X, Pl.Y, my < 0) is int o and >= 0) { leg = o; Pl.Y = W.Peak.YOn(o, Pl.X); turnedAt = new(Pl.X, Pl.Y); Learn("climb"); Snd.PlayVar("step_snow", 0.1f, 0.6f); }
                 Climbing = leg;
+                // low down at the front, holding S hops you off onto the snow below
+                if (my > 0 && W.Peak.DropBelow(Pl.X, Pl.Y, (x, y) => !W.Collides(Pl.Feet(x, y))) is Vector2 snow)
+                {
+                    dropT += dt;
+                    if (dropT > 0.16f) { dropT = 0; Climbing = -1; StartHop(snow); return; }
+                }
+                else dropT = 0;
                 // the path only runs left and right: up and down just change sides at a bend
                 if (leg >= 0 && !W.Peak.AtSummit(Pl.X, Pl.Y)) vy = 0;
                 if (mx != 0) { float up = W.Peak.SlopeOf(leg) * vx; if (!W.Collides(Pl.Feet(Pl.X + vx, Pl.Y + up))) Pl.Y += up; }
@@ -815,6 +823,7 @@ public sealed partial class Session
         {
             p.X += p.Vx * dt; p.Y += p.Vy * dt; p.Life -= dt;
             if (p.Kind is not ("butterfly" or "firefly")) p.Vy += p.G * dt;
+            if (p.Kind == "burst") { float drag = 1 - 2.2f * dt; p.Vx *= drag; p.Vy *= drag; }
         }
         Parts.RemoveAll(p => p.Life <= 0);
         foreach (var t in Toasts) t.T -= dt;

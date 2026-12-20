@@ -14,7 +14,7 @@ public class AdminMenu : Menu
 
     static int tab;
     static (int slot, string text)? before;
-    static readonly string[] Tabs = { "Me", "Gear", "World", "Sail to", "Story", "Giants" };
+    static readonly string[] Tabs = { "Me", "Gear", "World", "Sail to", "Story", "Giants", "Inbox" };
     public void SetTab(int t) => tab = t;
 
     public AdminMenu(Session s) : base(s)
@@ -47,7 +47,8 @@ public class AdminMenu : Menu
             case 2: World_(P); break;
             case 3: Sail(P); break;
             case 4: Story(P); break;
-            default: Giants(P); break;
+            case 5: Giants(P); break;
+            default: Inbox.Draw(new Rectangle(area.X, area.Y - 4, area.Width, area.Height - 12)); break;
         }
         Text.Draw($"Level {P.Level}   {Util.Coins(P.Coins)}c   day {P.Day}   {(int)P.Clock}:{(int)(P.Clock % 1 * 60):00}   {P.Weather}", r.X + 14, r.Bottom() - 18, Pal.InkLight);
         if (before?.slot == S.Slot && Ui.Button(new Rectangle(r.Right() - 122, r.Bottom() - 24, 110, 15), "Undo everything", true, false, Pal.Warn, "Back to how this angler was when you first opened this desk"))

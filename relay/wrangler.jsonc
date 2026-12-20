@@ -7,12 +7,14 @@
   "durable_objects": { "bindings": [
     { "name": "ROOMS", "class_name": "Room" },
     { "name": "ACCOUNTS", "class_name": "Account" },
-    { "name": "GATE", "class_name": "Gate" }
+    { "name": "GATE", "class_name": "Gate" },
+    { "name": "INBOX", "class_name": "Inbox" }
   ] },
   // the free plan needs the SQLite kind; rooms store nothing in it
   // the admin account also needs a secret, see accounts.js:  npx wrangler secret put ADMIN_HASH
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
-    { "tag": "v2", "new_sqlite_classes": ["Account", "Gate"] }
+    { "tag": "v2", "new_sqlite_classes": ["Account", "Gate"] },
+    { "tag": "v3", "new_sqlite_classes": ["Inbox"] }
   ]
 }

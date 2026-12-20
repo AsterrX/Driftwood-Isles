@@ -419,6 +419,7 @@ public static unsafe class Render
                 case "ring":
                     Raylib.DrawEllipseLines(x, y, 2 + (1 - p.Life / p.Max) * 8, 1 + (1 - p.Life / p.Max) * 4, Pal.A(p.C, p.Life / p.Max));
                     break;
+                case "burst": break;     // drawn after the light, in Composite: fireworks shine
                 case "star":
                     for (int k = 0; k < 6; k++) Raylib.DrawPixel(x - (int)(p.Vx * k * 0.012f), y - (int)(p.Vy * k * 0.012f), Pal.A(p.C, 1 - k / 6f));
                     break;
@@ -610,7 +611,9 @@ public static unsafe class Render
             else Glow(s.Pl.X - cx, s.Pl.Y - 8 - cy, 30, new Color(70, 58, 48, 255), dark);
             foreach (var fi in s.Here.Select(f => f.Puppet.Fish).Append(s.Fish)) if (fi.BossLight() is var (bx, by, br, bc)) Glow(bx - cx, by - cy, br, bc, dark);
             foreach (var f in s.W.Falls) if (f.kind == "lava") Glow(f.top.X - cx, f.top.Y + 14 - cy, 54, new Color(255, 120, 50, 255), Math.Max(dark, 0.3f));
-            foreach (var (fx, fy, fc, ft) in s.Flashes) Glow(fx - cx, fy - cy, 150, fc, dark * Math.Min(1, ft) * 0.38f);
+            foreach (var (fx, fy, fc, ft) in s.Flashes) Glow(fx - cx, fy - cy, 150, fc, dark * Math.Min(1, ft) * 0.6f);
+            // firework sparks shine on their own, or the night swallows them
+            foreach (var p in s.Parts) if (p.Kind == "burst") Glow(p.X - cx, p.Y - cy, p.Size > 1 ? 9 : 6, p.C, dark * Math.Clamp(p.Life / p.Max * 1.6f, 0, 1));
             foreach (var r in s.Rockets) Glow(r.X - cx, r.Y - r.Z - cy, 40, new Color(255, 200, 120, 255), dark);
             foreach (var f in s.Here) { var b = f.Puppet.Body; Glow(b.X - cx, b.Y - 8 - cy, f.Puppet.InBoat ? 56 : s.InCave ? 78 : 30, f.Puppet.InBoat ? new Color(255, 200, 130, 255) : s.InCave ? new Color(190, 160, 120, 255) : new Color(70, 58, 48, 255), dark); }
             if (s.InBoat) Glow(s.Boat.X - cx, s.Boat.Y - cy - 4, 56, new Color(255, 200, 130, 255), dark);
@@ -694,5 +697,24 @@ public static unsafe class Render
             else if (g.Brightness < 0.99f) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(0, 0, 0, (int)((1 - g.Brightness) * 255)));
             if (s.Lightning > 0.01f) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, new Color(220, 230, 255, (int)(Math.Min(1, s.Lightning) * 110)));
         }
+        DrawBursts(s);
+    }
+
+    /// <summary>Firework sparks, on top of the lit scene so the night can't dim them: a bright head and a fading tail, twinkling as they die.</summary>
+    static void DrawBursts(Session s)
+    {
+        int cx = (int)MathF.Floor(s.CamX), cy = (int)MathF.Floor(s.CamY);
+        Raylib.BeginBlendMode(BlendMode.Additive);
+        foreach (var p in s.Parts)
+        {
+            if (p.Kind != "burst") continue;
+            int x = (int)(p.X - cx), y = (int)(p.Y - cy);
+            float life = p.Life / p.Max, on = Math.Min(1, life * 2.2f);
+            if (life < 0.35f && ((int)(s.Time * 24 + p.G * 3 + p.X) & 1) == 0) continue;
+            for (int k = 4; k >= 1; k--) Raylib.DrawPixel(x - (int)(p.Vx * k * 0.02f), y - (int)(p.Vy * k * 0.02f), Pal.A(p.C, on * (0.7f - k * 0.15f)));
+            Raylib.DrawRectangle(x, y, p.Size, p.Size, Pal.A(p.C, on));
+            if (p.Size > 1 && life > 0.55f) Raylib.DrawPixel(x, y, Pal.A(Color.White, on));
+        }
+        Raylib.EndBlendMode();
     }
 }

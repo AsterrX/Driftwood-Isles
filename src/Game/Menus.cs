@@ -93,7 +93,7 @@ public static class DialogueBox
             var pr = new Rectangle(r.X + 6, r.Y + 7, 50, 50);
             Ui.RRect(pr, Pal.PaperDark);
             var look = People.NpcLooks.TryGetValue(npc, out var lk) ? lk : new Look();
-            Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, 0, 24, 24), new Rectangle(pr.X + 1, pr.Y + 1, 48, 48), Vector2.Zero, 0, Color.White);
+            Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(0, People.HeadY(look), 24, 24), new Rectangle(pr.X + 1, pr.Y + 1, 48, 48), Vector2.Zero, 0, Color.White);
             x = r.X + 64;
         }
         if (!string.IsNullOrEmpty(title))
@@ -300,7 +300,7 @@ public class NpcMenu : Menu
         Ui.RRect(pr, Pal.PaperDark);
         var look = People.NpcLooks.TryGetValue(npc.Key, out var lk) ? lk : new Look();
         bool talking = chars < line.Length && (int)(T * 9) % 2 == 0;
-        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(1, 0, 21, 20), new Rectangle(pr.X + 1, pr.Y + (talking ? 1 : 2), 42, 40), Vector2.Zero, 0, Color.White);
+        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(1, People.HeadY(look), 21, 20), new Rectangle(pr.X + 1, pr.Y + (talking ? 1 : 2), 42, 40), Vector2.Zero, 0, Color.White);
     }
 
     void Words(float x, float y, int width)
@@ -374,11 +374,11 @@ public class NpcMenu : Menu
 // =====================================================================================
 public class PauseMenu : Menu
 {
-    public PauseMenu(Session s) : base(s) { }
+    public PauseMenu(Session s) : base(s) { Feedback.Flush(); }
 
     protected override void Draw(float dt)
     {
-        int w = 170, h = Account.Admin ? 202 : 185;
+        int w = 170, h = Account.Admin ? 219 : 202;
         var r = Ui.Panel(new Rectangle((Game.VW - w) / 2, (Game.VH - h) / 2, w, h));
         Text.Draw("Drop anchor", r.CX(), r.Y + 8, Pal.Ink, 2, Align.Center);
         Text.Draw($"{S.P.Name}  -  {Util.PlayTime(S.P.PlayTime)}", r.CX(), r.Y + 27, Pal.InkLight, 1, Align.Center);
@@ -389,6 +389,7 @@ public class PauseMenu : Menu
             ("Guide", () => S.Menu = new GuideMenu(S)),
             ("What's new", () => S.Menu = new NotesMenu(S)),
             ("Settings", () => S.Menu = new SettingsMenu(S)),
+            ("Send feedback", () => S.Menu = new FeedbackMenu(S)),
             ("Save game", () => { S.Save(); S.Toast("Game saved!", Pal.Green, "check"); Close(); }),
             ("Save & main menu", () => { S.Save(); S.WantsTitle = true; Close(); }),
             ("Save & quit game", () => { S.Save(); S.WantsQuit = true; }),
@@ -583,18 +584,25 @@ public static class LookEditor
 
         float x = r.X + 106, y = r.Y + 2, w = r.Width - 106;
         var hats = Items.Hats.Where(h => h.Unlock == "" || (extraHats?.Contains(h.Id) ?? false)).Select(h => h.Id).ToList();
-        look.Hat = Cycle(x, y, w, "Hat", hats, look.Hat, id => Items.HatById[id].Name); y += 16;
+        look.Hat = Cycle(x, y, w, "Hat", hats, look.Hat, id => Items.HatById[id].Name); y += 15;
         bool fixedColor = look.Hat == "none" || Pal.Lum(People.FixedHatColor(look.Hat, new Color(1, 2, 3, 255))) > 0.02f;
-        if (!fixedColor) { look.HatColor = Swatches(x, y, w, "Hat colour", Items.ClothColors.Concat(new[] { "f2cf6b" }).ToArray(), look.HatColor); y += 16; }
-        else { Text.Draw("Hat colour", x, y + 2, Pal.InkLight); Text.Draw("(fixed)", x + 72, y + 2, Pal.InkLight); y += 16; }
-        look.Hair = Cycle(x, y, w, "Hair", Items.HairStyles.ToList(), look.Hair, s => char.ToUpper(s[0]) + s[1..]); y += 16;
-        look.HairColor = Swatches(x, y, w, "Hair colour", Items.HairColors, look.HairColor); y += 16;
-        look.Skin = Swatches(x, y, w, "Skin", Items.SkinTones, look.Skin); y += 16;
-        look.Shirt = Swatches(x, y, w, "Shirt", Items.ClothColors, look.Shirt); y += 16;
-        look.Pants = Swatches(x, y, w, "Pants", Items.ClothColors.Concat(new[] { "4a5a8c" }).ToArray(), look.Pants); y += 16;
-        look.Outfit = Cycle(x, y, w, "Clothes", Items.Outfits.Where(o => o.Unlock == "" || (extraHats?.Contains("o:" + o.Id) ?? false)).Select(o => o.Id).ToList(), look.Outfit, id => Items.OutfitById[id].Name); y += 16;
-        look.Extra = Cycle(x, y, w, "Face", Items.Extras.ToList(), look.Extra, s => char.ToUpper(s[0]) + s[1..]);
+        if (!fixedColor) { look.HatColor = Swatches(x, y, w, "Hat colour", Items.ClothColors.Concat(new[] { "f2cf6b" }).ToArray(), look.HatColor); y += 15; }
+        else { Text.Draw("Hat colour", x, y + 2, Pal.InkLight); Text.Draw("(fixed)", x + 72, y + 2, Pal.InkLight); y += 15; }
+        look.Hair = Cycle(x, y, w, "Hair", Items.HairStyles.ToList(), look.Hair, s => char.ToUpper(s[0]) + s[1..]); y += 15;
+        look.HairColor = Swatches(x, y, w, "Hair colour", Items.HairColors, look.HairColor); y += 15;
+        look.Skin = Swatches(x, y, w, "Skin", Items.SkinTones, look.Skin); y += 15;
+        look.Shirt = Swatches(x, y, w, "Shirt", Items.ClothColors, look.Shirt); y += 15;
+        look.Pants = Swatches(x, y, w, "Pants", Items.ClothColors.Concat(new[] { "4a5a8c" }).ToArray(), look.Pants); y += 15;
+        look.Outfit = Cycle(x, y, w, "Clothes", Items.Outfits.Where(o => o.Unlock == "" || (extraHats?.Contains("o:" + o.Id) ?? false)).Select(o => o.Id).ToList(), look.Outfit, id => Items.OutfitById[id].Name); y += 15;
+        look.Extra = Cycle(x, y, w, "Face", Items.Extras.ToList(), look.Extra, s => char.ToUpper(s[0]) + s[1..]); y += 15;
+        // body type
+        look.Build = Cycle(x, y, w, "Build", Look.Builds.ToList(), look.Build ?? "regular", Name); y += 15;
+        look.Height = Cycle(x, y, w, "Height", Look.Heights.ToList(), look.Height ?? "regular", Name);
     }
+
+    static string Name(string s) => char.ToUpper(s[0]) + s[1..];
+
+
 
     static string Cycle(float x, float y, float w, string label, List<string> opts, string cur, Func<string, string> name)
     {
@@ -636,6 +644,8 @@ public static class LookEditor
         l.Skin = Util.Pick(Items.SkinTones);
         l.Shirt = Util.Pick(Items.ClothColors);
         l.Pants = Util.Pick(Items.ClothColors.Concat(new[] { "4a5a8c" }).ToList());
+        l.Build = Util.Chance(0.5) ? "regular" : Util.Pick(Look.Builds);
+        l.Height = Util.Chance(0.5) ? "regular" : Util.Pick(Look.Heights);
     }
 }
 

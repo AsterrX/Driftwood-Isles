@@ -18,7 +18,7 @@ public static class Pics
 
     public static void Head(Look look, float cx, float cy, int scale = 1)
     {
-        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(2, 0, 20, 17), new Rectangle((int)(cx - 10 * scale), (int)(cy - 9 * scale), 20 * scale, 17 * scale), Vector2.Zero, 0, Color.White);
+        Raylib.DrawTexturePro(People.Sheet(look), new Rectangle(2, People.HeadY(look), 20, 17), new Rectangle((int)(cx - 10 * scale), (int)(cy - 9 * scale), 20 * scale, 17 * scale), Vector2.Zero, 0, Color.White);
     }
 
     public static void Fish(string fid, float cx, float cy, int scale = 1, string mut = null, bool shape = false) =>

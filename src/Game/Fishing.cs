@@ -38,7 +38,7 @@ public sealed partial class Fishing
     // ------------------------------------------------------------------ how the rod is held
     // The rod is a stick in the hand that tilts between straight ahead (0), straight up (90) and over the shoulder (150).
     // It leans along the direction you're aiming, so it looks right from every side.
-    float pitch = 118, bend;
+    float pitch = 75, bend, carry = 1;
     const float RodLen = 24;
 
     float PitchGoal() => State switch
@@ -49,7 +49,7 @@ public sealed partial class Fishing
         "bite" => 24,
         "reel" => Rising ? 40 + 3 * MathF.Sin(S.Time * 34) : 58 + 8 * MathF.Sin(S.Time * 5),
         "haul" => haulBoss && HaulT < BossPull ? 66 + 5 * MathF.Sin(S.Time * 32) : 130,
-        _ => 118,
+        _ => 75,
     };
 
     void UpdatePose(float dt)
@@ -59,6 +59,8 @@ public sealed partial class Fishing
         pitch += (goal - pitch) * Math.Min(1, dt * rate);
         float b = State switch { "reel" => 6.5f + 1.5f * MathF.Sin(S.Time * 19), "bite" => 4.5f + MathF.Sin(S.Time * 30), "wait" => nibble > 0 ? 2.5f : 0.8f, _ => 0 };
         bend += (b - bend) * Math.Min(1, dt * 16);
+        // just carrying it: blend into the carrying pose (and quickly out of it when you start a cast)
+        carry += ((State == "idle" ? 1 : 0) - carry) * Math.Min(1, dt * (State == "idle" ? 9 : 22));
     }
 
     Vector2 RodAim => State == "idle" ? Player.Vec(S.Pl.Face) : Aim;
@@ -71,22 +73,35 @@ public sealed partial class Fishing
         bool idle = State == "idle" || S.Pl.Moving;
         var hand = body + (f switch { Dir.Down => new Vector2(idle ? 6 : 1, idle ? -7 : -8), Dir.Up => new Vector2(6, -9), Dir.Right => new Vector2(idle ? 1 : 5, idle ? -7 : -10), _ => new Vector2(idle ? -1 : -5, idle ? -7 : -10) });
         hand.Y += S.InBoat ? 5 : -3;        // sitting down or standing up
+        hand.Y -= S.Pl.Look?.Lift ?? 0;     // taller anglers hold it higher
         var aim = RodAim;
         float a = pitch * MathF.PI / 180, ahead = MathF.Cos(a), up = MathF.Sin(a);
-        // facing us or away, let it lean out to the side so the head doesn't hide it
-        float lean = f is Dir.Down or Dir.Up ? 0.32f * Math.Max(0, up) : 0;
-        // held out towards us it points down the screen instead of vanishing behind the hand
-        float toUs = Math.Max(0, ahead * aim.Y);
-        if (f == Dir.Down) lean += toUs * 0.22f;
-        var dir = new Vector2(ahead * aim.X + lean, ahead * aim.Y * 0.8f - up * (1 - 0.75f * toUs));
-        var mid = hand + dir * RodLen * 0.6f;
-        var tip = hand + dir * RodLen;
+        // facing us or away, the rod stays out to the side so the head and legs never hide it
+        float lean = f is Dir.Down or Dir.Up ? 0.45f : 0;
+        if (f == Dir.Down) lean += 0.5f * Math.Max(0, -ahead);      // wound back over the shoulder, clear of the hat
+        // held out towards us it points down the screen; swung back behind someone facing away, it mostly rises
+        bool backAway = f == Dir.Up && ahead < 0;
+        float toUs = backAway ? 0 : Math.Max(0, ahead * aim.Y);
+        var dir = new Vector2(ahead * aim.X + lean, ahead * aim.Y * (backAway ? 0.3f : 0.8f) - up * (1 - 0.75f * toUs));
+        if (dir.LengthSquared() > 1) dir = Vector2.Normalize(dir);
+        var rod = dir * RodLen;
+        // carrying it: at your side, tip forward and up, swaying a little as you walk
+        if (carry > 0.01f)
+        {
+            float sway = S.Pl.Moving ? MathF.Sin(S.Time * 11) * 0.07f : MathF.Sin(S.Time * 1.7f) * 0.025f;
+            var c = f switch { Dir.Right => new Vector2(0.74f, -0.67f), Dir.Left => new Vector2(-0.74f, -0.67f), _ => new Vector2(0.36f, -0.93f) };
+            float cs = MathF.Cos(sway), sn = MathF.Sin(sway);
+            c = new Vector2(c.X * cs - c.Y * sn, c.X * sn + c.Y * cs);
+            rod = Vector2.Lerp(rod, c * 21, carry);
+        }
+        var mid = hand + rod * 0.6f;
+        var tip = hand + rod;
         if (bend > 0.3f && State != "idle")
         {
             var pull = Bob - tip;
             if (pull.LengthSquared() > 1) tip += Vector2.Normalize(pull) * bend;
         }
-        return (hand, mid, tip, ahead * aim.Y < -0.12f || (State == "idle" && f is Dir.Left or Dir.Right));
+        return (hand, mid, tip, carry > 0.5f ? f == Dir.Up : ahead * aim.Y < -0.12f);
     }
 
     Vector2 Tip() => Pose().tip;
@@ -123,7 +138,15 @@ public sealed partial class Fishing
         var o = new Vector2(cx, cy);
         hand -= o; mid -= o; tip -= o;
         RodArt.DrawHeld(Rod, hand, mid, tip, S.Time, State == "reel");
-        if (State == "idle") Raylib.DrawLineV(tip, Vector2.Lerp(hand, mid, 0.35f) + new Vector2(0, 2), Pal.A(Pal.Hex(Rod.LineA), 150));
+        if (State == "idle" && carry > 0.6f)
+        {
+            // a short bit of line hanging from the tip, the bobber swinging under it
+            float swing = MathF.Sin(S.Time * (S.Pl.Moving ? 9 : 2.2f)) * (S.Pl.Moving ? 2.2f : 0.8f);
+            var end = tip + new Vector2(swing, 7);
+            Raylib.DrawLineV(tip, end, Pal.A(Pal.Hex(Rod.LineA), 170));
+            Raylib.DrawRectangle((int)end.X - 2, (int)end.Y - 1, 4, 5, Pal.Outline);
+            Raylib.DrawRectangle((int)end.X - 1, (int)end.Y, 2, 2, Pal.Red); Raylib.DrawRectangle((int)end.X - 1, (int)end.Y + 2, 2, 1, Color.White);
+        }
     }
 
     public void Cancel(string msg = null)
@@ -275,6 +298,9 @@ public sealed partial class Fishing
         nibble = 0;
     }
 
+    /// <summary>One bite at a spot, for the tests.</summary>
+    public FishDef TestRoll(string zone) { Zone = zone; Boss = null; Hotspot = null; Perfect = false; return FishData.ById[Roll().Fid]; }
+
     FishItem Roll()
     {
         if (Boss != null)
@@ -298,13 +324,11 @@ public sealed partial class Fishing
             var pool = FishData.ByZone[Zone].Where(x =>
                 !(x.Time == "day" && S.IsNight) && !(x.Time == "night" && !S.IsNight) &&
                 (x.Weather == "" || x.Weather == S.P.Weather)).ToList();
-            var weights = pool.Select(x =>
-            {
-                double wv = FishData.RarityWeight[x.Rarity] * Math.Max(0.15, 1 + luck * FishData.RarityLuck[x.Rarity]);
-                if (Rod.Ability == "Collector" && !S.P.Journal.ContainsKey(x.Id)) wv *= 2;
-                return wv;
-            }).ToList();
-            f = Util.Weighted(pool, weights);
+            // first how rare, then which fish of that rarity, so a spot full of common species doesn't bury its rare one
+            var odds = FishData.RarityOdds(pool.Select(x => x.Rarity), luck);
+            string tier = Util.Weighted(odds.Keys.ToList(), odds.Values.ToList());
+            var some = pool.Where(x => x.Rarity == tier).ToList();
+            f = Util.Weighted(some, some.Select(x => Rod.Ability == "Collector" && !S.P.Journal.ContainsKey(x.Id) ? 2.0 : 1.0).ToList());
         }
         float wn = MathF.Pow((float)Util.Rng.NextDouble(), 2.2f);
         float kg = f.WMin + (f.WMax - f.WMin) * wn;
@@ -697,7 +721,7 @@ public sealed partial class Fishing
             int bounce = (int)(MathF.Abs(MathF.Sin(t * 14)) * 3);
             Ui.Bubble(px, py - 24 - bounce, "!", Pal.Red);
         }
-        if (zoneLabel > 0 && Zone != null && State is not ("idle" or "charge" or "haul") && !Rising)
+        if (zoneLabel > 0 && !Hud.Clean && Zone != null && State is not ("idle" or "charge" or "haul") && !Rising)
         {
             float a = Math.Min(1, zoneLabel);
             string name = Boss != null ? Boss.Fish.Name : FishData.ZoneById[Zone].Name;

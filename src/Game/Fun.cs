@@ -215,7 +215,7 @@ public sealed partial class Session
     public readonly List<Rocket> Rockets = new();
     public readonly List<(float x, float y, Color c, float t)> Flashes = new();
 
-    bool LaunchFirework()
+    internal bool LaunchFirework()
     {
         if (InCave) { Snd.Play("error"); Feel("dots"); return false; }
         var f = Player.Vec(Pl.Face) * 16;
@@ -238,19 +238,19 @@ public sealed partial class Session
             var r = Rockets[i];
             r.T += dt; r.Z = 20 * r.T + 72 * r.T * r.T;
             if (Util.Chance(dt * 60)) Parts.Add(new Particle { X = r.X, Y = r.Y - r.Z, Vx = Util.Rand(-6, 6), Vy = 22, Life = 0.4f, Max = 0.4f, C = new Color(255, 210, 120, 255), Kind = "spark" });
-            if (r.T < 0.95f) continue;
+            if (r.T < 1.1f) continue;
             Rockets.RemoveAt(i);
             float x = r.X, y = r.Y - r.Z;
             Snd.PlayVar("firework", 0.12f);
             Flashes.Add((x, y, r.C, 1.1f));
-            var c2 = Pal.HSV(Util.Rand(0, 1), 0.5f, 1);
+            var c2 = Pal.HSV(Util.Rand(0, 1), 0.75f, 1);
             bool heart = Util.Chance(0.2);
-            for (int k = 0; k < 70; k++)
+            for (int k = 0; k < 90; k++)
             {
-                float a = k / 70f * MathF.PI * 2, v = (k % 3 == 0 ? 42 : k % 3 == 1 ? 68 : 88) * Util.Rand(0.9f, 1.1f);
+                float a = k / 90f * MathF.PI * 2, v = (k % 3 == 0 ? 70 : k % 3 == 1 ? 115 : 150) * Util.Rand(0.9f, 1.1f);
                 float vx = MathF.Cos(a) * v, vy = MathF.Sin(a) * v;
-                if (heart) { vx = 4.6f * 16 * MathF.Pow(MathF.Sin(a), 3) / 1.2f; vy = -4.6f * (13 * MathF.Cos(a) - 5 * MathF.Cos(2 * a) - 2 * MathF.Cos(3 * a) - MathF.Cos(4 * a)) / 1.2f; }
-                Parts.Add(new Particle { X = x, Y = y, Vx = vx, Vy = vy, G = 26, Life = Util.Rand(0.9f, 1.5f), Max = 1.5f, C = k % 3 == 0 ? Color.White : k % 2 == 0 ? r.C : c2, Size = k % 3 == 0 ? 1 : 2, Kind = "confetti" });
+                if (heart) { vx = 7.5f * 16 * MathF.Pow(MathF.Sin(a), 3) / 1.2f; vy = -7.5f * (13 * MathF.Cos(a) - 5 * MathF.Cos(2 * a) - 2 * MathF.Cos(3 * a) - MathF.Cos(4 * a)) / 1.2f; }
+                Parts.Add(new Particle { X = x, Y = y, Vx = vx, Vy = vy, G = 34, Life = Util.Rand(1.1f, 1.8f), Max = 1.8f, C = k % 3 == 0 ? Color.White : k % 2 == 0 ? r.C : c2, Size = k % 3 == 0 ? 1 : 2, Kind = "burst" });
             }
             foreach (var n in W.Npcs)
                 if (n.Visible && Vector2.Distance(new(n.X, n.Y), new(r.X, r.Y)) < 230)

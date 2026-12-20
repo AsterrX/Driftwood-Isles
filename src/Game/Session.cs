@@ -472,6 +472,7 @@ public sealed partial class Session
         {
             P.Bag.Add(new FishItem { Uid = P.NextUid++, Fid = c.Item.Fid, W = c.Item.W, Mut = c.Item.Mut, Value = c.Item.Value, Day = P.Day });
             c.Note2 = "An echo! You caught it twice."; Snd.Play("sparkle");
+            Toast("Echo! The Phantom Rod caught it twice.", Pal.Hex("a0e0e0"), "sparkle"); Burst(Pl.X, Pl.Y - 20, Pal.Hex("a0f0f0"), 16, 50);
         }
         if (Rod.Ability == "Spore Cloud") Spores = true;
         if (Rod.Ability == "Lucky Seven" && !f.Junk && f.Zone != "legend")
@@ -504,11 +505,13 @@ public sealed partial class Session
         if (f.Id == "treasure_chest" && AltarAwake && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchantment Stone inside!"; }
         P.AddStat("caught");
         if (!f.Junk) PractiseRod();
-        if (Stormy && !f.Junk)
+        // the Stormcaller: 20 good catches out in thunderstorms (they only come on some rainy days)
+        if (Stormy && !f.Junk && f.Rarity != "Common" && !P.Rods.Contains("storm"))
         {
             P.AddStat("storm_catches");
-            if (P.Stat("storm_catches") >= 5 && !P.Rods.Contains("storm")) { GiveReward("rod:storm"); Lightning = 1; Snd.Play("thunder"); Snd.Play("chest"); Toast("Lightning strikes your bag. It left you a ROD!", Pal.Gold, "rod"); }
-            else if (!P.Rods.Contains("storm")) Toast($"The storm is watching... {P.Stat("storm_catches")}/5", Pal.Paper, "rain");
+            long n = P.Stat("storm_catches");
+            if (n >= StormNeed) { GiveReward("rod:storm"); Lightning = 1; Snd.Play("thunder"); Snd.Play("chest"); Toast("Lightning strikes your bag. It left you a ROD!", Pal.Gold, "rod"); }
+            else if (n % 5 == 0 || n == 1) Toast($"The storm is watching... {n}/{StormNeed}", Pal.Paper, "rain");
         }
         if (f.Zone == "legend") LegendWon(c);
         Tell($"c|{c.Item.Fid}|{c.Item.W:0.##}|{c.Item.Mut}|{(DerbyOn ? DerbyKg : 0):0.0}");

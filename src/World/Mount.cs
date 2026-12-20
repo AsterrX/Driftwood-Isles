@@ -119,6 +119,18 @@ public sealed class Mount
         return -1;
     }
 
+    /// <summary>
+    /// From a low bit of the path out front, the snow you'd land on if you hopped down (S), or null if it's too high
+    /// or there's no room. Lets you step off the lowest stretch anywhere, not only at its far end.
+    /// </summary>
+    public Vector2? DropBelow(float wx, float wy, Func<float, float, bool> free)
+    {
+        if (Side(wx, wy) != 1 || AtSummit(wx, wy) || By - wy > 56) return null;
+        for (int d = 6; d <= 90; d += 2)
+            if (Side(wx, wy + d) == 0 && !Covers(wx, wy + d) && free(wx, wy + d)) return new Vector2(wx, wy + d);
+        return null;
+    }
+
     /// <summary>At a bend: 1 if W takes you round the back, 2 if S brings you out in front, 0 if this isn't a bend.</summary>
     public int StepHere(int leg, float wx, float wy) => Step(leg, wx, wy, true) >= 0 ? 1 : Step(leg, wx, wy, false) >= 0 ? 2 : 0;
 
