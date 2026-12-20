@@ -192,19 +192,22 @@ public sealed class Mount
                 }
             }
         // the path is cut into the face: a shadowed wall above it, trodden snow, and a rim of stones on the drop side
-        void Cut(Canvas g, float x0, float y0, float x1, float y1, bool lip)
+        void Cut(Canvas g, float x0, float y0, float x1, float y1, bool lip, bool curlLeft = true)
         {
             for (int px = 0; px < CW; px++)
             {
                 float x = px + 0.5f - m.Bx;
-                if (x < Math.Min(x0, x1) - 6 || x > Math.Max(x0, x1) + 6) continue;
+                if (x < Math.Min(x0, x1) - (curlLeft ? 5 : 0) || x > Math.Max(x0, x1) + 5) continue;
                 float t = Math.Clamp((x - x0) / (x1 - x0), 0, 1), line = y0 + (y1 - y0) * t, wob = (N(x * 0.08f, y0) - 0.5f) * 2;
-                // past its ends the path curls away round the side of the mountain
-                float over = Math.Max(0, Math.Max(Math.Min(x0, x1) - x, x - Math.Max(x0, x1))), pinch = over * over * 0.16f;
+                // past its ends the path wraps round the side of the mountain, like a ring round a post seen from above:
+                // it turns up and away, getting thinner, and goes behind the rock. Both bends are drawn this way, so the
+                // stretch in front and the one behind read as one path
+                float over = Math.Max(0, Math.Max(Math.Min(x0, x1) - x, x - Math.Max(x0, x1))), pinch = over * over * 0.2f;
+                line -= over * over * 0.12f;
                 int top = (int)(m.By + line - 6 + wob + pinch), bot = (int)(m.By + line + 3 + wob * 0.5f - pinch);
                 if (bot < top) continue;
-                // on the front, the path only exists where there's rock: past the edge it has gone round the corner
-                void Put(int py, Color c) { if (lip || g.Solid(px, py)) g.Set(px, py, c); }
+                // on the front the path is cut into the rock, right out to the edge, where it curls round the bend
+                void Put(int py, Color c) => g.Set(px, py, c);
                 if (!lip) for (int k = 1; k <= 7; k++) if (g.Solid(px, top - k)) g.Set(px, top - k, Pal.Mix(g.Get(px, top - k), deep, 0.5f - k * 0.06f));
                 for (int py = top; py <= bot; py++)
                 {
@@ -225,9 +228,8 @@ public sealed class Mount
         }
         foreach (var (x0, y0, x1, y1, back) in m.legs)
         {
-            if (!back) { Cut(body, x0 < m.StartX + 4 ? m.StartX + 9 : x0, y0, x1, y1, false); continue; }
-            // only the very ends of a stretch behind show, where it wraps round the sides
-            Cut(lips, x0 - 8, y0 + (y1 - y0) * 8 / (x0 - x1), x0, y0, true); Cut(lips, x1, y1, x1 + 8, y1 - (y1 - y0) * 8 / (x0 - x1), true);
+            // the stretches behind are hidden: the front ones curl round to meet them (the first starts on flat ground)
+            if (!back) Cut(body, x0 < m.StartX + 4 ? m.StartX + 9 : x0, y0, x1, y1, false, x0 >= m.StartX + 4);
         }
         // the summit
         for (int py = 0; py < CH; py++)

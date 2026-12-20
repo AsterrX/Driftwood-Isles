@@ -164,6 +164,47 @@ public static class SfxLib
         ["countdown"] = (() => { var b = Synth.Buf(0.2f); Synth.Pluck(b, 0, M(76), 0.2f, 0.7f, 14); return b; }, 0.4f, "sfx"),
         ["go"] = (() => { var b = Synth.Buf(0.5f); Synth.Pluck(b, 0, M(88), 0.5f, 0.8f, 6); Synth.Pluck(b, 0, M(76), 0.5f, 0.5f, 6); return b; }, 0.45f, "sfx"),
         ["sizzle"] = (() => { var b = Synth.Buf(1.2f); Synth.Noise(b, 0, 1.2f, 0.6f, 2, 0.95f, 0.6f); var r = new Random(8); for (int i = 0; i < 18; i++) Synth.Noise(b, (float)r.NextDouble() * 1.1f, 0.015f, 0.3f, 200, 0.9f, seed: i); return b; }, 0.22f, "sfx"),
+        // a legend is landed: a hit, three stabs climbing, and one long chord held as its name goes up
+        ["legend_sting"] = (() =>
+        {
+            var b = Synth.Buf(4.2f);
+            void Stab(float t, int root, float dur, float amp)
+            {
+                foreach (var n in new[] { root - 12, root, root + 7, root + 12 }) { Synth.Pulse(b, t, M(n), dur, amp, 0.32f, 0.004f, 0.12f, 0, decay: 2.2f); Synth.Pluck(b, t, M(n + 12), dur, amp * 0.6f, 3.5f); }
+                Synth.Tom(b, t, 62, 0.9f); Synth.Kick(b, t, 0.7f); Synth.Noise(b, t, 0.5f, 0.35f, 7, 0.75f, 0.3f, seed: root);
+            }
+            Stab(0, 50, 0.42f, 0.11f);                       // D
+            Stab(0.52f, 46, 0.16f, 0.1f);                    // Bb
+            Stab(0.70f, 48, 0.16f, 0.1f);                    // C
+            for (int i = 0; i < 9; i++) Synth.Tom(b, 0.86f + i * 0.045f, 70 + i * 4, 0.25f + i * 0.05f);   // a drum roll into it
+            Synth.Noise(b, 0.7f, 0.5f, 0.25f, 0.5f, 0.85f, 0.5f, seed: 5);                                // the cymbal coming up
+            // the big one: D major, held, with the strings sawing away underneath
+            Stab(1.28f, 50, 2.6f, 0.12f);
+            foreach (var n in new[] { 62, 66, 69, 74, 78 }) Synth.Pad(b, 1.28f, M(n), 2.7f, 0.09f);
+            for (int i = 0; i < 40; i++) Synth.String(b, 1.28f + i * 0.06f, M(i % 2 == 0 ? 50 : 57), 0.09f, 0.1f * (1 - i / 48f), 0.7f, seed: i);
+            Synth.Noise(b, 1.28f, 2.6f, 0.4f, 1.3f, 0.6f, 0.45f, seed: 9);
+            Synth.Reverb(b, 0.3f, 0.82f); Synth.Normalize(b, 0.92f);
+            return b;
+        }, 0.72f, "sfx"),
+        // a legend shows itself for the first time: low hits, a creeping tremolo, a minor chord that doesn't resolve
+        ["legend_omen"] = (() =>
+        {
+            var b = Synth.Buf(3.2f);
+            void Hit(float t, int root, float dur, float amp)
+            {
+                foreach (var n in new[] { root - 12, root, root + 6 }) Synth.Pulse(b, t, M(n), dur, amp, 0.4f, 0.004f, 0.15f, 0, decay: 2.6f);
+                Synth.Tom(b, t, 48, 1); Synth.Kick(b, t, 0.8f); Synth.Noise(b, t, 0.4f, 0.3f, 5, 0.8f, 0.3f, seed: root);
+            }
+            Hit(0, 38, 0.3f, 0.11f);                          // D, low
+            Hit(0.36f, 39, 0.3f, 0.11f);                      // and up a half step: Eb
+            for (int i = 0; i < 20; i++) Synth.String(b, 0.4f + i * 0.026f, M(i % 2 == 0 ? 62 : 63), 0.05f, 0.05f + i * 0.004f, 0.6f, seed: i);
+            Hit(0.92f, 38, 2.1f, 0.12f);                      // the hit, as its eyes open
+            foreach (var n in new[] { 50, 53, 56, 62 }) Synth.Pad(b, 0.92f, M(n), 2.2f, 0.09f);   // D diminished: no comfort here
+            for (int i = 0; i < 30; i++) Synth.String(b, 0.92f + i * 0.06f, M(i % 2 == 0 ? 38 : 44), 0.09f, 0.09f * (1 - i / 36f), 0.7f, seed: 40 + i);
+            Synth.Noise(b, 0.92f, 2.2f, 0.35f, 0.9f, 0.55f, 0.4f, seed: 3);
+            Synth.Reverb(b, 0.34f, 0.85f); Synth.Normalize(b, 0.9f);
+            return b;
+        }, 0.7f, "sfx"),
         // something enormous opens its mouth
         ["roar"] = (() =>
         {
@@ -270,6 +311,10 @@ public static class Snd
     public static void PlayVar(string name, float spread = 0.08f, float vol = 1f) =>
         Play(name, 1f + Util.Rand(-spread, spread), vol);
 
+    static float hush, hushK;
+    /// <summary>Turns the music down for a while, so a sound of its own can be heard (a legend's sting).</summary>
+    public static void Hush(float seconds) => hush = Math.Max(hush, seconds);
+
     public static void SetTrack(string name)
     {
         if (name == curTrack || !streams.ContainsKey(name)) return;
@@ -290,6 +335,8 @@ public static class Snd
     {
         if (!ok) return;
         trackFade = Math.Min(1, trackFade + dt / 2.5f);
+        hush = Math.Max(0, hush - dt);
+        hushK = Util.Approach(hushK, hush > 0 ? 1 : 0, dt * (hush > 0 ? 4 : 0.7f));
         foreach (var kv in streams)
         {
             string name = kv.Key;
@@ -305,7 +352,7 @@ public static class Snd
                 target = Util.Approach(cur, target, dt * 0.6f);
             }
             streamVol[name] = target;
-            float v = target * Cat(isTrack ? "music" : "amb") * (isTrack ? 0.75f : 0.55f);
+            float v = target * Cat(isTrack ? "music" : "amb") * (isTrack ? 0.75f * (1 - 0.88f * hushK) : 0.55f);
             bool playing = Raylib.IsMusicStreamPlaying(m);
             if (v > 0.001f)
             {

@@ -14,6 +14,12 @@ public sealed partial class Session
     /// <summary>Once per drawn frame: reads the input, then runs as many fixed steps as time has passed.</summary>
     public void Update(float dt)
     {
+        if (Omen != null)   // the world holds still while a legend shows itself
+        {
+            OmenT += dt;
+            if (OmenT >= OmenLen || OmenT > 1.1f && (Input.Ok || Input.Click || Input.Pressed(KeyboardKey.Escape))) { Input.ClickConsumed = true; Omen = null; }
+            return;
+        }
         bool free = Menu == null && Result == null && !Busy;
         if (Result != null)
         {
@@ -111,6 +117,7 @@ public sealed partial class Session
     {
         Time += dt;
         P.PlayTime += dt;
+        UpdateDailies(dt);
         if (Menu == null || !Menu.PausesTime || Online) AdvanceTime(dt);
         Fade = Math.Max(0, Fade - dt * 0.7f);
         Shake = Math.Max(0, Shake - dt);

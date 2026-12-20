@@ -94,7 +94,7 @@ public static partial class Tester
         string tag = hooks ? "" : "_clean";
         string only = Environment.GetEnvironmentVariable("DI_CLIP") ?? "";
         bool Want(string n) => only == "" || only.Split(',').Contains(n);
-        Game.ExactView = (270, 480);   // four times that is 1080x1920, close enough to see faces
+        Game.ExactView = Environment.GetEnvironmentVariable("DI_WIDE") == "1" ? (480, 270) : (270, 480);   // four times that is 1080x1920, close enough to see faces
         Game.Overlay = DrawFx;
         Session.ShowReveals = false;
         captionTop = true;
@@ -206,10 +206,15 @@ public static partial class Tester
             while (S.Fish.Rising && recN - boss0 < 140) Rec("rise", 1);
             recSteps = 2;
             Hook("DON'T LET GO");
-            ReelLikeAPlayer(S, 110, 300, i => { if (i % 24 == 0) S.Shake = Math.Max(S.Shake, 0.35f); });
+            Session.ShowReveals = true;     // the whole show when it's landed
+            ReelLikeAPlayer(S, 110, 460, i => { if (i % 24 == 0) S.Shake = Math.Max(S.Shake, 0.35f); });
+            Console.WriteLine($"landed at frame {recN}");
             Flash(8);
-            Rec("haul", 55);
-            music.Add((0, recN, Composer.Build("boss"), 0, 0.85f, 0, 24));
+            Rec("haul", 50);
+            Session.ShowReveals = false;
+            // the boss music gives way to the legend's own fanfare
+            int sting = heard.Where(h => h.Item2 == "legend_sting").Select(h => h.Item1).DefaultIfEmpty(recN).First();
+            music.Add((0, Math.Min(recN, sting + 6), Composer.Build("boss"), 0, 0.85f, 0, 8));
             S.Result = null;
             EndClip("tt_legend" + tag);
         }
@@ -249,5 +254,46 @@ public static partial class Tester
 
         Game.Overlay = null; Game.ExactView = null; captionTop = false; recSteps = 2;
         Console.WriteLine("CLIPS OK");
+    }
+
+    /// <summary>Every rarity's bite and catch, to look at (DI_QUICK=reveals).</summary>
+    static void Reveals()
+    {
+        Game.ExactView = (480, 270);
+        var S = ClipSession(); Session.ShowReveals = true;
+        S.P.Rod = "willow"; S.SelectSlot(S.P.Hotbar.FindIndex(h => h.StartsWith("rod:")));
+        PlaceAt(S, Deck, 11, "clear", Dir.Down);
+        foreach (var r in new[] { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" })
+        {
+            var fd = FishData.All.First(f => !f.Junk && f.Rarity == r);
+            Hold(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Frames(14); Hold(); Input.SimReleased.Add(KeyboardKey.Space); Frames(40);
+            S.Fish.State = "bite"; S.Fish.T = 5; S.Fish.Catch = new FishItem { Fid = fd.Id, W = fd.WMin, Value = fd.Value };
+            Frames(6); Crop($"bite_{r}", S, S.Pl.X, S.Pl.Y - 30, 60, 40, 4);
+            S.Fish.DebugStart(S.Fish.Catch, S.Fish.Bob, "ocean");
+            for (int i = 0; i < 400 && S.Fish.State is "reel" or "haul"; i++) { S.Fish.Progress = Math.Max(S.Fish.Progress, i / 20f); Frames(1); }
+            foreach (int f in new[] { 2, 4, 6, 10, 26 }) { while (S.ResultT < f / 30f) Frames(1); Shot($"card_{r}_{f}"); }
+            S.Result = null; Frames(10);
+        }
+        Game.ExactView = null;
+        Console.WriteLine("REVEALS OK");
+    }
+
+    /// <summary>3.3.0's new bits: the next-rod chip, the daily board, and a legend's first appearance (DI_QUICK=v330).</summary>
+    static void V330()
+    {
+        Game.ExactView = Environment.GetEnvironmentVariable("DI_TALL") == "1" ? (270, 480) : (480, 270);
+        var S = ClipSession(); Session.ShowReveals = true;
+        PlaceAt(S, Deck, 11, "clear", Dir.Down);
+        S.P.Level = 9; S.P.Coins = 6200; S.P.Rods = new() { "willow", "bamboo", "mosswood", "cascade", "spore", "swift", "coral" };
+        Hud.Clean = false; S.P.Stats["daily_date"] = 0;
+        Frames(4); Shot("hud_saving");
+        S.P.Coins = 9800; Frames(4); Shot("hud_ready");
+        S.P.AddStat("caught", 7); S.P.AddStat("perfects", 9);
+        S.Open(new QuestMenu(S)); Frames(30); Shot("dailies");
+        S.P.AddStat("perfects", 10); S.P.AddStat("caught", 40); Frames(4); S.Menu = null; Frames(50); Shot("daily_toast"); Console.WriteLine($"coins after daily {S.P.Coins}");
+        var l = Session.Legends[2]; S.Omen = l; S.OmenT = 0;
+        foreach (float t in new[] { 0.12f, 0.3f, 0.6f, 0.95f, 1.2f, 2.0f, 2.55f }) { S.OmenT = t - 1 / 60f; Frames(1); Shot($"omen_{t:0.00}"); }
+        Game.ExactView = null;
+        Console.WriteLine("V330 OK");
     }
 }

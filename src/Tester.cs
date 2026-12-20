@@ -136,6 +136,21 @@ public static partial class Tester
         if (quick == "balance") { Balance(); return; }
         if (quick == "account") { Accounts(); return; }
         if (quick == "feedback") { Feedbacks(); return; }
+        if (quick == "reveals") { Reveals(); return; }
+        if (quick == "v330") { V330(); return; }
+        if (quick == "journey") { Journey(); return; }
+        if (quick == "mount")
+        {
+            // the mountain on its own, three times as big, to look at its bends
+            var rt = Raylib.LoadRenderTexture(Mount.CW * 3, Mount.CH * 3);
+            Raylib.BeginTextureMode(rt); Raylib.ClearBackground(Pal.Hex("eef4fb"));
+            foreach (var tex in new[] { "mount_lips", "mount" })
+                Raylib.DrawTexturePro(Art.T[tex], new Rectangle(0, 0, Mount.CW, Mount.CH), new Rectangle(0, 0, Mount.CW * 3, Mount.CH * 3), System.Numerics.Vector2.Zero, 0, Color.White);
+            Raylib.EndTextureMode();
+            var img = Raylib.LoadImageFromTexture(rt.Texture); Raylib.ImageFlipVertical(ref img);
+            Raylib.ExportImage(img, Path.Combine(dir, "mount.png")); Raylib.UnloadImage(img);
+            Console.WriteLine("MOUNT OK"); return;
+        }
         if (quick == "logo")
         {
             // the name on its own, see-through, for the website and press kit

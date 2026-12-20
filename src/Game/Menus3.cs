@@ -181,8 +181,36 @@ public class QuestMenu : Menu
         var active = S.P.Quests.Keys.Select(k => Quests.ById[k]).OrderByDescending(q => S.QuestComplete(q)).ThenByDescending(q => q.Main).ToList();
         var offers = Quests.All.Where(S.QuestAvailable).ToList();
         var area = new Rectangle(r.X + 9, r.Y + 31, r.Width - 24, r.Height - 40);
-        float ch = active.Count * 47 + (offers.Count > 0 ? 8 + (offers.Count + 7) / 8 * 34 : 0);
+        var today = S.P.Flag("intro") ? S.Today3() : new();
+        float dh = today.Count > 0 ? 44 : 0;
+        float ch = dh + active.Count * 47 + (offers.Count > 0 ? 8 + (offers.Count + 7) / 8 * 34 : 0);
         float y = area.Y - Ui.BeginScroll("quests", area, ch);
+        // ---------------- today's three
+        if (today.Count > 0)
+        {
+            float cw = (area.Width - 2 - 8) / 3f;
+            for (int i = 0; i < today.Count; i++)
+            {
+                var (d, have, need, done) = today[i];
+                var c = new Rectangle(area.X + i * (cw + 4), y, cw, 38);
+                Ui.RRect(c, done ? Pal.Hex("d8ecc8") : Pal.Hex("f4e2b0"));
+                Ui.Frame(c, done ? Pal.Hex("4a9a4a") : Pal.Hex("c89a40"));
+                Raylib.DrawRectangle((int)c.X + 2, (int)c.Y + 2, (int)c.Width - 4, 1, Pal.A(Color.White, 120));
+                Pics.Icon(d.Icon, c.X + 13, c.Y + 13, 1);
+                string txt = string.Format(d.Text, Util.Coins(need));
+                Text.Draw(Text.Fit(txt, (int)cw - 30), c.X + 24, c.Y + 6, done ? Pal.Hex("3a7a3a") : Pal.Ink);
+                if (done) Pics.Icon("check", c.Right() - 10, c.Y + 26);
+                else
+                {
+                    Ui.Bar(new Rectangle(c.X + 24, c.Y + 19, cw - 32, 3), have / (float)need, Pal.Gold);
+                    Text.Draw(need > 1 ? $"{Util.Coins(Math.Max(0, have))}/{Util.Coins(need)}" : "", c.X + 24, c.Y + 26, Pal.InkLight);
+                }
+                Pics.Icon("coin", c.Right() - 12 - Text.Width(Util.Coins(Session.DailyCoins((int)S.P.Stat("daily_lv")))) - 4, c.Y + 29);
+                if (!done) Text.Draw(Util.Coins(Session.DailyCoins((int)S.P.Stat("daily_lv"))), c.Right() - 6, c.Y + 26, Pal.InkLight, 1, Align.Right);
+                if (Input.Hover(c) && Input.Hover(area)) Ui.Tooltip(done ? "Done! Back tomorrow for three more." : $"Daily: {txt}. Pays {Util.Coins(Session.DailyCoins((int)S.P.Stat("daily_lv")))}c. Finish all three for 3 Golden Flies.");
+            }
+            y += dh;
+        }
         foreach (var q in active)
         {
             var c = new Rectangle(area.X, y, area.Width - 2, 43);
