@@ -13,9 +13,14 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.3.1", "20 Dec 2026", "Less Reading", new[]
+        {
+            L("book", "A shorter Guide", "Six tabs instead of twelve, with a few words under each picture."),
+            L("quest", "Quicker news", "This window now shows just the newest update, one line per change."),
+        }),
         new("3.3.0", "20 Dec 2026", "Menacing", new[]
         {
-            L("trophy", "Legends make an entrance", "Land a legend and it slams onto the screen, its name in lights, to a fanfare of its own."),
+            L("trophy", "Legend showcases", "Land a legend and it slams onto the screen, its name in lights, to a fanfare of its own."),
             L("moon", "A shadow appears", "The first time you meet each Sea Legend, time stops while it introduces itself."),
             L("quest", "Daily challenges", "Three new challenges every day on your Quests page. Each one pays, and all three earn Golden Flies."),
             L("rod", "Your next rod", "Beside your coins: the next rod to save for and how close you are. Hover for where it's sold."),

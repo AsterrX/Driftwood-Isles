@@ -3,7 +3,7 @@ using Raylib_cs;
 
 namespace Driftwood;
 
-/// <summary>The picture guide: every entry is a small picture (real sprites, or a live crop of the world) with a short caption.</summary>
+/// <summary>The picture guide: every entry is a small picture (real sprites, or a live crop of the world) with a caption of a few words.</summary>
 public static class GuideContent
 {
     const int PicW = 74, PicH = 48;
@@ -42,16 +42,10 @@ public static class GuideContent
         {
             case "Basics": Basics(); break;
             case "Fishing": FishingPage(); break;
-            case "Rods": RodsPage(); break;
-            case "Bait": BaitPage(); break;
-            case "Enchants": EnchantsPage(); break;
+            case "Gear": GearPage(); break;
             case "Isles": Isles(); break;
-            case "Voyage": VoyagePage(); break;
-            case "Sky": WeatherPage(); break;
+            case "Legends": LegendsPage(); break;
             case "Fun": FunPage(); break;
-            case "Roam": RoamPage(); break;
-            case "Mutations": MutationsPage(); break;
-            case "Boats": BoatsPage(); break;
         }
     }
 
@@ -60,12 +54,6 @@ public static class GuideContent
     {
         if (!measure) Text.Draw(s, x, y + 3, Pal.Ink);
         y += 15;
-    }
-
-    static void Para(string s, Color? c = null)
-    {
-        foreach (var l in Text.Wrap(s, (int)w)) { if (!measure) Text.Draw(l, x, y, c ?? Pal.Ink); y += 11; }
-        y += 3;
     }
 
     static int CardHeight(Card c, float cw, int pw, int ph)
@@ -194,89 +182,6 @@ public static class GuideContent
     // ------------------------------------------------------------------ pages
     static string Key(int k) => Input.KeyName(k);
 
-    static void Basics()
-    {
-        var set = Game.Settings;
-        string menuKeys = string.Join("  ", new[] { ("Bag", set.KeyBag), ("Bestiary", set.KeyBestiary), ("Map", set.KeyMap), ("Quests", set.KeyQuests) }
-            .Where(m => m.Item2 > 0).Select(m => $"{m.Item1}: {Key(m.Item2)}"));
-        Cards(new[]
-        {
-            C("Walk around", "WASD or the arrow keys.", r =>
-            {
-                Grass(r);
-                int f = 1 + (int)(time * 6) % 2;
-                Player(r.X + 16, r.CY() + 8, Dir.Right, f);
-                Ui.KeyCap("W", r.X + 44, r.Y + 11);
-                Ui.KeyCap("A", r.X + 33, r.Y + 25); Ui.KeyCap("S", r.X + 45, r.Y + 25); Ui.KeyCap("D", r.X + 56, r.Y + 25);
-            }),
-            C("Talk and use", "Press E near people, signs, boats, chests... and cats.", r =>
-            {
-                var c = S.W.Props.First(p => p.Kind == "cat");
-                Photo(r, c.X + 8, c.Y - 8);
-                Ui.Bubble(r.CX() - 8, r.CY() - 4 + MathF.Sin(time * 5) * 1.5f, "E");
-            }),
-            C("Follow the quests", "Talk to people with a '!'. Golden star quests tell the story.", r =>
-            {
-                var n = S.W.Npcs.First(q => q.Key == "pip");
-                Photo(r, n.X, n.Y - 8);
-                Text.DrawOutlined("!", r.CX(), r.CY() - 18 + MathF.Sin(time * 4) * 1.5f, Pal.Hex("f0d890"), Pal.Outline, 1, Align.Center);
-                Ui.Icon(Art.Icons["star"], r.X + 4, r.Y + 4);
-            }),
-            C("Sell your fish", "Marla's market stall buys everything you catch.", r =>
-            {
-                var n = S.W.Npcs.First(q => q.Key == "marla");
-                Photo(r, n.X - 22, n.Y - 14);
-            }),
-            C("Your hotbar", "Keys 1-9 and 0, or the mouse wheel, pick a slot. SPACE uses it.", r => Slots(r, new[] { "rod:willow", "item:luck_tea", "menu:bag" }, 0)),
-            C("Move things", "Click, hold and drag a slot onto another one to swap them.", r =>
-            {
-                float k = Math.Clamp((time * 0.5f % 1f) * 1.6f - 0.2f, 0, 1);
-                Slots(r, new[] { k < 1 ? "" : "menu:map", "", k < 1 ? "menu:map" : "" }, -1, 4);
-                float gx = r.CX() - 11 + 24 - 48 * k;
-                if (k < 1)
-                {
-                    var g = new Rectangle((int)gx, r.CY() - 13, 22, 22);
-                    Ui.RRect(g.Inflate(1), Pal.Hull); Ui.RRect(g, Pal.PaperLight);
-                    Hud.DrawEntry(S, "menu:map", g);
-                }
-                Cursor(gx + 12, r.CY() + 4);
-            }),
-            C("Unequip things", "Click Unequip in your Bag, or right-click the slot. You keep the item.", r =>
-            {
-                Slots(r, new[] { "item:luck_tea" }, -1, -9);
-                Ui.RRect(new Rectangle(r.CX() - 27, r.Bottom() - 18, 54, 13), Pal.Outline);
-                Ui.RRect(new Rectangle(r.CX() - 26, r.Bottom() - 17, 52, 11), Pal.PaperLight);
-                Text.Draw("Unequip", r.CX(), r.Bottom() - 16, Pal.Ink, 1, Align.Center);
-                Cursor(r.CX() + 18, r.Bottom() - 11);
-            }),
-            C("Menus", menuKeys, r =>
-            {
-                int i = 0;
-                foreach (var ic in new[] { "bag", "book", "map", "quest" }) { Ui.Icon(Art.Icons[ic], r.X + 9 + i % 2 * 30, r.Y + 1 + i / 2 * 22, 2); i++; }
-            }, "Change the keys in Settings > Controls."),
-            C("Where to go", "The arrow at the edge points to your quest. Hover the card up left to open it.", r =>
-            {
-                Grass(r);
-                float k = MathF.Sin(time * 4) * 2;
-                Raylib.DrawCircle((int)(r.CX() - 4), (int)r.CY(), 11, Pal.A(Pal.Outline, 210));
-                Pics.Head("tobias", r.CX() - 4, r.CY());
-                Raylib.DrawTriangle(new Vector2(r.CX() + 12 + k, r.CY() - 6), new Vector2(r.CX() + 12 + k, r.CY() + 6), new Vector2(r.CX() + 20 + k, r.CY()), Pal.Gold);
-            }),
-            C("Skills", "Every level gives a point. Press P or click your level badge to spend it.", r =>
-            {
-                string[] ics = { "reel", "clover", "muscle", "coin", "boot", "wheel" };
-                for (int i = 0; i < 6; i++) Ui.Icon(Art.Icons[ics[i]], r.X + 11 + i % 3 * 20, r.Y + 8 + i / 3 * 18);
-            }),
-            C("A bigger bag", "Open your Bag and click the green button, whenever you can pay.", r =>
-            {
-                Ui.Icon(Art.Icons["bag"], r.X + 10, r.CY() - 12, 2);
-                Ui.Icon(Art.Icons["up"], r.X + 46, r.CY() - 6 + MathF.Sin(time * 4) * 2);
-            }),
-            C("Switch bait", "Q picks the next bait you own.", r => { Bait(r, "e08a9a", -14); Bait(r, "ffd040", 14); Ui.KeyCap("Q", r.CX() - 5, r.Bottom() - 14); }),
-            C("Pause menu", "Guide, settings, save and quit. The game also saves by itself.", r => Keys(r, "ESC")),
-        });
-    }
-
     static void PowerBar(float cx, float cy, float p)
     {
         var b = new Rectangle((int)cx - 14, (int)cy, 28, 4);
@@ -320,25 +225,117 @@ public static class GuideContent
         Ui.Bar(new Rectangle(tr.X, tr.Bottom() + 5, tr.Width, 4), time * 0.2f % 1f, Pal.Green);
     }
 
-    static void FishingPage()
+    static void Bait(Rectangle r, string color, float dx = 0, bool hide = false)
     {
+        int cx = (int)(r.CX() + dx), cy = (int)r.CY() - 3;
+        // a hook with a blob of bait on it
+        Raylib.DrawRectangle(cx - 1, (int)r.Y, 2, cy - (int)r.Y + 8, Pal.Hex("8a8a90"));
+        Raylib.DrawRing(new Vector2(cx - 5, cy + 8), 4, 6, 0, 180, 12, Pal.Hex("8a8a90"));
+        Raylib.DrawCircle(cx, cy + 3, 8, Pal.Outline);
+        Raylib.DrawCircle(cx, cy + 3, 7, hide ? Pal.Hex("6a5a5a") : Pal.Hex(color));
+        if (hide) Text.Draw("?", cx, cy - 1, Pal.White, 1, Align.Center);
+        else Raylib.DrawRectangle(cx - 4, cy - 1, 3, 2, Pal.A(Color.White, 0.7f));
+    }
+
+    /// <summary>Clouds all round the edge of a picture.</summary>
+    static void Puffs(Rectangle r, string kind)
+    {
+        var k = Render.SealLooks[kind];
+        for (int i = 0; i < 26; i++)
+        {
+            float a = i / 26f * MathF.Tau + time * 0.1f, px = r.CX() + MathF.Cos(a) * r.Width * 0.52f, py = r.CY() + MathF.Sin(a) * r.Height * 0.54f;
+            Raylib.DrawCircle((int)px, (int)py, 8 + i % 3 * 2, Pal.A(Pal.Hex(i % 2 == 0 ? k.c : k.b), 0.9f));
+            Raylib.DrawCircle((int)px - 2, (int)py - 2, 4, Pal.A(Pal.Hex(k.d), 0.7f));
+        }
+    }
+
+
+
+    // Every caption is a few words: the picture does the explaining.
+
+    static void Basics()
+    {
+        var set = Game.Settings;
+        string menuKeys = string.Join("  ", new[] { ("Bag", set.KeyBag), ("Fish", set.KeyBestiary), ("Map", set.KeyMap), ("Quests", set.KeyQuests) }
+            .Where(m => m.Item2 > 0).Select(m => $"{m.Item1} {Key(m.Item2)}"));
         Cards(new[]
         {
-            C("1. Cast", "Face the water. HOLD SPACE (or the mouse), then let go.", r =>
+            C("Walk", "WASD or arrows.", r =>
+            {
+                Grass(r);
+                int f = 1 + (int)(time * 6) % 2;
+                Player(r.X + 16, r.CY() + 8, Dir.Right, f);
+                Ui.KeyCap("W", r.X + 44, r.Y + 11);
+                Ui.KeyCap("A", r.X + 33, r.Y + 25); Ui.KeyCap("S", r.X + 45, r.Y + 25); Ui.KeyCap("D", r.X + 56, r.Y + 25);
+            }),
+            C("Use", "E near people and things.", r =>
+            {
+                var c = S.W.Props.First(p => p.Kind == "cat");
+                Photo(r, c.X + 8, c.Y - 8);
+                Ui.Bubble(r.CX() - 8, r.CY() - 4 + MathF.Sin(time * 5) * 1.5f, "E");
+            }),
+            C("Quests", "Follow the '!'.", r =>
+            {
+                var n = S.W.Npcs.First(q => q.Key == "pip");
+                Photo(r, n.X, n.Y - 8);
+                Text.DrawOutlined("!", r.CX(), r.CY() - 18 + MathF.Sin(time * 4) * 1.5f, Pal.Hex("f0d890"), Pal.Outline, 1, Align.Center);
+                Ui.Icon(Art.Icons["star"], r.X + 4, r.Y + 4);
+            }),
+            C("Sell", "Marla buys your fish.", r =>
+            {
+                var n = S.W.Npcs.First(q => q.Key == "marla");
+                Photo(r, n.X - 22, n.Y - 14);
+            }),
+            C("Hotbar", "1-0 picks, SPACE uses.", r => Slots(r, new[] { "rod:willow", "item:luck_tea", "menu:bag" }, 0)),
+            C("Menus", menuKeys, r =>
+            {
+                int i = 0;
+                foreach (var ic in new[] { "bag", "book", "map", "quest" }) { Ui.Icon(Art.Icons[ic], r.X + 9 + i % 2 * 30, r.Y + 1 + i / 2 * 22, 2); i++; }
+            }),
+            C("Skills", "A point every level. P.", r =>
+            {
+                string[] ics = { "reel", "clover", "muscle", "coin", "boot", "wheel" };
+                for (int i = 0; i < 6; i++) Ui.Icon(Art.Icons[ics[i]], r.X + 11 + i % 3 * 20, r.Y + 8 + i / 3 * 18);
+            }),
+            C("Your boat", "E to hop in. SHIFT for speed.", r =>
+            {
+                var d = S.W.Docks[0];
+                Photo(r, d.Moor.X, d.Moor.Y - 12);
+                var t = Art.T["boat_rowboat_" + (d.MoorVertical ? "v" : "h")];
+                Sprite(r, t, 1, 0, 12 + MathF.Sin(time * 2));
+                Ui.Bubble(r.CX(), r.CY() + 4, "E");
+            }),
+            C("Lost your boat?", "Bag > Boats > Call.", r =>
+            {
+                Sea(r);
+                Raylib.DrawRectangleRec(new Rectangle(r.X, r.Y, 22, r.Height), Pal.Hex("ecd29a"));
+                Player(r.X + 12, r.CY() + 12, Dir.Right);
+                float k = Math.Min(1, time * 0.4f % 1.5f);
+                Sprite(r, Art.T["boat_rowboat_h"], 1, 50 - 44 * k, 6);
+            }),
+            C("Pause", "ESC. It saves by itself.", r => Keys(r, "ESC")),
+        });
+    }
+
+    static void FishingPage()
+    {
+        var v = World.Spot("willow", 1, 8);
+        Cards(new[]
+        {
+            C("1. Cast", "Hold SPACE, let go.", r =>
             {
                 Angler(r, false);
                 PowerBar(r.X + 20, r.Y + 8, MathF.Abs(MathF.Sin(time * 1.5f)));
-            }, "Stop at the white mark for a PERFECT cast!"),
-            C("2. Wait", "Your bobber floats until a fish comes by.", r => Angler(r, true)),
-            C("3. Hook it!", "See a '!'? Quick, press SPACE!", r => Angler(r, true, "!")),
-            C("4. Reel", "HOLD SPACE to push the green bar right, let go to drift left. Keep the fish inside!", ReelBar),
-            C("Too heavy?", "Every rod has a MAX KG. Heavier fish SNAP your line.", r =>
+            }, "White mark: PERFECT!"),
+            C("2. Hook", "'!' means SPACE, quick!", r => Angler(r, true, "!")),
+            C("3. Reel", "Keep the fish in the green.", ReelBar),
+            C("Too heavy?", "Over MAX KG snaps the line.", r =>
             {
                 Sea(r);
                 Fish(r, "manta_ray", null, 2, 0, -4);
                 Text.DrawOutlined("SNAP!", r.CX(), r.Bottom() - 14, Pal.Hex("ff9a8a"), Pal.Outline, 1, Align.Center);
             }),
-            C("Hotspots", "Cast into sparkling bubbles for +50% luck and faster bites.", r =>
+            C("Hotspots", "Cast in the bubbles.", r =>
             {
                 Sea(r);
                 float ph = time * 0.8f % 1f;
@@ -349,8 +346,11 @@ public static class GuideContent
                     Raylib.DrawRectangle((int)(r.CX() + MathF.Cos(a) * 10), (int)(r.CY() + 3 - (time * 12 + i * 5) % 14), 2, 2, i % 3 == 0 ? Pal.Gold : Color.White);
                 }
             }),
+            C("Bait", "Better bait, rarer fish. Q.", r => { Bait(r, "e08a9a", -14); Bait(r, "ffd040", 14); }),
+            C("Night & weather", "Other fish come out.", r => { Photo(r, v.X, v.Y + 40, new Color(20, 22, 70, 140)); Ui.Icon(Art.Icons["moon"], r.X + 3, r.Y + 3); }),
+            C("Fish book", "Shadows show what's missing.", r => Fish(r, "moonlit_koi", null, 2, 0, 0, false)),
         });
-        Head("RARITIES: rarer fish are worth more and fight harder");
+        Head("RARITIES");
         if (!measure)
         {
             var picks = new[] { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Exotic", "Secret" };
@@ -366,78 +366,43 @@ public static class GuideContent
             }
         }
         y += 72;
-        Head("YOUR BESTIARY");
-        BestiaryPage();
     }
 
     static string Where(string shop, int price) => shop is "start" or "story" or "quest" or "level" ? Items.ShopName(shop) : $"{Items.ShopName(shop)}: {price}c";
 
-    static void RodsPage()
-    {
-        Cards(new[]
-        {
-            C("Pip's Tackle", "Your first rod shop, in Willowmere. Other islands sell stronger rods.", r =>
-            {
-                var n = S.W.Npcs.First(q => q.Key == "pip");
-                Photo(r, n.X - 8, n.Y - 26);
-            }),
-            C("MAX KG matters most", "It's the heaviest fish a rod can hold.", r => { Fish(r, "sunny_snapper", null, 1, -22, 6); Fish(r, "manta_ray", null, 2, 12, 0); }),
-        });
-        Cards(Items.Rods.Select(rd =>
-        {
-            bool hide = rd.Secret && !P.Rods.Contains(rd.Id);
-            if (hide) return C("??? (secret rod)", rd.SecretHint, r => Rod(r, rd, true));
-            string kg = rd.MaxKg >= 99999 ? "ANY KG" : $"{rd.MaxKg:0} KG";
-            return C($"{rd.Name}  {kg}", $"Luck +{rd.Luck * 100:0}%  Bites x{rd.Lure:0.0#}  " + (rd.Secret ? "Secret!" : Where(rd.Shop, rd.Price)), r => Rod(r, rd), rd.AbilityDesc);
-        }).ToList());
-    }
-
-    static void Bait(Rectangle r, string color, float dx = 0, bool hide = false)
-    {
-        int cx = (int)(r.CX() + dx), cy = (int)r.CY() - 3;
-        // a hook with a blob of bait on it
-        Raylib.DrawRectangle(cx - 1, (int)r.Y, 2, cy - (int)r.Y + 8, Pal.Hex("8a8a90"));
-        Raylib.DrawRing(new Vector2(cx - 5, cy + 8), 4, 6, 0, 180, 12, Pal.Hex("8a8a90"));
-        Raylib.DrawCircle(cx, cy + 3, 8, Pal.Outline);
-        Raylib.DrawCircle(cx, cy + 3, 7, hide ? Pal.Hex("6a5a5a") : Pal.Hex(color));
-        if (hide) Text.Draw("?", cx, cy - 1, Pal.White, 1, Align.Center);
-        else Raylib.DrawRectangle(cx - 4, cy - 1, 3, 2, Pal.A(Color.White, 0.7f));
-    }
-
-    static void BaitPage()
-    {
-        Para("Better bait means rarer fish. One is used up for every catch. Press Q to switch.");
-        Cards(Items.Baits.Select(b =>
-        {
-            bool hide = b.Secret && !P.Baits.ContainsKey(b.Id);
-            return hide ? C("??? (secret bait)", b.SecretHint, r => Bait(r, b.Color, 0, true))
-                : C(b.Name, b.Desc, r => Bait(r, b.Color), b.Secret ? "Secret!" : $"{Items.ShopName(b.Shop)}: {b.Price}c for {b.Qty}", Pal.InkLight);
-        }).ToList());
-        Head("ITEMS");
-        Cards(Items.Consumables.Where(i => i.Kind != "key").Select(it =>
-            C(it.Name, it.Desc, r => Sprite(r, Art.Icons[it.Icon], 3), it.Price > 0 ? $"{Items.ShopName(it.Shop)}: {it.Price}c" : "Levels, bottles and quests", Pal.InkLight)).ToList());
-        Cards(new[] { C("Bigger bags", "Upgrade it from inside the bag: up to 220 fish.", r => Sprite(r, Art.Icons["bag"], 3)) });
-    }
-
-    static void EnchantsPage()
+    static void GearPage()
     {
         var altar = S.W.Props.First(p => p.Kind == "altar");
         Cards(new[]
         {
-            C("1. Wake the altar", $"The altar by the Lily Pond sleeps until you find {Session.AltarShards} Lens Shards.", r =>
-                Photo(r, altar.X, altar.Y - 8, S.AltarAwake ? null : new Color(20, 20, 50, 90)),
-                S.AltarAwake ? "It's awake!" : $"You have {S.ShardsFound}/{Session.AltarShards}"),
-            C("2. Find a stone", "Enchantment Stones: levels, late quests and treasure, or 4000c from Willa and Orla.", r => Sprite(r, Art.Icons["relic"], 3)),
-            C("3. Enchant!", "Equip a rod, press E at the altar and see what you get.", r => Rod(r, S.Rod, false, Pal.HSV(time * 0.2f, 0.5f, 1f))),
-            C("Don't like it?", "Use another stone to roll again. The new one replaces the old.", r => { Sprite(r, Art.Icons["relic"], 2, -16); Sprite(r, Art.Icons["question"], 2, 14); }),
+            C("Enchant", $"{Session.AltarShards} Lens Shards wake the altar. Then use a stone.", r =>
+                Photo(r, altar.X, altar.Y - 8, S.AltarAwake ? null : new Color(20, 20, 50, 90))),
+            C("Mutations", "Rare looks sell for more.", r => { Sea(r); Fish(r, "lily_perch", "Golden"); }),
         });
-        Head("POSSIBLE ENCHANTMENTS");
-        Cards(Items.Enchants.Select(e => C(e.Name, e.Desc, r => Rod(r, S.Rod, false, Pal.Hex(e.Color)), e.Rarity, Pal.OnPaper(Pal.Rarity(e.Rarity)))).ToList());
+        Head("RODS");
+        Cards(Items.Rods.Select(rd =>
+        {
+            bool hide = rd.Secret && !P.Rods.Contains(rd.Id);
+            if (hide) return C("???", rd.SecretHint, r => Rod(r, rd, true));
+            string kg = rd.MaxKg >= 99999 ? "ANY KG" : $"{rd.MaxKg:0} KG";
+            return C($"{rd.Name}  {kg}", rd.Secret ? "Secret!" : Where(rd.Shop, rd.Price), r => Rod(r, rd));
+        }).ToList());
+        Head("BAIT");
+        Cards(Items.Baits.Select(b =>
+        {
+            bool hide = b.Secret && !P.Baits.ContainsKey(b.Id);
+            return hide ? C("???", b.SecretHint, r => Bait(r, b.Color, 0, true))
+                : C(b.Name, b.Secret ? "Secret!" : $"{Items.ShopName(b.Shop)}: {b.Price}c", r => Bait(r, b.Color));
+        }).ToList());
     }
 
     static void Isles()
     {
-        Cards(Guide.Islands.Select(i => C(i.name, i.desc, r =>
+        Cards(new[]
+        {
+            C("Closed seas", "A gold-star quest opens the next one.", r => { Sea(r); Puffs(r, "mist"); Sprite(r, Art.T["boat_rowboat_h"], 1, 0, MathF.Sin(time * 2)); }),
+        });
+        Cards(Guide.Islands.Select(i => C(i.name, null, r =>
         {
             if (i.name == "Open Sea" || i.name == "Abyss Trench")
             {
@@ -453,60 +418,51 @@ public static class GuideContent
             var q = World.Seals.FirstOrDefault(s => s.Title == i.name);
             if (q != null && !S.IsOpen(q)) { Raylib.DrawRectangleRec(r, new Color(24, 26, 60, 150)); Puffs(r, q.Kind); Pics.Icon("lock", r.CX(), r.CY(), 2); }
         }, i.fish, Pal.Hex("3a7aa8"))).ToList(), 2, 100, 62);
-        Para("Storms, ice and fog close the later seas. Finish each island's golden star quest to clear the way to the next one.");
     }
 
-    /// <summary>Clouds all round the edge of a picture.</summary>
-    static void Puffs(Rectangle r, string kind)
-    {
-        var k = Render.SealLooks[kind];
-        for (int i = 0; i < 26; i++)
-        {
-            float a = i / 26f * MathF.Tau + time * 0.1f, px = r.CX() + MathF.Cos(a) * r.Width * 0.52f, py = r.CY() + MathF.Sin(a) * r.Height * 0.54f;
-            Raylib.DrawCircle((int)px, (int)py, 8 + i % 3 * 2, Pal.A(Pal.Hex(i % 2 == 0 ? k.c : k.b), 0.9f));
-            Raylib.DrawCircle((int)px - 2, (int)py - 2, 4, Pal.A(Pal.Hex(k.d), 0.7f));
-        }
-    }
-
-    static void VoyagePage()
+    static void LegendsPage()
     {
         Cards(new[]
         {
-            C("Closed seas", "A wall of weather guards every later island. Your boat can't get through.", r => { Sea(r); Puffs(r, "mist"); Sprite(r, Art.T["boat_rowboat_h"], 1, 0, MathF.Sin(time * 2)); }),
-            C("Clear the way", "Finish the golden star quest on your newest island and the next sea calms down.", r => { Sea(r); Pics.Icon("star", r.CX() - 18, r.CY(), 2); Pics.Icon("right", r.CX() + 2, r.CY()); Pics.Icon("map", r.CX() + 20, r.CY(), 2); }),
-            C("Sea Legends", "Eight giants circle the isles. See a huge shadow? Cast right beside it!", r =>
+            C("Find one", "Cast beside the huge shadow.", r =>
             {
                 Sea(r);
                 FishArt.Draw("coral_empress", null, new Rectangle(r.CX() - 36 + MathF.Sin(time) * 6, r.CY() - 24, 72, 48), true, false, new Color(10, 24, 48, 130));
-            }, "Bring a rod that can hold it."),
-            C("The fight", "Empty its three hearts. It dives, bolts, spits ink... watch the red warning!", r => { ReelBar(r); for (int i = 0; i < 3; i++) Pics.Icon("heart", r.CX() - 14 + i * 14, r.Y + 7, 1, i < (int)time % 4 ? new Color(255, 255, 255, 60) : Color.White); }),
-            C("Level rewards", "Every level pays coins, and many bring gear, clothes or a boat. See them with P.", r => { Sprite(r, Art.Icons["star"], 2, -18); Sprite(r, Art.Icons["coin"], 2, 2); Sprite(r, Art.Icons["shirt"], 2, 22); }),
-            C("Rod stars", "Catch 10, 30, 75, 150 and 300 fish with a rod. Each star makes it stronger.", r =>
+            }),
+            C("Fight it", "Empty three hearts.", r => { ReelBar(r); for (int i = 0; i < 3; i++) Pics.Icon("heart", r.CX() - 14 + i * 14, r.Y + 7, 1, i < (int)time % 4 ? new Color(255, 255, 255, 60) : Color.White); }),
+            C("Together", "E when the rings meet.", r =>
+            {
+                Sea(r);
+                Player(r.CX() - 18, r.Bottom() - 4, Dir.Up, (int)(time * 6) % 2); Player(r.CX() + 18, r.Bottom() - 4, Dir.Up, (int)(time * 6 + 1) % 2);
+                Pics.Icon("heart", r.CX(), r.Y + 12 + MathF.Sin(time * 4) * 2);
+            }),
+            C("Rod stars", "More catches, stronger rod.", r =>
             {
                 Rod(r, S.Rod);
                 for (int i = 0; i < 5; i++) Raylib.DrawPoly(new Vector2(r.X + 12 + i * 12, r.Y + 8), 4, 4, 0, i <= (int)(time * 1.5f) % 6 - 1 ? Pal.Gold : Pal.PaperDark);
             }),
-            C("Outfits", "Earn clothes from levels, quests and legends. Change at your mirror at home.", r =>
-            {
-                Grass(r);
-                var fits = Items.Outfits;
-                for (int i = 0; i < 3; i++) { var l = S.P.Look.Clone(); l.Outfit = fits[((int)(time * 0.7f) + i) % fits.Count].Id; People.Draw(l, Dir.Down, 0, r.X + 14 + i * 22, r.Bottom() - 9); }
-            }),
-            C("Friends", "Everyone clears their own way, so meet on an island you can all reach.", r => { Grass(r); Player(r.CX() - 14, r.Bottom() - 8, Dir.Right); Player(r.CX() + 14, r.Bottom() - 8, Dir.Left); }),
         });
-        Head("THE SEA LEGENDS");
+        Head("THE EIGHT");
         Cards(Session.Legends.Select(l =>
         {
             bool won = S.LegendBeaten(l.Id), open = S.IsOpen(l.Seas);
-            return C(won || open ? l.Fish.Name : "???", $"Near {l.Near}. Up to {l.Fish.WMax:0} kg.", r => { Sea(r); FishArt.Draw(l.Id, null, new Rectangle(r.CX() - 36, r.CY() - 24, 72, 48), !won); }, won ? "Beaten!" : null, Pal.Hex("4a9a4a"));
+            return C(won || open ? l.Fish.Name : "???", $"Near {l.Near}", r => { Sea(r); FishArt.Draw(l.Id, null, new Rectangle(r.CX() - 36, r.CY() - 24, 72, 48), !won); }, won ? "Beaten!" : null, Pal.Hex("4a9a4a"));
         }).ToList());
     }
 
     static void FunPage()
     {
+        Prop Find(Func<Prop, bool> f) => S.W.Props.FirstOrDefault(f);
         Cards(new[]
         {
-            C("Boat races", "Sail between the flag buoys by a dock to start. Race your own ghost for medals!", r =>
+            C("Friends", "ESC > Play with friends.", r =>
+            {
+                Grass(r);
+                float y = r.Bottom() - 6;
+                Player(r.CX() - 20, y, Dir.Right); Player(r.CX() + 20, y, Dir.Left);
+                Pics.Icon("heart", r.CX(), r.Y + 14 + MathF.Sin(time * 3) * 2);
+            }),
+            C("Boat races", "Sail through the buoys.", r =>
             {
                 Sea(r);
                 float k = time * 0.35f % 1;
@@ -514,26 +470,7 @@ public static class GuideContent
                 Sprite(r, Art.T["boat_rowboat_h"], 1, -50 + k * 100, 2);
                 Ui.Icon(Art.Icons["flag"], r.CX() - 6, r.Y + 2); Ui.Icon(Art.Icons["flag"], r.CX() - 6, r.Bottom() - 14);
             }),
-            C("Kick about", "Run into the beach ball. Keep it in the air, or score in the goal.", r =>
-            {
-                var b = S.W.Props.First(p => p.Kind == "goal");
-                Photo(r, b.X, b.Y - 4);
-                Ui.Icon(Art.Icons["ball"], r.CX() - 6 + MathF.Sin(time * 2) * 14, r.Bottom() - 17 - MathF.Abs(MathF.Sin(time * 4)) * 12);
-            }),
-            C("Show your feelings", "Press T, then 1-8. People nearby answer!", r =>
-            {
-                Grass(r);
-                Player(r.CX(), r.Bottom() - 6, Dir.Down);
-                Ui.IconBubble(r.CX(), r.Bottom() - 24, Session.Emotes[(int)time % Session.Emotes.Length]);
-            }),
-            C("Play with friends", "Press ESC, then Play with friends. Open a room and share the code!", r =>
-            {
-                Grass(r);
-                float y = r.Bottom() - 6;
-                Player(r.CX() - 20, y, Dir.Right); Player(r.CX() + 20, y, Dir.Left);
-                Pics.Icon("heart", r.CX(), r.Y + 14 + MathF.Sin(time * 3) * 2);
-            }),
-            C("Bonk!", "Hold up a fish from your Bag, then press SPACE next to somebody.", r =>
+            C("Bonk!", "Hold a fish. SPACE.", r =>
             {
                 Grass(r);
                 bool hit = time % 1.4f > 0.9f;
@@ -542,7 +479,19 @@ public static class GuideContent
                 Pics.Head("pip", r.CX() + 18, r.CY() + 4 + (hit ? 3 : 0));
                 if (hit) Pics.Icon("wow", r.CX() + 18, r.CY() - 12);
             }),
-            C("Fireworks", "Buy a rocket, put it in your hotbar and press SPACE. Best at night.", r =>
+            C("Feelings", "T, then 1-8.", r =>
+            {
+                Grass(r);
+                Player(r.CX(), r.Bottom() - 6, Dir.Down);
+                Ui.IconBubble(r.CX(), r.Bottom() - 24, Session.Emotes[(int)time % Session.Emotes.Length]);
+            }),
+            C("Beach ball", "Kick it in the goal.", r =>
+            {
+                var b = S.W.Props.First(p => p.Kind == "goal");
+                Photo(r, b.X, b.Y - 4);
+                Ui.Icon(Art.Icons["ball"], r.CX() - 6 + MathF.Sin(time * 2) * 14, r.Bottom() - 17 - MathF.Abs(MathF.Sin(time * 4)) * 12);
+            }),
+            C("Fireworks", "Best at night.", r =>
             {
                 Raylib.DrawRectangleRec(r, Pal.Hex("1a2050"));
                 for (int b = 0; b < 2; b++)
@@ -551,237 +500,63 @@ public static class GuideContent
                     for (int i = 0; i < 14; i++) { float a = i * 0.449f; Raylib.DrawRectangle((int)(r.CX() - 16 + b * 32 + MathF.Cos(a) * k * 20), (int)(r.CY() - 4 + b * 8 + MathF.Sin(a) * k * 20), 2, 2, Pal.A(Pal.HSV(i / 14f, 0.5f, 1), 1 - k)); }
                 }
             }),
-            C("Treasure maps", "Use one to see where X marks the spot. Stand on it and press E to dig.", r =>
-            {
-                Raylib.DrawRectangleRec(r, Pal.Hex("e2cc98"));
-                for (int i = 0; i < 7; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 6, (int)(r.Bottom() - 10 - i * 3 + MathF.Sin(i) * 3), 3, 2, Pal.Hex("a05a40"));
-                Pics.Icon("x", r.X + 54, r.Y + 16, 2);
-            }),
-            C("Cook a fish", "Campfires turn a fish into a lucky meal. Rarer fish, more luck.", r =>
-            {
-                var f = S.W.Props.First(p => p.Kind == "campfire");
-                Photo(r, f.X, f.Y - 8);
-                Ui.Icon(Art.Icons["pan"], r.X + 4, r.Y + 4);
-            }),
-            C("Caves", "Dark doorways in the cliffs lead to caves with their own fish.", r =>
-            {
-                var p = S.W.Portals.First(q => q.In);
-                Photo(r, p.Area.X + 9, p.Area.Y + 8);
-            }),
-            C("Geodes", "Crack them open in the caves. They grow back.", r =>
-            {
-                var g = S.W.Props.First(q => q.Kind == "geode");
-                Photo(r, g.X, g.Y - 4);
-                Ui.Bubble(r.CX(), r.CY() - 8 + MathF.Sin(time * 5) * 1.5f, "E");
-            }),
-            C("Fishing derby", "After his derby quest, Tobias lets you try again for a better medal.", r => { Sea(r); Ui.Icon(Art.Icons["clock"], r.X + 10, r.CY() - 12, 2); Ui.Icon(Art.Icons["trophy"], r.X + 40, r.CY() - 12, 2); }),
-            C("Your records", "The board by Willow Dock keeps your best of everything.", r =>
-            {
-                var b = S.W.Props.First(q => q.Kind == "board");
-                Photo(r, b.X, b.Y - 8);
-            }),
-        });
-    }
-
-    /// <summary>The things you find by wandering: hidden rods, baskets, crates, arcades, the ferry, the mountain.</summary>
-    static void RoamPage()
-    {
-        Prop Find(Func<Prop, bool> f) => S.W.Props.FirstOrDefault(f);
-        Cards(new[]
-        {
-            C("Hidden rods", "Some rods are tucked away: behind a waterfall, in a cave, up a mountain. Look for a glint and press E.", r =>
-            {
-                Raylib.DrawRectangleRec(r, Pal.Hex("4a6a7a"));
-                for (int i = 0; i < 6; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 10, (int)r.Y, 6, (int)r.Height, Pal.A(Pal.Hex("bfe6f0"), 0.35f + 0.2f * MathF.Sin(time * 4 + i)));
-                Rod(r, Items.Rods.First(q => q.Shop == "hidden"), true);
-                float k = time * 1.5f % 1;
-                Pics.Icon("star", r.CX() + 16, r.Y + 10, 1, Pal.A(Color.White, MathF.Sin(k * MathF.PI)));
-            }),
-            C("Quick-buy baskets", "Baskets by the shops sell bait and drinks by the handful. Press E and pick how many.", r =>
-            {
-                var b = Find(q => q.Kind == "bulk");
-                if (b != null) Photo(r, b.X, b.Y - 6); else Grass(r);
-                Ui.Bubble(r.CX(), r.CY() - 12 + MathF.Sin(time * 5) * 1.5f, "E");
-            }),
-            C("Bait crates", "Fish them up or spot them on the shore. Wood, iron, gold and starlit: the rarer, the better the bait.", r =>
-            {
-                Sea(r);
-                string[] ids = { "wood", "iron", "gold", "star" };
-                for (int i = 0; i < 4; i++) Pics.Icon("crate_" + ids[i], r.X + 12 + i * 17, r.CY() + MathF.Sin(time * 2 + i) * 2);
-            }, "Open one from your hotbar."),
-            C("Things grow back", "Chests, crates and finds come back after a while, so the isles are worth a second look.", r =>
-            {
-                Grass(r);
-                var c = Find(q => q.Kind == "chest");
-                if (c != null) Photo(r, c.X, c.Y - 6);
-                Ui.Icon(Art.Icons["clock"], r.X + 3, r.Y + 3);
-            }),
-            C("Arcades", "Coral Cay and Lantern Isle have arcades: games of skill, not luck. Win tickets for prizes.", r =>
-            {
-                var a = Find(q => q.Tex.Id == Art.T["arcade"].Id);
-                if (a != null) Photo(r, a.X, a.Y - 24, new Color(30, 20, 70, 70)); else Raylib.DrawRectangleRec(r, Pal.Hex("2a2050"));
-            }, "Five plays a day.", Purple),
-            C("The ferry", "Every harbour has a ferry to islands you've visited before. Your boat comes with you.", r =>
-            {
-                Sea(r);
-                Pics.Icon("ferry", r.X + 10 + (time * 12 % (r.Width - 20)), r.CY(), 2);
-            }),
-            C("Climbing the mountain", "On Frostpine, walk round the mountain to climb it. At a bend, press W to step round the back, and S to come back out in front.", r =>
+            C("The mountain", "W and S at the bends.", r =>
             {
                 Raylib.DrawRectangleRec(r, Pal.Hex("bfe0f0"));
                 float bx = r.CX(), by = r.Bottom() - 4, hw = r.Width * 0.42f, top = r.Y + 6;
                 Raylib.DrawTriangle(new Vector2(bx, top), new Vector2(bx - hw, by), new Vector2(bx + hw, by), Pal.Hex("7a8aa0"));
                 Raylib.DrawTriangle(new Vector2(bx, top), new Vector2(bx - hw * 0.28f, top + (by - top) * 0.28f), new Vector2(bx + hw * 0.28f, top + (by - top) * 0.28f), Pal.Hex("f4f8fc"));
-                // the path zig-zags up, dotted where it goes round the back
-                Vector2 Leg(int i) { float k = i / 4f; float w = hw * (1 - k) * 0.85f; return new Vector2(bx + (i % 2 == 0 ? -w : w), by - 3 - k * (by - top - 8)); }
-                for (int i = 0; i < 4; i++)
-                {
-                    var a = Leg(i); var b = Leg(i + 1);
-                    for (float t = 0; t < 1; t += 0.06f) if (i % 2 == 0 || (int)(t * 16) % 2 == 0) Raylib.DrawRectangle((int)(a.X + (b.X - a.X) * t), (int)(a.Y + (b.Y - a.Y) * t), 2, 1, Pal.Hex("e8dcc0"));
-                }
-                float pk = time * 0.25f % 1; int leg = (int)(pk * 4); var p0 = Leg(leg); var p1 = Leg(leg + 1); float f = pk * 4 - leg;
-                int wx = (int)(p0.X + (p1.X - p0.X) * f), wy = (int)(p0.Y + (p1.Y - p0.Y) * f);
-                Raylib.DrawRectangle(wx - 1, wy - 6, 3, 4, Pal.Hex("4a8a6a")); Raylib.DrawRectangle(wx - 1, wy - 8, 3, 2, Pal.Hex("f0c8a0"));
-                Raylib.DrawRectangle(wx - 2, wy - 9, 5, 1, Pal.Hex("e8c050")); Raylib.DrawRectangle(wx - 1, wy - 2, 1, 2, Pal.Hex("3a4a6a")); Raylib.DrawRectangle(wx + 1, wy - 2, 1, 2, Pal.Hex("3a4a6a"));
-                if (leg % 2 == 1) Raylib.DrawRectangle(wx - 2, wy - 9, 5, 9, new Color(122, 138, 160, 130));
                 Keys(new Rectangle(r.Right() - 30, r.Y + 2, 14, 12), "W"); Keys(new Rectangle(r.Right() - 15, r.Y + 2, 14, 12), "S");
-            }, "Take the sled at the top to zoom back down."),
-            C("The Shell Casino", "North of the square on Coral Cay. Vera runs roulette, blackjack and Casino Hold'em poker.", r =>
+            }, "Sled back down!"),
+            C("Treasure", "X marks the spot. E digs.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("e2cc98"));
+                for (int i = 0; i < 7; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 6, (int)(r.Bottom() - 10 - i * 3 + MathF.Sin(i) * 3), 3, 2, Pal.Hex("a05a40"));
+                Pics.Icon("x", r.X + 54, r.Y + 16, 2);
+            }),
+            C("Hidden rods", "Look for a glint.", r =>
+            {
+                Raylib.DrawRectangleRec(r, Pal.Hex("4a6a7a"));
+                for (int i = 0; i < 6; i++) Raylib.DrawRectangle((int)r.X + 8 + i * 10, (int)r.Y, 6, (int)r.Height, Pal.A(Pal.Hex("bfe6f0"), 0.35f + 0.2f * MathF.Sin(time * 4 + i)));
+                Rod(r, Items.Rods.First(q => q.Shop == "hidden"), true);
+            }),
+            C("Crates", "Open them from your hotbar.", r =>
+            {
+                Sea(r);
+                string[] ids = { "wood", "iron", "gold", "star" };
+                for (int i = 0; i < 4; i++) Pics.Icon("crate_" + ids[i], r.X + 12 + i * 17, r.CY() + MathF.Sin(time * 2 + i) * 2);
+            }),
+            C("Cooking", "Campfire: a lucky meal.", r =>
+            {
+                var f = S.W.Props.First(p => p.Kind == "campfire");
+                Photo(r, f.X, f.Y - 8);
+                Ui.Icon(Art.Icons["pan"], r.X + 4, r.Y + 4);
+            }),
+            C("Caves", "Their own fish and geodes.", r =>
+            {
+                var p = S.W.Portals.First(q => q.In);
+                Photo(r, p.Area.X + 9, p.Area.Y + 8);
+            }),
+            C("Arcades", "Skill games, ticket prizes.", r =>
+            {
+                var a = Find(q => q.Tex.Id == Art.T["arcade"].Id);
+                if (a != null) Photo(r, a.X, a.Y - 24, new Color(30, 20, 70, 70)); else Raylib.DrawRectangleRec(r, Pal.Hex("2a2050"));
+            }),
+            C("Casino", "Coral Cay, north square.", r =>
             {
                 var a = Find(q => q.Tex.Id == Art.T["casino"].Id);
                 if (a != null) Photo(r, a.X, a.Y - 64); else Raylib.DrawRectangleRec(r, Pal.Hex("1f6a4a"));
-            }, "Bets from 10 to 5,000 coins.", Purple),
-            C("Giants together", "When a friend hooks a sea giant, stand close and press E when the rings meet to heave with them.", r =>
+            }),
+            C("Ferry", "To isles you've visited.", r =>
             {
                 Sea(r);
-                Player(r.CX() - 18, r.Bottom() - 4, Dir.Up, (int)(time * 6) % 2); Player(r.CX() + 18, r.Bottom() - 4, Dir.Up, (int)(time * 6 + 1) % 2);
-                Pics.Icon("heart", r.CX(), r.Y + 12 + MathF.Sin(time * 4) * 2);
-            }, "Each angler gets their own win."),
-        });
-    }
-
-    static void WeatherPage()
-    {
-        var v = World.Spot("willow", 1, 8);
-        void Scene(Rectangle r, Color? tint) { Photo(r, v.X, v.Y + 40, tint); }
-        Cards(new[]
-        {
-            C("Day", "6:00 to 20:00. A whole day lasts 12 minutes.", r => { Scene(r, null); Ui.Icon(Art.Icons["sun"], r.X + 3, r.Y + 3); }),
-            C("Night", "Different fish come out after dark!", r => { Scene(r, new Color(20, 22, 70, 140)); Ui.Icon(Art.Icons["moon"], r.X + 3, r.Y + 3); }),
-            C("Cloudy", "Calm and cozy.", r => { Scene(r, new Color(60, 70, 90, 60)); Ui.Icon(Art.Icons["cloud"], r.X + 3, r.Y + 3); }),
-            C("Rain", "Fish bite 30% faster.", r =>
-            {
-                Scene(r, new Color(40, 60, 100, 70));
-                for (int i = 0; i < 22; i++)
-                {
-                    int rx = (int)(r.X + (i * 37 + 200 - time * 20 % 37) % r.Width), ry = (int)(r.Y + (i * 31 + time * 110) % r.Height);
-                    Raylib.DrawLine(rx, ry, rx - 2, ry + 6, new Color(175, 205, 235, 190));
-                }
-                Ui.Icon(Art.Icons["rain"], r.X + 3, r.Y + 3);
+                Pics.Icon("ferry", r.X + 10 + (time * 12 % (r.Width - 20)), r.CY(), 2);
             }),
-            C("Fog", "Something ancient wakes in the Abyss Trench...", r => { Scene(r, new Color(200, 205, 215, 150)); Ui.Icon(Art.Icons["fog"], r.X + 3, r.Y + 3); }),
-            C("Starfall", "A rare night of falling stars. Starfall fish go wild!", r =>
+            C("Records", "The board by Willow Dock.", r =>
             {
-                Scene(r, new Color(30, 22, 80, 150));
-                for (int i = 0; i < 4; i++)
-                {
-                    float k = (time * 0.6f + i * 0.27f) % 1f;
-                    float sx = r.Right() - 4 - i * 14 - k * 24, sy = r.Y + k * 40;
-                    Raylib.DrawLineV(new Vector2(sx, sy), new Vector2(sx + 8, sy - 6), Pal.A(Pal.Hex("fff4c8"), 1 - k));
-                }
-                Ui.Icon(Art.Icons["starfall"], r.X + 3, r.Y + 3);
+                var b = S.W.Props.First(q => q.Kind == "board");
+                Photo(r, b.X, b.Y - 8);
             }),
-            C("Rest by the campfire", "Skip to morning, evening or midnight.", r => { var f = S.W.Props.First(p => p.Kind == "campfire"); Photo(r, f.X, f.Y - 4); }),
-            C("Charms", "Use one to change the weather right away.", r => { Sprite(r, Art.Icons["rain"], 2, -20); Sprite(r, Art.Icons["sun"], 2, 0, -4); Sprite(r, Art.Icons["star"], 2, 20); }),
-        });
-    }
-
-    static void MutationsPage()
-    {
-        Para("Sometimes a fish is special! Mutated fish look different and sell for a lot more.");
-        var src = new Dictionary<string, string>
-        {
-            ["Albino"] = "Anywhere", ["Shiny"] = "Anywhere", ["Giant"] = "Anywhere. Much heavier!", ["Golden"] = "Anywhere, rare", ["Frosty"] = "Frostpine only",
-            ["Scorched"] = "Ember Caldera only", ["Blossom"] = "Lantern Isle only", ["Ghostly"] = "Hollow Reach only", ["Ancient"] = "Old Thalassa only", ["Abyssal"] = "Abyss Trench only", ["Starry"] = "Starfall Pool only", ["Rainbow"] = "Anywhere, very rare!", ["Celestial"] = "Almost never seen...",
-        };
-        var cards = new List<Card> { C("Normal", "What it usually looks like.", r => { Sea(r); Fish(r, "lily_perch"); }, "x1 value") };
-        cards.AddRange(Items.Mutations.Select(m => C(m.Key, src.GetValueOrDefault(m.Key, "Anywhere"), r => { Sea(r); Fish(r, "lily_perch", m.Key, m.Key == "Giant" ? 3 : 2); }, $"x{m.Value.mult:0.#} value")));
-        cards.Add(C("Want more?", "The Coral and Prism rods, Reef Squid, Grave Moss and luck all help.", r => { Bait(r, Items.BaitById["reef"].Color, -18); Sprite(r, Art.Icons["sparkle"], 2, 14); }));
-        Cards(cards);
-    }
-
-    static void BoatsPage()
-    {
-        Cards(new[]
-        {
-            C("Your boat", "It's tied up at the end of Willow Dock. Press E next to it to climb in.", r =>
-            {
-                var d = S.W.Docks[0];
-                Photo(r, d.Moor.X, d.Moor.Y - 12);
-                var t = Art.T["boat_rowboat_" + (d.MoorVertical ? "v" : "h")];
-                Sprite(r, t, 1, 0, 12 + MathF.Sin(time * 2));
-                Ui.Bubble(r.CX(), r.CY() + 4, "E");
-            }),
-            C("Sailing", "WASD steers. Press E next to any shore or dock to hop out.", r =>
-            {
-                Sea(r);
-                float bx = MathF.Sin(time * 0.8f) * 8, by = MathF.Sin(time * 2);
-                Sprite(r, Art.T["boat_rowboat_h"], 1, bx, by + 4);
-                People.Draw(S.Pl.Look, Dir.Right, People.Row + (int)(time * 2) % 2, r.CX() + bx - 2, r.CY() + by + 8, 31);
-            }),
-            C("Catch the wind", "Hold SHIFT for a burst of speed. The wind comes back by itself.", r =>
-            {
-                Sea(r);
-                for (int i = 0; i < 5; i++) { float k = (time * 1.8f + i * 0.21f) % 1; Raylib.DrawRectangle((int)(r.Right() - k * r.Width), (int)r.Y + 5 + i * 9, 14, 1, Pal.A(Color.White, 0.7f)); }
-                Sprite(r, Art.T["boat_rowboat_h"], 1, MathF.Sin(time * 2) * 5, 3);
-                Ui.KeyCap("SHIFT", r.X + 4, r.Y + 3);
-            }),
-            C("Things at sea", "Sail over crates, barrels and bottles to scoop them up.", r =>
-            {
-                var t = Art.T["boat_rowboat_h"];
-                Sea(r);
-                float k = time * 0.4f % 1;
-                Sprite(r, t, 1, -18 + k * 26, 4);
-                if (k < 0.7f) Ui.Icon(Art.Icons["chest"], r.Right() - 22, r.CY() - 4 + MathF.Sin(time * 3)); else Text.DrawOutlined("+24c", r.Right() - 18, r.CY() - 8 - (k - 0.7f) * 20, Pal.Gold, Pal.Outline, 1, Align.Center);
-            }),
-            C("Lost your boat?", "Open your Bag, pick Boats and click 'Call boat here'. It works anywhere!", r =>
-            {
-                Sea(r);
-                Raylib.DrawRectangleRec(new Rectangle(r.X, r.Y, 22, r.Height), Pal.Hex("ecd29a"));
-                Player(r.X + 12, r.CY() + 12, Dir.Right);
-                float k = Math.Min(1, time * 0.4f % 1.5f);
-                Sprite(r, Art.T["boat_rowboat_h"], 1, 50 - 44 * k, 6);
-                Ui.Bubble(r.X + 13, r.CY() - 6, "Hey!");
-            }),
-            C("Swimming", "Swim anywhere except lava and the Starfall lake. Boats are much faster. In your boat, press E far from shore to jump in.", r =>
-            {
-                Sea(r);
-                float b = MathF.Sin(time * 4) * 0.8f;
-                People.Draw(S.Pl.Look, Dir.Down, 0, r.CX(), r.CY() + 17 + b, 19);
-                Raylib.DrawRectangle((int)r.CX() - 6, (int)r.CY() + 2, 12, 1, Color.White);
-                float ph = time * 1.2f % 1f;
-                Raylib.DrawEllipseLines((int)r.CX(), (int)r.CY() + 2, 8 + ph * 8, 3 + ph * 3, Pal.A(Color.White, 1 - ph));
-            }),
-        });
-        Head("ALL BOATS");
-        Cards(Items.Boats.OrderBy(b => b.Speed).Select(b =>
-        {
-            bool hide = b.Secret && !P.Boats.Contains(b.Id);
-            return C(hide ? "???" : b.Name, hide ? "A very secret boat." : $"Speed {b.Speed:0}", r => { Sea(r); Sprite(r, Art.T[$"boat_{b.Id}_h"], 1, 0, MathF.Sin(time * 2 + b.Speed), hide ? Color.Black : null); },
-                hide ? null : b.Secret ? "Secret!" : Where(b.Shop, b.Price), Pal.InkLight);
-        }).ToList());
-    }
-
-    static void BestiaryPage()
-    {
-        string key = Game.Settings.KeyBestiary > 0 ? $" Press {Key(Game.Settings.KeyBestiary)} to open it." : "";
-        Cards(new[]
-        {
-            C("Your fish book", "Every species you catch is added to it." + key, r => Sprite(r, Art.Icons["book"], 3)),
-            C("Not caught yet", "Dark shapes show what's missing. Click one for a hint!", r => Fish(r, "moonlit_koi", null, 2, 0, 0, false)),
-            C("Caught!", "See its best weight, value and mutations.", r => Fish(r, "lily_perch")),
-            C("Finish a page", "Catch every fish in a zone for a prize and +25% luck there, forever.", r => Sprite(r, Art.Icons["trophy"], 3)),
-            C("Milestones", "Rewards for 10, 25, 40 species and more: coins, hats and even a secret rod.", r => { Sprite(r, Art.Icons["hat"], 2, -16); Sprite(r, Art.Icons["coin"], 2, 14); }),
         });
     }
 }

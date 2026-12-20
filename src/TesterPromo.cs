@@ -16,6 +16,8 @@ public static partial class Tester
     static int recSteps = 2;
     /// <summary>Called before every game step while recording (for steering at fast-forward).</summary>
     static Action everyStep;
+    /// <summary>Game time per step: 1/60 is normal, less is slow motion, 0 holds the frame still (time keeps running for the edits).</summary>
+    static float recDt = 1 / 60f;
 
     static void RecTo(string folder) { recDir = Path.Combine(dir, folder); Directory.CreateDirectory(recDir); recN = 0; sceneLog.Clear(); }
 
@@ -26,7 +28,8 @@ public static partial class Tester
         for (int i = 0; i < n; i++)
         {
             each?.Invoke(i);
-            for (int s = 0; s < recSteps; s++) { everyStep?.Invoke(); Game.Step(1 / 60f); }
+            for (int s = 0; s < recSteps; s++) { everyStep?.Invoke(); Game.Step(recDt); }
+            CamTick();
             var img = Raylib.LoadImageFromTexture(Render.Final.Texture);
             Raylib.ImageFlipVertical(ref img);
             Raylib.ExportImage(img, Path.Combine(recDir, $"f{recN++:00000}.png"));

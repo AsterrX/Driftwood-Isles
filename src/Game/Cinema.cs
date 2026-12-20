@@ -18,7 +18,7 @@ public sealed partial class Fishing
     const float BossPull = 0.75f, BossFly = 1.75f, BossShow = 3.4f;
     float HaulLen => haulBoss ? BossPull + BossFly + BossShow : Grand ? 0.85f : 0.55f;
     /// <summary>Seconds into the beaten legend's big moment, its name and all (negative before it).</summary>
-    float ShowT => HaulT - BossPull - BossFly;
+    public float ShowT => HaulT - BossPull - BossFly;
     bool Grand => haul != null && FishData.ById[haul.Item.Fid].Rarity is "Legendary" or "Mythic" or "Exotic" or "Secret";
     /// <summary>The player only watches for a moment.</summary>
     public bool Playing => Rising || State == "haul";

@@ -21,8 +21,69 @@ public static partial class Tester
     static void Say(string text) { caption = text; captionAt = recN; }
     static void Big(string text) { bigText = text; bigAt = recN; }
 
+    // ------------------------------------------------------------------ the edit: a camera on top of the game
+    static RenderTexture2D camRT;
+    static float zoomNow = 1, zoomGoal = 1, zoomEase = 0.15f, punch, jolt; static Vector2 focus = new(0.5f, 0.5f);
+    static bool sepia; static int tbcAt = -1;
+    /// <summary>A quick bump in: the beat landing.</summary>
+    static void Punch(float k = 0.1f, float shake = 3) { punch = Math.Max(punch, k); jolt = Math.Max(jolt, shake); }
+    /// <summary>Eases the camera to a zoom (1 is the whole picture), at a point of the picture (0..1 each way).</summary>
+    static void ZoomTo(float z, float ease = 0.15f, float fx = 0.5f, float fy = 0.5f) { zoomGoal = z; zoomEase = ease; focus = new(fx, fy); }
+    static void CamReset() { zoomNow = zoomGoal = 1; punch = jolt = 0; focus = new(0.5f, 0.5f); sepia = false; tbcAt = -1; recDt = 1 / 60f; }
+    static void CamTick() { zoomNow += (zoomGoal - zoomNow) * zoomEase; punch *= 0.78f; jolt *= 0.8f; if (punch < 0.002f) punch = 0; if (jolt < 0.2f) jolt = 0; }
+    /// <summary>Freezes on this frame, in sepia, with the arrow. You know the one.</summary>
+    static void ToBeContinued() { sepia = true; tbcAt = recN; recDt = 0; }
+
+    /// <summary>Takes what the game just drew and re-frames it: zoomed, shaken, or aged.</summary>
+    static void Camera()
+    {
+        float z = zoomNow + punch;
+        if (z <= 1.002f && jolt == 0 && !sepia) return;
+        int W = Game.VW, H = Game.VH;
+        if (camRT.Id == 0 || camRT.Texture.Width != W || camRT.Texture.Height != H) { if (camRT.Id != 0) Raylib.UnloadRenderTexture(camRT); camRT = Raylib.LoadRenderTexture(W, H); }
+        Raylib.EndTextureMode();
+        Raylib.BeginTextureMode(camRT);
+        Raylib.DrawTexturePro(Render.Final.Texture, new Rectangle(0, 0, W, -H), new Rectangle(0, 0, W, H), Vector2.Zero, 0, Color.White);
+        Raylib.EndTextureMode();
+        Raylib.BeginTextureMode(Render.Final);
+        float w = W / z, h = H / z;
+        float left = Math.Clamp(focus.X * W - w / 2, 0, W - w), top = Math.Clamp(focus.Y * H - h / 2, 0, H - h);
+        var shake = new Vector2(MathF.Sin(recN * 12.9f), MathF.Cos(recN * 9.7f)) * jolt;
+        Raylib.DrawTexturePro(camRT.Texture, new Rectangle(left, H - top - h, w, -h), new Rectangle(shake.X - Math.Abs(shake.X), shake.Y - Math.Abs(shake.Y), W + Math.Abs(shake.X) * 2, H + Math.Abs(shake.Y) * 2), Vector2.Zero, 0, Color.White);
+        if (sepia)
+        {
+            // old photograph: everything washed toward brown, then warmed
+            Raylib.DrawRectangle(0, 0, W, H, new Color(120, 96, 64, 110));
+            Raylib.BeginBlendMode(BlendMode.Multiplied);
+            Raylib.DrawRectangle(0, 0, W, H, new Color(255, 222, 170, 255));
+            Raylib.EndBlendMode();
+        }
+    }
+
+    /// <summary>The arrow, sliding in from the left: "TO BE CONTINUED", pointing back the way it came.</summary>
+    static void DrawTbc()
+    {
+        if (tbcAt < 0) return;
+        float k = Math.Clamp((recN - tbcAt) / 9f, 0, 1), e = 1 - (1 - k) * (1 - k) * (1 - k);
+        string t = "TO BE CONTINUED";
+        int sc = Game.VH > Game.VW ? 2 : 1;
+        int tw = Text.Width(t, sc), aw = tw + 24 + 10 * sc, ah = 12 + 8 * sc;
+        float x = -aw + (8 + aw) * e, y = Game.VH > Game.VW ? Game.VH * 0.66f : Game.VH - 44;
+        var ink = Pal.Hex("2a2010"); var fill = Pal.Hex("d8c088"); var hi = Pal.Hex("f4e6b8");
+        Vector2 P(float u, float v) => new(x + u, y + v);
+        foreach (var (o, c) in new[] { (2f, ink), (0f, fill) })
+        {
+            // a tip on the left, a long body, a notched tail
+            Raylib.DrawTriangle(P(-o, ah / 2), P(8 + 8 * sc + o, ah + o + 2), P(8 + 8 * sc + o, -o - 2), c);
+            Raylib.DrawRectangle((int)(x + 6 + 8 * sc - o), (int)(y + 3 - o), (int)(aw - 6 - 8 * sc + o * 2), (int)(ah - 6 + o * 2), c);
+        }
+        Raylib.DrawRectangle((int)x + 6 + 8 * sc, (int)y + 4, aw - 8 - 8 * sc, 1, hi);
+        Text.Draw(t, x + 12 + 8 * sc, y + ah / 2 - 4 * sc + 1, ink, sc);
+    }
+
     static void DrawFx()
     {
+        Camera();
         if (blackout) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, Color.Black);
         if (bigText != null)
         {
@@ -31,16 +92,28 @@ public static partial class Tester
         }
         if (caption != null)
         {
-            // pops in with a little overshoot, and the honey line sweeps across under it
+            // pops in with a little overshoot, and the honey line sweeps across under it.
+            // On a tall clip it sits below TikTok's tabs and clear of the buttons down the right, wrapped to two lines if it must be.
+            bool tall = Game.VH > Game.VW;
+            var lines = new List<string> { caption };
+            if (tall && Text.Width(caption) * 2 > Game.VW - 70 && caption.Contains(' '))
+            {
+                int mid = caption.Length / 2, cut = Enumerable.Range(0, caption.Length).Where(i => caption[i] == ' ').OrderBy(i => Math.Abs(i - mid)).First();
+                lines = new() { caption[..cut], caption[(cut + 1)..] };
+            }
             float k = Math.Clamp((recN - captionAt) / 7f, 0, 1), e = k - 1, back = 1 + 2.7f * e * e * e + 1.7f * e * e;
-            int w = Text.Width(caption) * 2 + 28, h = 28, y = (captionTop ? 8 : Game.VH - 42) + (int)((1 - back) * 16);
-            var r = new Rectangle(Game.VW / 2 - w / 2, y, w, h);
+            int w = lines.Max(l => Text.Width(l)) * 2 + 24, h = 10 + lines.Count * 18;
+            float cx = tall ? Game.VW * 0.47f : Game.VW / 2;
+            int y = (captionTop ? (tall ? (int)(Game.VH * 0.15f) : 8) : Game.VH - 42) + (int)((1 - back) * 16);
+            var r = new Rectangle(cx - w / 2, y, w, h);
             Raylib.DrawRectangleRec(r.Inflate(1), Pal.A(Pal.Outline, Math.Min(1, k * 2) * 0.9f));
             Raylib.DrawRectangleRec(r, Pal.A(Pal.Hex("1c2a44"), Math.Min(1, k * 2) * 0.88f));
             float line = Math.Clamp((recN - captionAt - 3) / 8f, 0, 1);
             Raylib.DrawRectangle((int)r.X + 6, (int)r.Bottom() - 4, (int)((r.Width - 12) * line), 1, Pal.Accent);
-            Text.DrawOutlined(caption, Game.VW / 2, y + 6, Pal.A(Pal.White, Math.Min(1, k * 2)), Pal.A(Pal.Outline, Math.Min(1, k * 2)), 2, Align.Center);
+            for (int i = 0; i < lines.Count; i++)
+                Text.DrawOutlined(lines[i], cx, y + 6 + i * 18, Pal.A(Pal.White, Math.Min(1, k * 2)), Pal.A(Pal.Outline, Math.Min(1, k * 2)), 2, Align.Center);
         }
+        DrawTbc();
         float f = 1 - (recN - flashAt) / (float)flashLen;
         if (f > 0) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, Pal.A(Pal.White, f * f * 0.9f));
     }
@@ -112,6 +185,44 @@ public static partial class Tester
             Synth.Shaker(d, t + beat / 2, 0.16f, seed: q);
             if (q % 2 == 0) Synth.Shaker(d, t, 0.09f, seed: q + 99);
             if (lastBar && q == beats - 1) for (int r = 0; r < 4; r++) Synth.Noise(d, t + r * beat / 4, 0.1f, 0.3f + r * 0.08f, 30, 0.6f, 0.2f, seed: 300 + r);
+        }
+        for (int i = 0; i < b.Length; i++) b[i] += d[i] * 0.55f;
+        return b;
+    }
+
+    /// <summary>
+    /// One of the island songs with a beat under it, for the short clips. beat is the length of one beat in seconds;
+    /// meter 6 is a 6/8 (beat = an eighth); hits are extra frames to land a crash on (cuts, catches).
+    /// </summary>
+    static float[] SongWithDrums(string name, float beat, int frames, int meter = 4, IEnumerable<int> hits = null, float songGain = 0.85f)
+    {
+        var song = Composer.Build(name);
+        int beats = (int)(frames / 30f / beat) + 4;
+        var b = new float[Math.Max(song.Length, (int)((beats + 2) * beat * Synth.SR))];
+        for (int i = 0; i < b.Length; i++) b[i] = song[i % song.Length] * songGain;
+        var d = new float[b.Length];
+        for (int q = 0; q < beats; q++)
+        {
+            float t = q * beat;
+            if (meter == 6)
+            {
+                if (q % 6 == 0) Synth.Kick(d, t, 0.9f);
+                if (q % 6 == 3) Synth.Noise(d, t, 0.18f, 0.42f, 22, 0.55f, 0.15f, seed: 11 + q);
+                if (q % 12 == 5) Synth.Kick(d, t, 0.6f);
+                Synth.Shaker(d, t, q % 3 == 0 ? 0.14f : 0.08f, seed: q);
+            }
+            else
+            {
+                if (q % 4 is 0 or 2 || q % 8 == 7) Synth.Kick(d, t, 0.9f);
+                if (q % 4 is 1 or 3) Synth.Noise(d, t, 0.18f, 0.42f, 22, 0.55f, 0.15f, seed: 11 + q);
+                Synth.Shaker(d, t + beat / 2, 0.16f, seed: q);
+                if (q % 2 == 0) Synth.Shaker(d, t, 0.09f, seed: q + 99);
+            }
+        }
+        foreach (int f in hits ?? Enumerable.Empty<int>())
+        {
+            float t = f / 30f; if (t * Synth.SR >= d.Length) continue;
+            Synth.Kick(d, t, 1); Synth.Noise(d, t, 0.6f, 0.4f, 0.9f, 0.7f, 0.4f, seed: f);
         }
         for (int i = 0; i < b.Length; i++) b[i] += d[i] * 0.55f;
         return b;
