@@ -249,8 +249,12 @@ public static class Snd
 
     static float Cat(string c) => S.Master * (c == "ui" ? S.UiVol : c == "music" ? S.Music : c == "amb" ? S.Ambience : S.Sfx);
 
+    /// <summary>Told about every sound as it plays (the trailer recorder listens, to put them in the video).</summary>
+    public static Action<string, float, float> Heard;
+
     public static void Play(string name, float pitch = 1f, float vol = 1f)
     {
+        Heard?.Invoke(name, pitch, vol);
         if (!ok || !sounds.TryGetValue(name, out var pool)) return;
         var def = SfxLib.All[name];
         float v = def.gain * vol * Cat(def.cat);

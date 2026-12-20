@@ -13,6 +13,17 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.2.0", "20 Dec 2026", "Fair Winds", new[]
+        {
+            L("hat", "Body types", "Pick slim, regular or broad, and short, regular or tall. Change it any time at the mirror."),
+            L("clover", "Luck works", "Luck really brings rarer fish now. Stack your luck and epics and legendaries turn up much more often."),
+            L("trophy", "Stormcaller earned", "The Stormcaller rod takes 20 good catches in storms, not one lucky bolt."),
+            L("star", "Phantom echo", "When the Phantom Rod catches a fish twice, you'll see it happen."),
+            L("snow", "Off the mountain", "On Frostpine's low path, hold S to hop down onto the snow."),
+            L("rod", "Rods held better", "Your angler carries the rod at their side, with the bobber swinging as you walk."),
+            L("sparkle", "Brighter fireworks", "Fireworks burst bigger and shine in the night sky."),
+            L("book", "Send feedback", "Found a bug or have an idea? Tell us from the pause menu."),
+        }),
         new("3.1.1", "18 Dec 2026", "Round the Back", new[]
         {
             L("snow", "Easier mountain bends", "At a bend on Frostpine's mountain, press W to step round the back and S to come out in front, going up or coming down. A hint shows which key to press."),

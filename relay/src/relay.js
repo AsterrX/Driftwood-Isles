@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { api } from "./accounts.js";
 export { Account, Gate } from "./accounts.js";
+export { Inbox } from "./feedback.js";
 
 const MAX_PLAYERS = 4;
 const MAX_SIZE = 8192;      // characters in one message

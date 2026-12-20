@@ -13,9 +13,17 @@ public sealed class Look
     public string Pants { get; set; } = "4a5a8c";
     public string Outfit { get; set; } = "plain";
     public string Extra { get; set; } = "none";
+    /// <summary>"slim", "regular" or "broad": how wide the shoulders and body are.</summary>
+    public string Build { get; set; } = "regular";
+    /// <summary>"short", "regular" or "tall".</summary>
+    public string Height { get; set; } = "regular";
+
+    public static readonly string[] Builds = { "slim", "regular", "broad" }, Heights = { "short", "regular", "tall" };
+    /// <summary>How many pixels taller than usual (tall +2, short -2), for things held at hand height.</summary>
+    public int Lift => Height switch { "tall" => 2, "short" => -2, _ => 0 };
 
     public Look Clone() => (Look)MemberwiseClone();
-    public string Key => $"{Hat}|{Hair}|{HatColor}|{HairColor}|{Skin}|{Shirt}|{Pants}|{Outfit}|{Extra}";
+    public string Key => $"{Hat}|{Hair}|{HatColor}|{HairColor}|{Skin}|{Shirt}|{Pants}|{Outfit}|{Extra}|{Build}|{Height}";
 }
 
 /// <summary>
@@ -26,6 +34,10 @@ public sealed class Look
 public static class People
 {
     public const int CW = 24, CH = 36, Foot = 34, Poses = 14;
+    /// <summary>Spare rows above each frame of the sheet, so tall anglers have room for their hats.</summary>
+    public const int Pad = 4, FH = CH + Pad;
+    /// <summary>Where the top of the head starts on someone's sheet (for portraits).</summary>
+    public static int HeadY(Look look) => Pad - (look?.Lift ?? 0);
     public const int Sit = 7, Row = 8, SitRod = 10, Cheer = 11, Work = 12;
 
     static readonly Dictionary<string, Texture2D> cache = new();
@@ -39,10 +51,13 @@ public static class People
 
     /// <summary>Draws someone standing with their feet at (x, y). rows: how much of them shows, from the top.</summary>
     public static void Draw(Look look, Dir dir, int pose, float x, float y, int rows = CH, Color? tint = null, bool kid = false) =>
-        Raylib.DrawTextureRec(Sheet(look, kid), new Rectangle(pose * CW, (int)dir * CH, CW, rows), new System.Numerics.Vector2(MathF.Floor(x) - CW / 2, MathF.Floor(y) - Foot), tint ?? Color.White);
+        Raylib.DrawTextureRec(Sheet(look, kid), new Rectangle(pose * CW, (int)dir * FH, CW, rows + Pad), new System.Numerics.Vector2(MathF.Floor(x) - CW / 2, MathF.Floor(y) - Foot - Pad), tint ?? Color.White);
 
-    public static void DrawIn(Look look, Dir dir, int pose, Rectangle dst, int rows = CH, Color? tint = null) =>
-        Raylib.DrawTexturePro(Sheet(look), new Rectangle(pose * CW, (int)dir * CH, CW, rows), dst, System.Numerics.Vector2.Zero, 0, tint ?? Color.White);
+    public static void DrawIn(Look look, Dir dir, int pose, Rectangle dst, int rows = CH, Color? tint = null)
+    {
+        float k = dst.Height / rows;        // the spare rows on top go above the box, so everyone keeps their size
+        Raylib.DrawTexturePro(Sheet(look), new Rectangle(pose * CW, (int)dir * FH, CW, rows + Pad), new Rectangle(dst.X, dst.Y - Pad * k, dst.Width, dst.Height + Pad * k), System.Numerics.Vector2.Zero, 0, tint ?? Color.White);
+    }
 
     public static Color FixedHatColor(string hat, Color chosen) => hat switch
     {
@@ -80,17 +95,64 @@ public static class People
             L = look, Hair = new(Pal.Hex(look.HairColor)), Skin = new(Pal.Hex(look.Skin)), Shirt = new(Pal.Hex(look.Shirt)), Pants = new(Pal.Hex(look.Pants)),
             Hat = new(FixedHatColor(look.Hat, Pal.Hex(look.HatColor))),
         };
-        var sheet = new Canvas(CW * Poses, CH * 4);
+        var sheet = new Canvas(CW * Poses, FH * 4);
         for (int dir = 0; dir < 4; dir++)
             for (int pose = 0; pose < Poses; pose++)
             {
                 var c = dir switch { 0 => Front(k, pose), 1 => Back(k, pose), _ => Side(k, pose) };
+                c = Widen(c, pose, look.Build);
                 if (kid) c = Shorter(c, pose);
+                var tall = new Canvas(CW, FH); tall.Blit(c, 0, Pad, false);
+                c = kid ? tall : Stretch(tall, pose, look.Height);
                 c = c.Outlined(Pal.Outline);
                 if (dir == 3) c = c.FlipH();
-                sheet.Blit(c, pose * CW, dir * CH, false);
+                sheet.Blit(c, pose * CW, dir * FH, false);
             }
         return sheet;
+    }
+
+    /// <summary>
+    /// Body types, made from the regular sprite so every outfit fits them: a broad body pushes each half of the torso
+    /// and arms one pixel out, a slim one pulls them in; tall doubles two rows of the legs, short leaves two out.
+    /// </summary>
+    static Canvas Widen(Canvas c, int pose, string build)
+    {
+        int body = Bob(pose);
+        if (build is not null and not "regular")
+        {
+            var o = new Canvas(CW, CH);
+            for (int y = 0; y < CH; y++)
+                for (int x = 0; x < CW; x++)
+                {
+                    bool torso = y >= 16 + body && y <= 24 + body;
+                    int from = !torso ? x : build == "broad" ? (x <= 10 ? x + 1 : x >= 13 ? x - 1 : x) : (x <= 11 ? x - 1 : x + 1);
+                    o.Set(x, y, from is >= 0 and < CW ? c.Get(from, y) : Pal.Clear);
+                }
+            c = o;
+        }
+        return c;
+    }
+
+    /// <summary>Tall doubles two rows of the legs and short leaves two out; works on a padded frame (FH rows).</summary>
+    static Canvas Stretch(Canvas c, int pose, string height)
+    {
+        int body = Bob(pose);
+        if (height is not null and not "regular")
+        {
+            var rows = Sits(pose) ? new[] { 20 + body + Pad } : new[] { 27 + Pad, 30 + Pad };
+            var o = new Canvas(CW, FH);
+            int to = FH - 1;
+            for (int y = FH - 1; y >= 0 && to >= 0; y--)
+            {
+                bool listed = rows.Contains(y);
+                if (listed && height == "short") continue;
+                for (int x = 0; x < CW; x++) o.Set(x, to, c.Get(x, y));
+                to--;
+                if (listed && height == "tall" && to >= 0) { for (int x = 0; x < CW; x++) o.Set(x, to, c.Get(x, y)); to--; }
+            }
+            c = o;
+        }
+        return c;
     }
 
     /// <summary>Children: the same head on a smaller body. Whole rows are left out, so the pixels stay square.</summary>
@@ -651,39 +713,39 @@ public static class People
 
     public static readonly Dictionary<string, Look> NpcLooks = new()
     {
-        ["tobias"] = new Look { Hat = "captain", Hair = "short", HairColor = "e8e8e8", Skin = "e8b890", Shirt = "3a4a78", Pants = "5a4a3a", Outfit = "coat", Extra = "beard" },
-        ["pip"] = new Look { Hat = "cap", HatColor = "6fb35a", Hair = "short", HairColor = "c98a3a", Skin = "f6cfa8", Shirt = "f0c05a", Pants = "6b4a3a", Outfit = "overalls", Extra = "freckles" },
-        ["marla"] = new Look { Hat = "bandana", HatColor = "e0604a", Hair = "long", HairColor = "3a2a2a", Skin = "e8b890", Shirt = "f4f0e8", Pants = "3a6aa8", Outfit = "apron" },
+        ["tobias"] = new Look { Hat = "captain", Hair = "short", HairColor = "e8e8e8", Skin = "e8b890", Shirt = "3a4a78", Pants = "5a4a3a", Outfit = "coat", Extra = "beard", Build = "broad" },
+        ["pip"] = new Look { Hat = "cap", HatColor = "6fb35a", Hair = "short", HairColor = "c98a3a", Skin = "f6cfa8", Shirt = "f0c05a", Pants = "6b4a3a", Outfit = "overalls", Extra = "freckles", Height = "short" },
+        ["marla"] = new Look { Hat = "bandana", HatColor = "e0604a", Hair = "long", HairColor = "3a2a2a", Skin = "e8b890", Shirt = "f4f0e8", Pants = "3a6aa8", Outfit = "apron", Build = "broad" },
         ["fen"] = new Look { Hat = "bucket", HatColor = "7a8a4a", Hair = "long", HairColor = "9a9a8a", Skin = "e8c098", Shirt = "8a7a4a", Pants = "4a5a3a", Outfit = "vest", Extra = "glasses" },
         ["nalu"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1e1a", Skin = "9a6444", Shirt = "ff9ab0", Pants = "e8803a", Outfit = "flowers" },
         ["yuki"] = new Look { Hat = "beanie", HatColor = "9cc8e8", Hair = "long", HairColor = "4a3a5a", Skin = "f4dcc8", Shirt = "8ab4d8", Pants = "4a4a6a", Outfit = "coat" },
-        ["cinder"] = new Look { Hat = "bandana", HatColor = "5a4a52", Hair = "spiky", HairColor = "2a2020", Skin = "c98a62", Shirt = "a04a2a", Pants = "3a3030", Outfit = "apron" },
-        ["orla"] = new Look { Hat = "none", Hair = "bun", HairColor = "e8e8e8", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a", Outfit = "robe", Extra = "glasses" },
-        ["moon"] = new Look { Hat = "bucket", HatColor = "3a3a6a", Hair = "long", HairColor = "c8c8f0", Skin = "c8c0e0", Shirt = "2a2a4a", Pants = "1a1a2a", Outfit = "robe" },
-        ["nib"] = new Look { Hat = "none", Hair = "spiky", HairColor = "c86a30", Skin = "f6cfa8", Shirt = "e8503a", Pants = "4a6ac0", Outfit = "stripes", Extra = "freckles" },
+        ["cinder"] = new Look { Hat = "bandana", HatColor = "5a4a52", Hair = "spiky", HairColor = "2a2020", Skin = "c98a62", Shirt = "a04a2a", Pants = "3a3030", Outfit = "apron", Build = "broad", Height = "tall" },
+        ["orla"] = new Look { Hat = "none", Hair = "bun", HairColor = "e8e8e8", Skin = "eab48a", Shirt = "5a7ac0", Pants = "3a3a4a", Outfit = "robe", Extra = "glasses", Build = "slim", Height = "tall" },
+        ["moon"] = new Look { Hat = "bucket", HatColor = "3a3a6a", Hair = "long", HairColor = "c8c8f0", Skin = "c8c0e0", Shirt = "2a2a4a", Pants = "1a1a2a", Outfit = "robe", Build = "slim" },
+        ["nib"] = new Look { Hat = "none", Hair = "spiky", HairColor = "c86a30", Skin = "f6cfa8", Shirt = "e8503a", Pants = "4a6ac0", Outfit = "stripes", Extra = "freckles", Height = "short" },
         ["wren"] = new Look { Hat = "bandana", HatColor = "8a5ab0", Hair = "long", HairColor = "5a3a2a", Skin = "c98a62", Shirt = "f4f0e8", Pants = "6a5a8a", Outfit = "apron" },
-        ["bram"] = new Look { Hat = "straw", HatColor = "e0c070", Hair = "short", HairColor = "8a5a3a", Skin = "eab48a", Shirt = "6a9a5a", Pants = "4a6090", Outfit = "overalls", Extra = "beard" },
+        ["bram"] = new Look { Hat = "straw", HatColor = "e0c070", Hair = "short", HairColor = "8a5a3a", Skin = "eab48a", Shirt = "6a9a5a", Pants = "4a6090", Outfit = "overalls", Extra = "beard", Build = "broad" },
         ["moss"] = new Look { Hat = "beanie", HatColor = "6a8a4a", Hair = "short", HairColor = "4a3a2a", Skin = "9a6444", Shirt = "c8a060", Pants = "4a4a3a", Outfit = "vest" },
-        ["kiki"] = new Look { Hat = "cap", HatColor = "ffd050", Hair = "long", HairColor = "2a1e1a", Skin = "9a6444", Shirt = "5ac8c0", Pants = "f08a5a", Outfit = "stripes" },
-        ["sven"] = new Look { Hat = "beanie", HatColor = "e05a4a", Hair = "short", HairColor = "e8c878", Skin = "f4dcc8", Shirt = "4a6a9a", Pants = "3a3a4a", Outfit = "coat", Extra = "beard" },
+        ["kiki"] = new Look { Hat = "cap", HatColor = "ffd050", Hair = "long", HairColor = "2a1e1a", Skin = "9a6444", Shirt = "5ac8c0", Pants = "f08a5a", Outfit = "stripes", Height = "short" },
+        ["sven"] = new Look { Hat = "beanie", HatColor = "e05a4a", Hair = "short", HairColor = "e8c878", Skin = "f4dcc8", Shirt = "4a6a9a", Pants = "3a3a4a", Outfit = "coat", Extra = "beard", Build = "broad", Height = "tall" },
         ["ash"] = new Look { Hat = "bucket", HatColor = "e8a030", Hair = "short", HairColor = "2a2a2a", Skin = "6e4630", Shirt = "8a8a94", Pants = "5a4a3a", Outfit = "vest" },
         ["lumi"] = new Look { Hat = "none", Hair = "bun", HairColor = "b0a0e8", Skin = "eab48a", Shirt = "6a5ab0", Pants = "3a3a5a", Outfit = "robe" },
         ["gnomeking"] = new Look { Hat = "crown", Hair = "short", HairColor = "f0f0f0", Skin = "f6cfa8", Shirt = "3a7a3a", Pants = "5a3a2a", Outfit = "robe", Extra = "beard" },
-        ["hana"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1e2a", Skin = "f4dcc8", Shirt = "e05a78", Pants = "8a3a5a", Outfit = "kimono" },
+        ["hana"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1e2a", Skin = "f4dcc8", Shirt = "e05a78", Pants = "8a3a5a", Outfit = "kimono", Height = "short" },
         ["taro"] = new Look { Hat = "kasa", HatColor = "d8b878", Hair = "short", HairColor = "3a2a2a", Skin = "eab48a", Shirt = "4a6ab0", Pants = "2a3a5a", Outfit = "kimono", Extra = "beard" },
-        ["bones"] = new Look { Hat = "pirate", Hair = "long", HairColor = "d8e0e0", Skin = "a8d8d0", Shirt = "7a3a4a", Pants = "3a3a4a", Outfit = "coat", Extra = "patch" },
-        ["willa"] = new Look { Hat = "witch", HatColor = "5a4a8a", Hair = "long", HairColor = "c86a30", Skin = "f4dcc8", Shirt = "5a4a8a", Pants = "2a2440", Outfit = "robe" },
-        ["thalia"] = new Look { Hat = "laurel", HatColor = "ffd050", Hair = "curly", HairColor = "3a5ab0", Skin = "c98a62", Shirt = "f4f0e8", Pants = "c8c0b0", Outfit = "robe" },
+        ["bones"] = new Look { Hat = "pirate", Hair = "long", HairColor = "d8e0e0", Skin = "a8d8d0", Shirt = "7a3a4a", Pants = "3a3a4a", Outfit = "coat", Extra = "patch", Build = "slim", Height = "tall" },
+        ["willa"] = new Look { Hat = "witch", HatColor = "5a4a8a", Hair = "long", HairColor = "c86a30", Skin = "f4dcc8", Shirt = "5a4a8a", Pants = "2a2440", Outfit = "robe", Build = "slim" },
+        ["thalia"] = new Look { Hat = "laurel", HatColor = "ffd050", Hair = "curly", HairColor = "3a5ab0", Skin = "c98a62", Shirt = "f4f0e8", Pants = "c8c0b0", Outfit = "robe", Build = "slim", Height = "tall" },
         ["olive"] = new Look { Hat = "straw", HatColor = "e8c878", Hair = "braids", HairColor = "b04a30", Skin = "f6cfa8", Shirt = "fbe8c0", Pants = "5a8a5a", Outfit = "overalls", Extra = "freckles" },
-        ["rusty"] = new Look { Hat = "cap", HatColor = "a05a3a", Hair = "spiky", HairColor = "8a4a2a", Skin = "c98a62", Shirt = "7a7a88", Pants = "4a4038", Outfit = "vest", Extra = "shades" },
-        ["vera"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1a2a", Skin = "c88a5a", Shirt = "c83a4a", Pants = "2a2a3a", Outfit = "vest" },
-        ["dot"] = new Look { Hat = "cat", Hair = "curly", HairColor = "e080b0", Skin = "9a6444", Shirt = "30c0c8", Pants = "3a3a6a", Outfit = "hoodie" },
+        ["rusty"] = new Look { Hat = "cap", HatColor = "a05a3a", Hair = "spiky", HairColor = "8a4a2a", Skin = "c98a62", Shirt = "7a7a88", Pants = "4a4038", Outfit = "vest", Extra = "shades", Build = "broad", Height = "short" },
+        ["vera"] = new Look { Hat = "none", Hair = "bun", HairColor = "2a1a2a", Skin = "c88a5a", Shirt = "c83a4a", Pants = "2a2a3a", Outfit = "vest", Build = "slim", Height = "tall" },
+        ["dot"] = new Look { Hat = "cat", Hair = "curly", HairColor = "e080b0", Skin = "9a6444", Shirt = "30c0c8", Pants = "3a3a6a", Outfit = "hoodie", Height = "short" },
         ["momo"] = new Look { Hat = "cat", Hair = "ponytail", HairColor = "2a1e1a", Skin = "f4dcc8", Shirt = "e05a8a", Pants = "5a2a5a", Outfit = "kimono" },
         ["coco"] = new Look { Hat = "bandana", HatColor = "ffb030", Hair = "curly", HairColor = "2a1e1a", Skin = "6e4630", Shirt = "ff8a5a", Pants = "f4f0e8", Outfit = "flowers" },
-        ["greta"] = new Look { Hat = "bandana", HatColor = "c84a4a", Hair = "braids", HairColor = "e8c878", Skin = "f4dcc8", Shirt = "e8e0d0", Pants = "6a4a3a", Outfit = "apron" },
-        ["edda"] = new Look { Hat = "beanie", HatColor = "f0a040", Hair = "braids", HairColor = "e8e8e8", Skin = "eab48a", Shirt = "b04a5a", Pants = "4a4a5a", Outfit = "coat", Extra = "glasses" },
+        ["greta"] = new Look { Hat = "bandana", HatColor = "c84a4a", Hair = "braids", HairColor = "e8c878", Skin = "f4dcc8", Shirt = "e8e0d0", Pants = "6a4a3a", Outfit = "apron", Height = "tall" },
+        ["edda"] = new Look { Hat = "beanie", HatColor = "f0a040", Hair = "braids", HairColor = "e8e8e8", Skin = "eab48a", Shirt = "b04a5a", Pants = "4a4a5a", Outfit = "coat", Extra = "glasses", Height = "short" },
         ["robin"] = new Look { Hat = "none", Hair = "curly", HairColor = "c98a3a", Skin = "c98a62", Shirt = "e8e0c8", Pants = "7a6a4a", Outfit = "stripes", Extra = "beard" },
-        ["atlas"] = new Look { Hat = "diver", HatColor = "c89040", Hair = "short", HairColor = "2a2a2a", Skin = "9a6444", Shirt = "c8783a", Pants = "5a4a3a", Outfit = "diver" },
+        ["atlas"] = new Look { Hat = "diver", HatColor = "c89040", Hair = "short", HairColor = "2a2a2a", Skin = "9a6444", Shirt = "c8783a", Pants = "5a4a3a", Outfit = "diver", Build = "broad", Height = "tall" },
     };
 
 }

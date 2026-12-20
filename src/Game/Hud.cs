@@ -668,7 +668,7 @@ public static class Hud
                 continue;
             }
             if (mark != null && !targeted) Pics.Icon(mark == "!" ? "excl" : "check", nx, ny - 8 + MathF.Sin(s.Time * 4) * 1.5f);
-            if (targeted) Text.DrawOutlined(n.Name, nx, ny - 29, Pal.White, Pal.Outline, 1, Align.Center);
+            if (targeted && !Clean) Text.DrawOutlined(n.Name, nx, ny - 29, Pal.White, Pal.Outline, 1, Align.Center);
         }
         foreach (var f in s.Here)
         {

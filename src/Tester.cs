@@ -65,6 +65,30 @@ public static partial class Tester
             g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
         }
         if (quick == "promo") { Promo(); return; }
+        if (quick == "trailer") { Trailer(); return; }
+        if (quick == "bodies") { Bodies(); return; }
+        if (quick == "mountmap")
+        {
+            Game.StartSession(new Profile { Name = "Robin" }, 2); var ms = ((PlayScreen)Game.Screen).S; Frames(5);
+            var m = ms.W.Peak; int x0 = (int)m.Bx - 220, y0 = (int)m.By - 400, w = 440, h = 470;
+            var c = new Canvas(w, h);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            {
+                float wx = x0 + x, wy = y0 + y;
+                bool hit = ms.W.Collides(ms.Pl.Feet(wx, wy)), on = m.Stands(wx, wy), cov = m.Covers(wx, wy);
+                c.Set(x, y, on ? Pal.Hex(m.Side(wx, wy) == 2 ? "4060c0" : "40c060") : hit ? (cov ? Pal.Hex("803030") : Pal.Hex("402020")) : cov ? Pal.Hex("ff40ff") : Pal.Hex("d0d0d0"));
+            }
+            c.Scaled(2).SavePng(Path.Combine(dir, "mountmap.png"));
+            Console.WriteLine($"map at {x0},{y0}");
+            return;
+        }
+        if (quick == "odds")
+        {
+            Game.StartSession(new Profile { Name = "Robin", Level = 40 }, 2); var os = ((PlayScreen)Game.Screen).S; Frames(5); os.Menu = null;
+            Odds(os);
+            Console.WriteLine(fails == 0 ? "ODDS OK" : $"ODDS: {fails} FAILED");
+            return;
+        }
         if (quick == "fullscreen")
         {
             // fullscreen must never change the screen's own resolution (it did with raylib's borderless mode on Mac)
@@ -110,6 +134,16 @@ public static partial class Tester
         if (quick == "8") { Home(); return; }
         if (quick == "balance") { Balance(); return; }
         if (quick == "account") { Accounts(); return; }
+        if (quick == "feedback") { Feedbacks(); return; }
+        if (quick == "logo")
+        {
+            // the name on its own, see-through, for the website and press kit
+            var rt = Raylib.LoadRenderTexture(300, 110);
+            Raylib.BeginTextureMode(rt); Raylib.ClearBackground(Pal.Clear); Logo.Draw(8, 6, 0, 34); Raylib.EndTextureMode();
+            var img = Raylib.LoadImageFromTexture(rt.Texture); Raylib.ImageFlipVertical(ref img);
+            Raylib.ExportImage(img, Path.Combine(dir, "logo.png")); Raylib.UnloadImage(img);
+            Console.WriteLine("LOGO OK"); return;
+        }
         if (quick == "title") { Try("menus", () => { Titles(); }); return; }
         if (quick == "5") { OldSaves(Environment.GetEnvironmentVariable("DI_SAVES")); return; }
         Titles();
@@ -1038,6 +1072,20 @@ public static partial class Tester
         }
         Input.SimDown.Clear();
         Check(m.Side(S.Pl.X, S.Pl.Y) == 0 && S.Pl.Y > m.By - 20, $"and you can walk all the way back down ({S.Pl.X - m.Bx:0},{S.Pl.Y - m.By:0})");
+        // anywhere along the lowest stretch, holding S hops you down onto the snow
+        int off = 0, spots = 0;
+        foreach (float t in new[] { 0.25f, 0.4f, 0.55f, 0.7f, 0.85f, 0.97f })
+        {
+            var at = m.Ledge(0, t); S.Pl.X = at.X; S.Pl.Y = at.Y; S.Climbing = 0; Frames(2); spots++;
+            Input.SimDown.Clear(); Input.SimDown.Add(KeyboardKey.S); Frames(50); Input.SimDown.Clear(); Frames(5);
+            bool down = m.Side(S.Pl.X, S.Pl.Y) == 0 && S.Pl.Y > at.Y + 4 && !S.W.Collides(S.Pl.Feet(S.Pl.X, S.Pl.Y));
+            if (down) off++; else Console.WriteLine($"    stuck at {t}: {S.Pl.X - m.Bx:0},{S.Pl.Y - m.By:0}");
+        }
+        Check(off == spots, $"from the lowest stretch, S hops you down onto the snow ({off}/{spots})");
+        // and higher up, S does nothing silly: you stay on the path
+        var high = m.Ledge(2, 0.5f); S.Pl.X = high.X; S.Pl.Y = high.Y; S.Climbing = 4; Frames(2);
+        Input.SimDown.Add(KeyboardKey.S); Frames(40); Input.SimDown.Clear(); Frames(3);
+        Check(m.Side(S.Pl.X, S.Pl.Y) == 1, "higher up, S keeps you on the path");
     }
 
     /// <summary>Can you get from the dock to here on foot and by swimming?</summary>

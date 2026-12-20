@@ -87,6 +87,7 @@ public sealed partial class Session
     public float Lightning;
     float thunderT = -1;
     /// <summary>Some rainy days bring thunder.</summary>
+    public const int StormNeed = 20;
     public bool Stormy => P.Weather == "rain" && (P.Day * 7 + 3) % 5 < 2;
 
     void UpdateVoyage(float dt)

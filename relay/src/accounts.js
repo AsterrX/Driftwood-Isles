@@ -2,6 +2,7 @@
 // No email, no real names, nothing else. The password itself never gets here: the game stretches it first
 // (PBKDF2), and only a salted hash of the result is kept.
 import { DurableObject } from "cloudflare:workers";
+import { note } from "./sort.js";
 
 const NAME = /^[A-Za-z0-9._-]{3,16}$/;
 const KEY = /^[0-9a-f]{64}$/;
@@ -49,6 +50,15 @@ export async function api(request, env, url) {
     return reply(join ? await account(name).join(name, key) : await account(name).enter(name, key));
   }
 
+  // feedback: anyone may send a note (a few an hour from one address)
+  if (method === "POST" && path === "/feedback") {
+    const n = note(body);
+    if (!n) return fail(400, "text");
+    if (!(await env.GATE.getByName(ip).pass("feedback"))) return fail(429, "slow");
+    const id = await env.INBOX.getByName("inbox").add(n);
+    return json({ id, kind: n.kind });
+  }
+
   // everything else needs a token: "Bearer name:token"
   const who = (request.headers.get("Authorization") ?? "").match(/^Bearer ([A-Za-z0-9._-]{3,16}):([0-9a-f]{64})$/);
   if (!who || !TOKEN.test(who[2])) return fail(401, "token");
@@ -65,6 +75,14 @@ export async function api(request, env, url) {
     return reply(await me.password(token, body.key, body.next));
   }
   if (method === "POST" && path === "/leave") return reply(await me.leave(token));
+  // reading feedback is for the admin only
+  if (path === "/feedback" || path === "/feedback/done") {
+    if (!(await me.isAdmin(token))) return fail(403, "admin");
+    const inbox = env.INBOX.getByName("inbox");
+    if (method === "GET") return json(await inbox.list());
+    if (method === "POST" && Number.isInteger(body.id)) return json(await inbox.mark(body.id, body.done !== false));
+    return fail(400, "id");
+  }
   if (method === "DELETE" && path === "/account") return typeof body.key === "string" && KEY.test(body.key) ? reply(await me.remove(token, body.key)) : fail(400, "name");
   return fail(404, "path");
 }
@@ -93,6 +111,11 @@ export class Account extends DurableObject {
     if (!at || now - at > TOKEN_LIFE) return null;
     if (now - at > 24 * 3600e3) this.kv.put(id, now);
     return this.kv.get("account") ?? null;
+  }
+
+  async isAdmin(token) {
+    const a = await this.open(token);
+    return Boolean(a && a.name.toLowerCase() === ADMIN);
   }
 
   async join(name, key) {
@@ -181,7 +204,7 @@ export class Account extends DurableObject {
 /** Slows down whoever tries too much from one address. Forgets everything after a day. */
 export class Gate extends DurableObject {
   async pass(what) {
-    const [most, span] = what === "join" ? [10, 24 * 3600e3] : [40, 10 * 60e3];
+    const [most, span] = what === "join" ? [10, 24 * 3600e3] : what === "feedback" ? [8, 3600e3] : [40, 10 * 60e3];
     const now = Date.now(), g = this.ctx.storage.kv.get(what);
     const n = g && now - g.from < span ? g : { from: now, n: 0 };
     if (n.n >= most) return false;
