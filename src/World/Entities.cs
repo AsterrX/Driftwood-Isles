@@ -251,7 +251,16 @@ public sealed class Boat : Entity
 
 public sealed class Player : Entity
 {
-    public Dir Face = Dir.Down;
+    Dir face = Dir.Down;
+    /// <summary>Which way they face. Setting it straightens them out (see Lean).</summary>
+    public Dir Face { get => face; set { face = value; Lean = 0; } }
+    /// <summary>
+    /// Walking diagonally they face up or down and lean to one side (-1 left, 1 right), which shows a three-quarter view.
+    /// Only the drawing and the casting direction use it; everything else goes by Face.
+    /// </summary>
+    public int Lean;
+    /// <summary>The way they face as a direction, diagonals included.</summary>
+    public Vector2 FaceVec => Lean == 0 || Face is Dir.Left or Dir.Right ? Vec(Face) : Vector2.Normalize(new Vector2(Lean, Face == Dir.Down ? 1 : -1));
     public float Anim;
     public bool Moving, Swimming;
     public Look Look;
@@ -286,7 +295,7 @@ public sealed class Player : Entity
         if (!Swimming || HopT > 0) { DrawAt(X, Y, cx, cy, Moving ? Frame : Holding ? 6 : t % 2.4f < 1.1f ? 5 : 0); return; }
         // swimming: only head & shoulders above the water, with ripples
         float bob = MathF.Sin(t * 4) * 0.8f;
-        People.Draw(Look, Face, 0, X - cx, Y - cy + 14 + bob, 19);
+        People.Draw(Look, Face, 0, X - cx, Y - cy + 14 + bob, 19, lean: Lean);
         float ph = (t * 1.2f) % 1f;
         Raylib.DrawEllipseLines((int)(X - cx), (int)(Y - 2 - cy), 7 + ph * 5, 2.5f + ph * 1.5f, new Color(235, 250, 255, (int)(200 * (1 - ph))));
         Raylib.DrawRectangle((int)(X - 7 - cx), (int)(Y - 2 - cy), 14, 1, new Color(235, 250, 255, 200));
@@ -298,10 +307,10 @@ public sealed class Player : Entity
         if (Squash > 0)
         {
             // a soft landing: a little shorter and wider
-            People.DrawIn(Look, Face, frame, new Rectangle((int)(x - cx) - 13, (int)(y - cy) - 31, 26, 33));
+            People.DrawIn(Look, Face, frame, new Rectangle((int)(x - cx) - 13, (int)(y - cy) - 31, 26, 33), lean: Lean);
             return;
         }
-        People.Draw(Look, Face, frame, x - cx, y - cy + bob);
+        People.Draw(Look, Face, frame, x - cx, y - cy + bob, lean: Lean);
     }
 
     public void Turn(float dx, float dy)

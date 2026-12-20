@@ -52,6 +52,7 @@ public static partial class Game
         Account.Load();
         Profile.SealOld();
         Cloud.Pull();
+        Updater.Check();
         if (!Account.SignedIn && !Settings.AskedAccount) { Settings.AskedAccount = true; Settings.Save(); Screen = new AccountScreen(welcome: true); }
         else Screen = new TitleScreen();
         while (Running && !Raylib.WindowShouldClose())

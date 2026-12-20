@@ -50,13 +50,19 @@ public static class People
     }
 
     /// <summary>Draws someone standing with their feet at (x, y). rows: how much of them shows, from the top.</summary>
-    public static void Draw(Look look, Dir dir, int pose, float x, float y, int rows = CH, Color? tint = null, bool kid = false) =>
-        Raylib.DrawTextureRec(Sheet(look, kid), new Rectangle(pose * CW, (int)dir * FH, CW, rows + Pad), new System.Numerics.Vector2(MathF.Floor(x) - CW / 2, MathF.Floor(y) - Foot - Pad), tint ?? Color.White);
+    /// <summary>
+    /// Which row of the sheet: the four straight views, then the diagonals (lean -1 or 1 while facing up or down):
+    /// 4 down-right, 5 up-right, 6 down-left, 7 up-left.
+    /// </summary>
+    public static int SheetRow(Dir dir, int lean) => lean == 0 || dir is Dir.Left or Dir.Right ? (int)dir : (dir == Dir.Down ? 4 : 5) + (lean < 0 ? 2 : 0);
 
-    public static void DrawIn(Look look, Dir dir, int pose, Rectangle dst, int rows = CH, Color? tint = null)
+    public static void Draw(Look look, Dir dir, int pose, float x, float y, int rows = CH, Color? tint = null, bool kid = false, int lean = 0) =>
+        Raylib.DrawTextureRec(Sheet(look, kid), new Rectangle(pose * CW, SheetRow(dir, lean) * FH, CW, rows + Pad), new System.Numerics.Vector2(MathF.Floor(x) - CW / 2, MathF.Floor(y) - Foot - Pad), tint ?? Color.White);
+
+    public static void DrawIn(Look look, Dir dir, int pose, Rectangle dst, int rows = CH, Color? tint = null, int lean = 0)
     {
         float k = dst.Height / rows;        // the spare rows on top go above the box, so everyone keeps their size
-        Raylib.DrawTexturePro(Sheet(look), new Rectangle(pose * CW, (int)dir * FH, CW, rows + Pad), new Rectangle(dst.X, dst.Y - Pad * k, dst.Width, dst.Height + Pad * k), System.Numerics.Vector2.Zero, 0, tint ?? Color.White);
+        Raylib.DrawTexturePro(Sheet(look), new Rectangle(pose * CW, SheetRow(dir, lean) * FH, CW, rows + Pad), new Rectangle(dst.X, dst.Y - Pad * k, dst.Width, dst.Height + Pad * k), System.Numerics.Vector2.Zero, 0, tint ?? Color.White);
     }
 
     public static Color FixedHatColor(string hat, Color chosen) => hat switch
@@ -95,17 +101,18 @@ public static class People
             L = look, Hair = new(Pal.Hex(look.HairColor)), Skin = new(Pal.Hex(look.Skin)), Shirt = new(Pal.Hex(look.Shirt)), Pants = new(Pal.Hex(look.Pants)),
             Hat = new(FixedHatColor(look.Hat, Pal.Hex(look.HatColor))),
         };
-        var sheet = new Canvas(CW * Poses, FH * 4);
-        for (int dir = 0; dir < 4; dir++)
+        var sheet = new Canvas(CW * Poses, FH * 8);
+        for (int dir = 0; dir < 8; dir++)
             for (int pose = 0; pose < Poses; pose++)
             {
-                var c = dir switch { 0 => Front(k, pose), 1 => Back(k, pose), _ => Side(k, pose) };
+                // 0 front, 1 back, 2-3 sides, then three-quarter views: 4 and 6 front, 5 and 7 back (6 and 7 mirrored)
+                var c = dir switch { 0 => Front(k, pose), 1 => Back(k, pose), 2 or 3 => Side(k, pose), 4 or 6 => Front(k, pose, true), _ => Back(k, pose, true) };
                 c = Widen(c, pose, look.Build);
                 if (kid) c = Shorter(c, pose);
                 var tall = new Canvas(CW, FH); tall.Blit(c, 0, Pad, false);
                 c = kid ? tall : Stretch(tall, pose, look.Height);
                 c = c.Outlined(Pal.Outline);
-                if (dir == 3) c = c.FlipH();
+                if (dir is 3 or 6 or 7) c = c.FlipH();
                 sheet.Blit(c, pose * CW, dir * FH, false);
             }
         return sheet;
@@ -342,7 +349,7 @@ public static class People
     // ------------------------------------------------------------------ heads
     static readonly (int, int, int)[] HeadRows = { (5, 9, 14), (6, 7, 16), (7, 6, 17), (8, 6, 17), (9, 6, 17), (10, 6, 17), (11, 6, 17), (12, 6, 17), (13, 7, 16), (14, 8, 15), (15, 10, 13) };
 
-    static Canvas Front(Kit k, int pose)
+    static Canvas Front(Kit k, int pose, bool turned = false)
     {
         var c = new Canvas(CW, CH);
         int dy = Bob(pose);
@@ -357,17 +364,28 @@ public static class People
         Rows(c, s.L, dy, (12, 7, 8), (9, 7, 9));
         // eyes with a glint, cheeks and a small smile
         var eye = Pal.Hex("2a2036");
-        foreach (int x in new[] { 8, 14 }) { Rows(c, eye, dy, (10, x, x + 1), (11, x, x + 1), (12, x, x + 1)); c.Set(x, 10 + dy, Pal.White); c.Set(x + 1, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f)); }
         var blush = Pal.Mix(s.M, Pal.Hex("f07070"), 0.42f);
-        Rows(c, blush, dy, (13, 7, 8), (13, 15, 16));
-        Rows(c, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 11, 12));
+        if (turned)
+        {
+            // turned to their left (our right): everything slides over, and the far eye is seen edge-on
+            Rows(c, eye, dy, (10, 10, 11), (11, 10, 11), (12, 10, 11), (10, 16, 16), (11, 16, 16), (12, 16, 16));
+            c.Set(10, 10 + dy, Pal.White); c.Set(11, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f));
+            Rows(c, blush, dy, (13, 8, 9));
+            Rows(c, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 13, 14));
+        }
+        else
+        {
+            foreach (int x in new[] { 8, 14 }) { Rows(c, eye, dy, (10, x, x + 1), (11, x, x + 1), (12, x, x + 1)); c.Set(x, 10 + dy, Pal.White); c.Set(x + 1, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f)); }
+            Rows(c, blush, dy, (13, 7, 8), (13, 15, 16));
+            Rows(c, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 11, 12));
+        }
         Extras(c, k, dy, 0);
         FrontHair(c, k, dy);
         Hat(c, k, dy, 0);
         return c;
     }
 
-    static Canvas Back(Kit k, int pose)
+    static Canvas Back(Kit k, int pose, bool turned = false)
     {
         var c = new Canvas(CW, CH);
         int dy = Bob(pose);
@@ -386,8 +404,18 @@ public static class People
         Crown(c, k, dy, true);
         if (k.L.Hair is "long" or "braids" or "curly" or "ponytail") BackHair(c, k, dy, false);
         TopHair(c, k, dy);
+        if (turned) Cheek(c, k, dy);
         Hat(c, k, dy, 1);
         return c;
+    }
+
+    /// <summary>Walking away and to one side, a sliver of cheek and ear shows past the hair.</summary>
+    static void Cheek(Canvas c, Kit k, int dy)
+    {
+        var s = k.Skin;
+        Rows(c, s.M, dy, (11, 16, 17), (12, 16, 17), (13, 15, 16));
+        Rows(c, s.D, dy, (14, 14, 15));
+        c.Set(17, 13 + dy, s.D);
     }
 
     /// <summary>The hair that hangs down behind the shoulders.</summary>

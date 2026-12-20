@@ -75,6 +75,7 @@ public class SettingsData
     public bool HadAccount { get; set; }          // someone signed in here before
     public bool AskedAccount { get; set; }        // the welcome window was shown
     public string SeenNotes { get; set; } = "";   // the last version whose patch notes were shown
+    public string SkipUpdate { get; set; } = "";  // a version the player said "not this one" to
     // quick-open keybinds (0 = none); defaults: § bag (I on Windows, which has no § key), B bestiary, comma map, J quests
     public int KeyBag { get; set; } = OperatingSystem.IsMacOS() ? Input.SectionKey : (int)KeyboardKey.I;
     public int KeyBestiary { get; set; } = (int)KeyboardKey.B;

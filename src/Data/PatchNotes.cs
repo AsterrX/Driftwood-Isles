@@ -13,6 +13,12 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.4.0", "20 Dec 2026", "Updates Itself", new[]
+        {
+            L("up", "Updates itself", "When a new version is out, the title screen asks. Say yes and the game downloads it, installs it and opens again."),
+            L("boot", "Diagonal walking", "Walk up-left, down-right and the rest: your angler turns to face the way you're going, and casts that way too."),
+            L("rod", "Rod in hand", "You hold the rod by its grip now, and the wind-up swings where you can see it."),
+        }),
         new("3.3.1", "20 Dec 2026", "Less Reading", new[]
         {
             L("book", "A shorter Guide", "Six tabs instead of twelve, with a few words under each picture."),

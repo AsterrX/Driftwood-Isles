@@ -341,7 +341,10 @@ public sealed partial class Session
             float l = MathF.Sqrt(mx * mx + my * my);
             float sp = (Pl.Swimming ? 42 : 76) * SpeedMult * (1 + Perk("boot"));
             float vx = mx / l * sp * dt, vy = my / l * sp * dt;
-            Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
+            // diagonals face up or down and lean to the side (a three-quarter view), except on a mountain path, which runs sideways
+            bool diag = mx != 0 && my != 0 && W.Peak.Side(Pl.X, Pl.Y) <= 0 && !InBoat;
+            Pl.Face = diag ? (my > 0 ? Dir.Down : Dir.Up) : mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
+            if (diag) Pl.Lean = Math.Sign(mx);
             // a mountain path climbs as you walk along it
             if (W.Peak.Side(Pl.X, Pl.Y) > 0)
             {

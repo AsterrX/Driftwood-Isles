@@ -73,7 +73,7 @@ public sealed class Ball : Entity
         float dx = X - pl.X, dy = Y - pl.Y + 1, d2 = dx * dx + dy * dy;
         if (!s.InBoat && pl.HopT <= 0 && pl.Moving && d2 < 10 * 10 && Z < 13)
         {
-            var dir = Player.Vec(pl.Face) * 0.8f + (d2 > 1 ? Vector2.Normalize(new Vector2(dx, dy)) * 0.35f : Vector2.Zero);
+            var dir = pl.FaceVec * 0.8f + (d2 > 1 ? Vector2.Normalize(new Vector2(dx, dy)) * 0.35f : Vector2.Zero);
             Kick(s, Vector2.Normalize(dir), 84, 84, true);
         }
         Idle += dt;

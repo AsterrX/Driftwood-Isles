@@ -64,6 +64,7 @@ public static partial class Tester
             var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Fun");
             g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
         }
+        if (quick == "update") { UpdateTest(); return; }
         if (quick == "promo") { Promo(); return; }
         if (quick == "trailer") { Trailer(); return; }
         if (quick == "clips") { Clips(); return; }
@@ -385,7 +386,25 @@ public static partial class Tester
             S.Fish.Bob = new Vector2(S.Pl.X + v.X, S.Pl.Y + v.Y); S.Fish.State = "wait"; S.Fish.T = 9; Frames(40); Crop($"r_{d}_3wait", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
             S.Fish.DebugStart(new FishItem { Fid = "sailfin_tuna", W = 4, Value = 150 }, new Vector2(S.Pl.X + v.X, S.Pl.Y + v.Y), "ocean"); Frames(30); Crop($"r_{d}_4reel", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
         }
+        // the diagonals: a three-quarter view, holding the rod and winding up
+        foreach (var (d, l) in new[] { (Dir.Down, 1), (Dir.Down, -1), (Dir.Up, 1), (Dir.Up, -1) })
+        {
+            S.Fish.Cancel(); S.Pl.Face = d; S.Pl.Lean = l; Frames(30); Crop($"r_diag_{d}{l}_0idle", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            Input.SimDown.Add(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Frames(52); Crop($"r_diag_{d}{l}_1charge", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            Input.SimDown.Remove(KeyboardKey.Space); Input.SimReleased.Add(KeyboardKey.Space); Frames(8);
+            Check(S.Fish.State != "idle" && MathF.Sign(S.Fish.Aim.X) == l, $"a diagonal cast goes {d} and to the side ({l})");
+        }
         S.Fish.Cancel(); S.Menu = null; S.Result = null;
+        // walking diagonally really does turn you that way
+        var sq = Sq; S.Pl.X = sq.X; S.Pl.Y = sq.Y;
+        foreach (var (kx, ky, name) in new[] { (KeyboardKey.D, KeyboardKey.W, "upright"), (KeyboardKey.A, KeyboardKey.W, "upleft"), (KeyboardKey.D, KeyboardKey.S, "downright"), (KeyboardKey.A, KeyboardKey.S, "downleft") })
+        {
+            Input.SimDown.Add(kx); Input.SimDown.Add(ky); Frames(14); Crop($"r_walk_{name}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            Input.SimDown.Clear(); Frames(4);
+            Check(S.Pl.Lean == (kx == KeyboardKey.D ? 1 : -1) && S.Pl.Face == (ky == KeyboardKey.W ? Dir.Up : Dir.Down), $"walking {name} leans that way");
+        }
+        Input.SimDown.Add(KeyboardKey.D); Frames(4); Input.SimDown.Clear(); Check(S.Pl.Lean == 0 && S.Pl.Face == Dir.Right, "walking straight again stops leaning");
+        S.Pl.X = Deck.X; S.Pl.Y = Deck.Y;
         // put away: on the back, or floating along for the magic ones
         int rodSlot = S.P.HotbarSel, empty = S.P.Hotbar.FindIndex(e => e == null || !e.StartsWith("rod:"));
         if (empty < 0) { empty = S.P.Hotbar.Count - 1; S.P.Hotbar[empty] = null; }
@@ -394,6 +413,8 @@ public static partial class Tester
             S.P.Rod = rid; S.P.HotbarSel = empty;
             foreach (var d in new[] { Dir.Down, Dir.Up, Dir.Left, Dir.Right })
             { S.Pl.Face = d; Frames(30); Crop($"r_{d}_5away_{rid}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4); }
+            foreach (var (d, l) in new[] { (Dir.Down, 1), (Dir.Up, -1) })
+            { S.Pl.Face = d; S.Pl.Lean = l; Frames(30); Crop($"r_diag_{d}{l}_5away_{rid}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4); }
         }
         S.P.Rod = "willow"; S.P.HotbarSel = rodSlot;
         foreach (var b in Items.Boats)
@@ -437,6 +458,27 @@ public static partial class Tester
         Frames(frames);
         Input.SimDown.Remove(k); Input.SimReleased.Add(k);
         Frames(1);
+    }
+
+    /// <summary>
+    /// The updater end to end, against a copy (DI_QUICK=update, DI_FAKE_VERSION=older, DI_UPDATE_TARGET=a spare .app):
+    /// finds the newest release, shows the card, downloads and checks it, and hands over to the script that swaps the app.
+    /// </summary>
+    static void UpdateTest()
+    {
+        Game.Screen = new TitleScreen();
+        Updater.Check();
+        for (int i = 0; i < 600 && Updater.State == "idle"; i++) { Thread.Sleep(50); Frames(1); }
+        Check(Updater.State == "found", $"a newer version is found ({Updater.Latest})");
+        Frames(5); Shot("u_found");
+        Updater.Start();
+        for (int i = 0; i < 6000 && Updater.State == "downloading"; i++) { Thread.Sleep(50); if (i == 40) { Frames(1); Shot("u_downloading"); } }
+        Frames(2); Shot("u_" + Updater.State);
+        Check(Updater.State == "installing", $"downloaded and checked ({Updater.Error})");
+        // the game only closes once the helper that swaps the app is running
+        for (int i = 0; i < 1200 && Game.Running && Updater.State == "installing"; i++) Thread.Sleep(50);
+        Check(!Game.Running, $"the game closes for the helper to swap it ({Updater.Error})");
+        Console.WriteLine(fails == 0 ? "UPDATE OK" : "UPDATE FAILED");
     }
 
     static void PatchNotesTest()
