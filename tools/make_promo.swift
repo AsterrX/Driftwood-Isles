@@ -1,7 +1,7 @@
 // Turns recorded promo frames into an MP4, using only what ships with macOS.
 //   swift tools/make_promo.swift <frames folder> <out.mp4>
 // The folder holds f00000.png... (480x270, 30 per second), scenes.txt ("name start count" per line) and music.wav.
-// Frames are scaled up 4x with hard pixel edges to 1920x1080, scenes dip briefly to black, and the music goes in as AAC.
+// Frames are scaled up by a whole number with hard pixel edges (to 1920x1080, or 1080x1920 for tall clips), scenes dip briefly to black, and the music goes in as AAC.
 import AVFoundation
 import CoreGraphics
 import ImageIO
@@ -9,7 +9,7 @@ import ImageIO
 let args = CommandLine.arguments
 guard args.count >= 3 else { print("usage: make_promo.swift <frames folder> <out.mp4>"); exit(1) }
 let dir = URL(fileURLWithPath: args[1]), out = URL(fileURLWithPath: args[2])
-let W = 1920, H = 1080, fps: Int32 = 30
+let fps: Int32 = 30
 
 // which frames start a new scene (a cut between two shots of the same screen doesn't count)
 var cuts = Set<Int>(), total = 0
@@ -23,6 +23,11 @@ if let text = try? String(contentsOf: dir.appendingPathComponent("scenes.txt"), 
     }
 }
 let frames = (try FileManager.default.contentsOfDirectory(atPath: dir.path)).filter { $0.hasPrefix("f") && $0.hasSuffix(".png") }.sorted()
+// scaled up by a whole number, so the long side is 1920: 480x270 becomes 1920x1080, a tall 360x640 becomes 1080x1920
+var W = 1920, H = 1080
+if let f = frames.first, let s = CGImageSourceCreateWithURL(dir.appendingPathComponent(f) as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) {
+    let k = max(1, 1920 / max(i.width, i.height)); W = i.width * k; H = i.height * k
+}
 if total == 0 { total = frames.count }
 
 /// How dark a frame is: a quick dip to black around each cut, a fade in at the start and out at the end.

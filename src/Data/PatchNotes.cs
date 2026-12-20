@@ -13,6 +13,12 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.2.1", "20 Dec 2026", "Rod on Your Back", new[]
+        {
+            L("rod", "Slung on your back", "Pick something else on your hotbar and your rod goes across your back like a sword, instead of vanishing."),
+            L("sparkle", "Floating rods", "Magic rods like the Phantom, Moon, Starlight and Leviathan float along beside you when you put them away."),
+            L("star", "A better grip", "A bigger wind-up over your shoulder when you charge a cast, and the bobber clips to the rod while you walk."),
+        }),
         new("3.2.0", "20 Dec 2026", "Fair Winds", new[]
         {
             L("hat", "Body types", "Pick slim, regular or broad, and short, regular or tall. Change it any time at the mirror."),

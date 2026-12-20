@@ -164,12 +164,15 @@ public static partial class Game
 
     /// <summary>The automated tester draws at a fixed size, whatever the window is.</summary>
     public static (int w, int h)? ForcedSize;
+    /// <summary>The tester's exact view in game pixels, even below the usual minimum (the tall TikTok clips).</summary>
+    public static (int w, int h)? ExactView;
     /// <summary>Drawn over everything each frame (the promo recorder's captions).</summary>
     public static Action Overlay;
 
     public static void Step(float dt)
     {
-        if (ForcedSize is (int fw, int fh)) SetView(fw, fh); else FitView();
+        if (ExactView is (int ew, int eh)) { if (VW != ew || VH != eh || Render.Final.Id == 0) { VW = ew; VH = eh; scale = 1; offset = Vector2.Zero; Render.Resize(); } }
+        else if (ForcedSize is (int fw, int fh)) SetView(fw, fh); else FitView();
         Input.Update(scale, offset);
         if (Raylib.IsKeyPressed(KeyboardKey.F11)) { Settings.Fullscreen = !Settings.Fullscreen; ApplyFullscreen(); }
         FollowFullscreen();
