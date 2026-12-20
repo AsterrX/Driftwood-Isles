@@ -43,7 +43,7 @@ public sealed partial class Fishing
 
     float PitchGoal() => State switch
     {
-        "charge" => 80 + Power * 72,
+        "charge" => 72 + Power * 54,      // wound up and back over the shoulder, not flat behind you
         "cast" => T < 0.1f ? 8 : 30,
         "wait" => nibble > 0 ? 28 : 34,
         "bite" => 24,
@@ -61,6 +61,56 @@ public sealed partial class Fishing
         bend += (b - bend) * Math.Min(1, dt * 16);
         // just carrying it: blend into the carrying pose (and quickly out of it when you start a cast)
         carry += ((State == "idle" ? 1 : 0) - carry) * Math.Min(1, dt * (State == "idle" ? 9 : 22));
+        // a magic rod you aren't using floats along after you
+        if (Rod != null && Floats)
+        {
+            var fg = FloatGoal();
+            if (Vector2.Distance(floatAt, fg) > 90) floatAt = fg;
+            floatAt += (fg - floatAt) * Math.Min(1, dt * 5);
+            if (!S.RodSelected && Util.Chance(dt * 2.5f))
+                S.Parts.Add(new Particle { X = floatAt.X + Util.Rand(-5, 5), Y = floatAt.Y + Util.Rand(-14, 8), Life = 0.6f, Max = 0.6f, C = Color.White, Kind = "glint" });
+        }
+    }
+
+    // ------------------------------------------------------------------ when it's put away
+    /// <summary>Rods with a bit of magic in them float beside you when you aren't holding them; the rest go on your back.</summary>
+    static readonly HashSet<string> Floaty = new() { "phantom", "moon", "abyss", "tidecaller", "starlight", "prism", "storm", "leviathan", "skyline" };
+    public bool Floats => Rod != null && Floaty.Contains(Rod.Id);
+    Vector2 floatAt;
+
+    Vector2 FloatGoal()
+    {
+        var side = S.Pl.Face switch { Dir.Down => new Vector2(14, -20), Dir.Up => new Vector2(-14, -20), Dir.Right => new Vector2(-15, -18), _ => new Vector2(15, -18) };
+        return new Vector2(S.Pl.X, S.Pl.Y - S.Pl.Lift - (S.Pl.Look?.Lift ?? 0)) + side + new Vector2(0, MathF.Sin(S.Time * 2.2f) * 2);
+    }
+
+    /// <summary>Slung across the back like a sword: the handle at one hip, the tip up past the other shoulder.</summary>
+    (Vector2 hand, Vector2 tip) Stowed()
+    {
+        var b = new Vector2(S.Pl.X, S.Pl.Y - S.Pl.Lift - (S.Pl.Look?.Lift ?? 0));
+        if (S.Pl.Moving) b.Y -= MathF.Abs(MathF.Sin(S.Time * 9.5f)) * 1f;
+        return S.Pl.Face switch
+        {
+            Dir.Down => (b + new Vector2(-10, -4), b + new Vector2(12, -36)),
+            Dir.Up => (b + new Vector2(10, -4), b + new Vector2(-12, -36)),
+            Dir.Right => (b + new Vector2(1, -5), b + new Vector2(-13, -35)),
+            _ => (b + new Vector2(-1, -5), b + new Vector2(13, -35)),
+        };
+    }
+
+    void DrawPutAway(Vector2 o)
+    {
+        if (Floats)
+        {
+            float wob = MathF.Sin(S.Time * 1.3f) * 3;
+            var hand = floatAt + new Vector2(-2, 11) - o; var tip = floatAt + new Vector2(3 + wob, -13) - o;
+            Raylib.DrawEllipse((int)(floatAt.X - o.X), (int)(S.Pl.Y - S.Pl.Lift - o.Y + 1), 5, 2, new Color(20, 20, 40, 60));     // its shadow on the ground
+            RodArt.DrawHeld(Rod, hand, Vector2.Lerp(hand, tip, 0.6f), tip, S.Time, false);
+            return;
+        }
+        var (h, t) = Stowed();
+        h -= o; t -= o;
+        RodArt.DrawHeld(Rod, h, Vector2.Lerp(h, t, 0.6f), t, S.Time, false);
     }
 
     Vector2 RodAim => State == "idle" ? Player.Vec(S.Pl.Face) : Aim;
@@ -128,24 +178,27 @@ public sealed partial class Fishing
         UpdatePose(dt);
     }
 
-    public bool RodBehind => Pose().behind;
+    public bool RodBehind => Rod != null && !S.RodSelected ? !Floats && S.Pl.Face != Dir.Up : Pose().behind;
 
     /// <summary>Draws the rod in the hands. Called before or after the player, depending on RodBehind.</summary>
     public void DrawRod(float cx, float cy)
     {
-        if (!S.RodSelected || S.Pl.Swimming || (S.InBoat && State == "idle")) return;
-        var (hand, mid, tip, _) = Pose();
         var o = new Vector2(cx, cy);
+        if (Rod == null || S.Pl.Swimming || (S.InBoat && State == "idle")) return;
+        if (!S.RodSelected) { DrawPutAway(o); return; }
+        var (hand, mid, tip, _) = Pose();
         hand -= o; mid -= o; tip -= o;
         RodArt.DrawHeld(Rod, hand, mid, tip, S.Time, State == "reel");
         if (State == "idle" && carry > 0.6f)
         {
-            // a short bit of line hanging from the tip, the bobber swinging under it
-            float swing = MathF.Sin(S.Time * (S.Pl.Moving ? 9 : 2.2f)) * (S.Pl.Moving ? 2.2f : 0.8f);
-            var end = tip + new Vector2(swing, 7);
-            Raylib.DrawLineV(tip, end, Pal.A(Pal.Hex(Rod.LineA), 170));
-            Raylib.DrawRectangle((int)end.X - 2, (int)end.Y - 1, 4, 5, Pal.Outline);
-            Raylib.DrawRectangle((int)end.X - 1, (int)end.Y, 2, 2, Pal.Red); Raylib.DrawRectangle((int)end.X - 1, (int)end.Y + 2, 2, 1, Color.White);
+            // the line runs back from the tip to the bobber, clipped to the rod just above the hand, sagging a little
+            var clip = Vector2.Lerp(hand, tip, 0.28f) + new Vector2(0, 1);
+            float sag = 2 + MathF.Sin(S.Time * (S.Pl.Moving ? 9 : 2.2f)) * (S.Pl.Moving ? 1.2f : 0.4f);
+            var lineCol = Pal.A(Pal.Hex(Rod.LineA), 150);
+            var halfway = Vector2.Lerp(tip, clip, 0.5f) + new Vector2(0, sag);
+            Raylib.DrawLineV(tip, halfway, lineCol); Raylib.DrawLineV(halfway, clip, lineCol);
+            Raylib.DrawRectangle((int)clip.X - 2, (int)clip.Y - 1, 4, 4, Pal.Outline);
+            Raylib.DrawRectangle((int)clip.X - 1, (int)clip.Y, 2, 1, Pal.Red); Raylib.DrawRectangle((int)clip.X - 1, (int)clip.Y + 1, 2, 1, Color.White);
         }
     }
 

@@ -4,7 +4,7 @@ using Raylib_cs;
 namespace Driftwood;
 
 /// <summary>
-/// Short tall clips for TikTok and the like (DI_QUICK=clips): the game as it is, at 360x640 game pixels (three times
+/// Short tall clips for TikTok and the like (DI_QUICK=clips): the game as it is, at 270x480 game pixels (four times
 /// that is 1080x1920). Each clip goes to its own folder under [shots]; DI_HOOKS=0 leaves out the line of text on top.
 /// swift tools/make_promo.swift [folder] [out.mp4] turns each one into a video.
 /// </summary>
@@ -66,145 +66,188 @@ public static partial class Tester
         Console.WriteLine($"CLIP {folder}: {recN} frames, {recN / 30f:0.0}s");
     }
 
+    /// <summary>A quick cast from where you stand: a short wind-up, and the line out.</summary>
+    static void QuickCast(Session S, int wind = 7, int fly = 12)
+    {
+        Hold(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Rec("cast", wind);
+        Hold(); Input.SimReleased.Add(KeyboardKey.Space); Rec("cast", fly);
+    }
+
+    /// <summary>Walks one way until close enough to who, then lets go of the keys.</summary>
+    static void RunTo(Session S, Vector2 to, float near, int most = 90)
+    {
+        for (int i = 0; i < most; i++)
+        {
+            var d = to - new Vector2(S.Pl.X, S.Pl.Y);
+            if (d.Length() < near) break;
+            var keys = new List<KeyboardKey>();
+            if (d.X > 3) keys.Add(KeyboardKey.D); if (d.X < -3) keys.Add(KeyboardKey.A);
+            if (d.Y > 3) keys.Add(KeyboardKey.S); if (d.Y < -3) keys.Add(KeyboardKey.W);
+            Hold(keys.ToArray()); Rec("run", 1);
+        }
+        Hold();
+    }
+
     static void Clips()
     {
         hooks = Environment.GetEnvironmentVariable("DI_HOOKS") != "0";
         string tag = hooks ? "" : "_clean";
-        Game.ExactView = (360, 640);
+        string only = Environment.GetEnvironmentVariable("DI_CLIP") ?? "";
+        bool Want(string n) => only == "" || only.Split(',').Contains(n);
+        Game.ExactView = (270, 480);   // four times that is 1080x1920, close enough to see faces
         Game.Overlay = DrawFx;
         Session.ShowReveals = false;
         captionTop = true;
         var S = ClipSession();
-
-        // ---- 1. a boot, then a legend
-        StartClip("tt_legend" + tag);
         var dock = Deck;
-        PlaceAt(S, dock + new Vector2(-14, -50), 6.4f);
-        Hook("cast #1");
-        var walk = new Walker(S, dock + new Vector2(-6, -24), dock);
-        Rec("walk", 50, _ => walk.Step());
-        Input.SimDown.Clear(); S.Pl.Face = Dir.Down; Rec("look", 10);
-        Hold(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Rec("cast", 20);
-        Hold(); Input.SimReleased.Add(KeyboardKey.Space); Rec("cast", 36);
-        S.Fish.DebugStart(new FishItem { Fid = "old_boot", W = 0.8f, Value = 2 }, S.Fish.Bob, "coast");
-        ReelLikeAPlayer(S, 40, 120);
-        Rec("boot", 34);
-        S.Result = null; S.Feel("dots"); Rec("dots", 34);
-        int legend0 = recN;
-        music.Add((0, legend0, Composer.Build("waves"), 0, 0.55f, 15, 4));
-        blackout = true; caption = null; Rec("cut", 4); blackout = false;
-        var l = Session.Legends[5];
-        if (!S.P.Rods.Contains("leviathan")) S.P.Rods.Add("leviathan");
-        S.P.Rod = "leviathan"; S.AddToHotbar("rod:leviathan", true, true);
-        if (!S.P.Boats.Contains("dragonboat")) S.P.Boats.Add("dragonboat");
-        S.P.Boat = "dragonboat"; S.Boat.Id = "dragonboat";
-        PlaceAt(S, new Vector2(l.X - 50, l.Y + 10), 20);
-        Put(S, l.X - 50, l.Y + 10, true); S.Boat.Heading = 0; S.Pl.Face = Dir.Right;
-        var mute = Snd.Heard; Snd.Heard = null; Frames(20); Snd.Heard = mute;
-        Flash(8); Hook("cast #47");
-        int boss0 = recN;
-        S.Fish.Boss = l; S.Fish.Aim = new(1, 0); S.Fish.DebugBoss(l, new Vector2(l.X + 20, l.Y));
-        Rec("rise", 2);
-        while (S.Fish.Rising && recN - boss0 < 200) Rec("rise", 1);
-        ReelLikeAPlayer(S, 130);
-        Rec("haul", 80);
-        music.Add((boss0, recN, Composer.Build("boss"), 0, 0.8f, 8, 24));
-        S.Result = null;
-        EndClip("tt_legend" + tag);
 
-        // ---- 2. a night on Lantern Isle, with fireworks
-        StartClip("tt_fireworks" + tag);
-        var gate = World.Spot("lantern", 0, 4);
-        PlaceAt(S, gate + new Vector2(10, 80), 21.5f, "clear", Dir.Up);
-        Hook("a night on Lantern Isle");
-        walk = new Walker(S, gate + new Vector2(-8, 44), gate + new Vector2(0, 10));
-        Rec("walk", 110, _ => walk.Step());
-        Input.SimDown.Clear(); S.Pl.Face = Dir.Up; Rec("look", 12);
-        int f0 = recN, rockets = 0;
-        Rec("fireworks", 230, i =>
+        // ---- 1. catch after catch, up the rarities, all the way to a Mythic
+        if (Want("combo"))
         {
-            if (rockets < 8 && recN - f0 >= rockets * 22 + (rockets > 4 ? 30 : 0))
+            StartClip("tt_combo" + tag);
+            var ladder = new[] { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+                .Select(r => FishData.All.Where(f => !f.Junk && f.Rarity == r).OrderBy(f => f.Id.GetHashCode() & 0xffff).First()).ToList();
+            if (!S.P.Rods.Contains("starlight")) S.P.Rods.Add("starlight");
+            S.P.Rod = "starlight"; S.AddToHotbar("rod:starlight", true, true);
+            PlaceAt(S, dock, 11, "clear", Dir.Down);
+            Hook("fishing until I get a MYTHIC");
+            for (int k = 0; k < ladder.Count; k++)
             {
-                float side = (rockets % 3 - 1) * 60;
-                S.Rockets.Add(new Rocket { X = S.Pl.X + side, Y = S.Pl.Y + 60, C = Pal.HSV(rockets * 0.19f, 0.7f, 1) });
-                Snd.PlayVar("launch", 0.08f);
-                if (rockets == 1) S.Feel("wow");
-                if (rockets == 6) S.Feel("heart");
-                rockets++;
+                var fd = ladder[k]; bool last = k == ladder.Count - 1;
+                QuickCast(S, k == 0 ? 10 : 6, k == 0 ? 14 : 10);
+                S.Fish.DebugStart(new FishItem { Fid = fd.Id, W = MathF.Round((fd.WMin + fd.WMax) * (last ? 0.8f : 0.5f), 2), Value = fd.Value, Mut = last ? "Shiny" : null }, S.Fish.Bob, "ocean");
+                ReelLikeAPlayer(S, last ? 70 : 14, last ? 200 : 60, i => { if (last) S.Shake = Math.Max(S.Shake, 0.08f + i * 0.002f); });
+                if (last) { Flash(10); S.Shake = 0.7f; S.Feel("wow"); Hook("MYTHIC!!"); }
+                else Hook($"#{k + 1}  {fd.Rarity}...");
+                Rec("card", last ? 75 : 16);
+                S.Result = null;
             }
-        });
-        music.Add((0, recN, Composer.Build("lantern"), 0, 0.85f, 10, 30));
-        EndClip("tt_fireworks" + tag);
-
-        // ---- 3. up the mountain, and the sled down
-        StartClip("tt_sled" + tag);
-        var m = S.W.Peak;
-        PlaceAt(S, m.Ledge(2, 0.85f), 13, "snow", Dir.Left); S.Climbing = 4;
-        Hook("climb all the way up...");
-        Rec("climb", 75, i => Hold(i < 64 ? new[] { KeyboardKey.A } : Array.Empty<KeyboardKey>()));
-        Hold();
-        var sled = S.W.Props.First(q => q.Kind == "sled");
-        PlaceAt(S, new Vector2(sled.X - 2, sled.Y + 10), 13, "snow", Dir.Up); S.Climbing = m.Legs - 1;
-        Flash(5); Hook("...then take the sled");
-        Rec("summit", 24);
-        Input.SimPressed.Add(KeyboardKey.E);
-        Rec("sled", 75);
-        S.Toasts.Clear();
-        Hook("wheee"); S.Feel("laugh"); Rec("bottom", 45);
-        music.Add((0, recN, CoralWithDrums(64), 0, 0.85f, 0, 20));
-        EndClip("tt_sled" + tag);
-
-        // ---- 4. a cosy morning: a cast, something shiny, and off to sea
-        StartClip("tt_cozy" + tag);
-        PlaceAt(S, dock + new Vector2(-14, -50), 7.2f);
-        Hook("a slow morning");
-        walk = new Walker(S, dock + new Vector2(-6, -24), dock);
-        Rec("walk", 50, _ => walk.Step());
-        Input.SimDown.Clear(); S.Pl.Face = Dir.Down; Rec("look", 10);
-        Hold(KeyboardKey.Space); Input.SimPressed.Add(KeyboardKey.Space); Rec("cast", 20);
-        Hold(); Input.SimReleased.Add(KeyboardKey.Space); Rec("cast", 40);
-        S.Fish.DebugStart(new FishItem { Fid = "moonlit_koi", W = 6.42f, Value = 140, Mut = "Shiny" }, S.Fish.Bob, "coast");
-        ReelLikeAPlayer(S, 90, 200);
-        Hook("ooh, shiny");
-        Rec("koi", 70);
-        S.Result = null; S.Feel("heart"); Rec("heart", 30);
-        var boat = Items.Boats.First(b => b.Id == "sailboat");
-        if (!S.P.Boats.Contains(boat.Id)) S.P.Boats.Add(boat.Id);
-        var sea = World.Spot("coral", -36, 18);
-        PlaceAt(S, sea, 8);
-        S.P.Boat = boat.Id; S.Boat.Id = boat.Id; S.P.InBoat = true; S.Boat.Occupied = true;
-        S.Boat.X = sea.X; S.Boat.Y = sea.Y; S.Boat.Heading = -0.5f; S.Boat.Vx = boat.Speed * 0.6f; S.Boat.Vy = -boat.Speed * 0.3f; S.Boat.Wake.Clear();
-        S.CamX = S.Boat.X - Game.VW / 2; S.CamY = S.Boat.Y - Game.VH / 2;
-        Flash(5); Hook("then off to sea");
-        Rec("sail", 120, i => Hold(i < 40 ? new[] { KeyboardKey.D, KeyboardKey.W } : i < 80 ? new[] { KeyboardKey.D } : new[] { KeyboardKey.D, KeyboardKey.S }));
-        Hold(); S.P.InBoat = false; S.Boat.Occupied = false;
-        music.Add((0, recN, Composer.Build("village"), 0, 0.85f, 15, 30));
-        EndClip("tt_cozy" + tag);
-
-        // ---- 5. a whistle-stop tour, one island per bar
-        StartClip("tt_islands" + tag);
-        var tour = new (string isle, float x, float y, float clock, string weather, string name)[]
-        {
-            ("willow", 0.5f, 0.45f, 10, "clear", "Willowmere"), ("coral", 0.5f, 0.5f, 17.5f, "clear", "Coral Cay"), ("frost", 0.5f, 0.7f, 13, "snow", "Frostpine"),
-            ("marsh", 0.5f, 0.5f, 8, "rain", "Mossy Marsh"), ("lantern", 0.5f, 0.5f, 21, "clear", "Lantern Isle"), ("starfall", 0, 14, 23, "starfall", "Starfall Atoll"),
-        };
-        int t0 = recN;
-        for (int k = 0; k < tour.Length; k++)
-        {
-            var (isle, x, y, clock, weather, name) = tour[k];
-            var at = World.Spot(isle, x, y);
-            PlaceAt(S, at, clock, weather, Dir.Right);
-            if (k > 0) Flash(4);
-            Hook(name);
-            walk = new Walker(S, at + new Vector2(30, k % 2 == 0 ? -12 : 12), at + new Vector2(70, 0));
-            int until = t0 + (int)MathF.Round((k + 1) * 4 * Beat104);
-            Rec("isle", until - recN, _ => { if (!walk.Done) walk.Step(); else Input.SimDown.Clear(); });
-            Input.SimDown.Clear();
+            S.Feel("heart"); Rec("end", 20);
+            music.Add((0, recN, CoralWithDrums(40), 0, 0.85f, 0, 20));
+            EndClip("tt_combo" + tag);
         }
-        music.Add((t0, recN, CoralWithDrums(tour.Length * 4 + 4), 0, 0.9f, 0, 14));
-        EndClip("tt_islands" + tag);
 
-        Game.Overlay = null; Game.ExactView = null; captionTop = false;
+        // ---- 2. a fish is a perfectly good bat
+        if (Want("bonk"))
+        {
+            StartClip("tt_bonk" + tag);
+            var ball = S.W.Balls[0]; ball.Reset(); ball.Z = 0; ball.Vz = 0; ball.Vx = ball.Vy = 0;
+            var bat = new FishItem { Uid = S.P.NextUid++, Fid = "manta_ray", W = 60, Value = 80 };
+            S.P.Bag.Add(bat); S.AddToHotbar("fish:" + bat.Uid, true, true); S.SelectSlot(S.P.Hotbar.IndexOf("fish:" + bat.Uid));
+            var start = new Vector2(ball.X - 80, ball.Y + 32);
+            var folk = S.W.Npcs.Where(n => n.Visible && n.Villager && !n.Small).Take(3).ToList();
+            for (int k = 0; k < folk.Count; k++)
+            {
+                var n = folk[k]; n.HomeX = n.X = start.X + 22 + k * 24; n.HomeY = n.Y = start.Y - 15; n.Roam = 0; n.Home = Dir.Down; n.GoHome();
+            }
+            PlaceAt(S, start, 15, "clear", Dir.Right);
+            foreach (var n in folk) { n.X = n.HomeX; n.Y = n.HomeY; n.Face = Dir.Down; }
+            Hook("when they won't stop talking");
+            Rec("look", 8);
+            foreach (var n in folk)
+            {
+                RunTo(S, new Vector2(n.X, n.Y + 15), 3, 40);
+                S.Pl.Face = Dir.Up; Input.SimPressed.Add(KeyboardKey.Space); Rec("bonk", 12);
+            }
+            Hook("and for my next trick");
+            RunTo(S, new Vector2(ball.X, ball.Y + 15), 3, 60);
+            S.Pl.Face = Dir.Up; Rec("aim", 6);
+            Input.SimPressed.Add(KeyboardKey.Space);
+            Rec("smash", 70);
+            S.Feel("laugh"); Rec("end", 16);
+            S.SelectSlot(S.P.Hotbar.FindIndex(h => h.StartsWith("rod:")));
+            music.Add((0, recN, Composer.Build("village"), 0, 0.85f, 0, 20));
+            EndClip("tt_bonk" + tag);
+        }
+
+        // ---- 3. a boat race, flat out
+        if (Want("race"))
+        {
+            StartClip("tt_race" + tag);
+            var c = S.Courses.First(q => q.Id == "coral");
+            S.P.Records.Remove("race_" + c.Id); S.P.Ghosts.Remove(c.Id); S.Race = null;
+            if (!S.P.Boats.Contains("gondola")) S.P.Boats.Add("gondola");
+            var s0 = c.Gates[0]; var back = Vector2.Normalize(c.Gates[0] - c.Gates[1]);
+            PlaceAt(S, s0 + back * 26, 16.5f);
+            S.P.Boat = S.Boat.Id = "gondola"; S.P.InBoat = true; S.Boat.Occupied = true;
+            S.Boat.X = s0.X + back.X * 26; S.Boat.Y = s0.Y + back.Y * 26; S.Boat.Vx = -back.X * 60; S.Boat.Vy = -back.Y * 60; S.Boat.Heading = MathF.Atan2(-back.Y, -back.X); S.Boat.Wind = 1; S.Boat.Wake.Clear();
+            S.Pl.X = S.Boat.X; S.Pl.Y = S.Boat.Y; S.CamX = S.Pl.X - Game.VW / 2; S.CamY = S.Pl.Y - Game.VH / 2;
+            Hook("can I beat the gold time?");
+            for (int i = 0; i < 90 && S.Race == null; i++) { if (S.RaceHere == c) S.AskRace(); Steer(S, s0); Rec("start", 1); }
+            recSteps = 3;
+            int r0 = recN;
+            while (S.Race != null && recN - r0 < 600) { Steer(S, c.Gates[S.Race.Next % c.Gates.Count]); Rec("race", 1); }
+            recSteps = 2; Input.SimDown.Clear();
+            float t = S.Record("race_" + c.Id);
+            if (t > 0) { Flash(6); Hook(c.Medal(t) >= 3 ? "GOLD." : $"{t:0.0}s - so close"); }
+            Rec("finish", 60);
+            S.P.InBoat = false; S.Boat.Occupied = false; S.Menu = null; S.Result = null;
+            music.Add((0, recN, CoralWithDrums(60), 0, 0.9f, 0, 20));
+            EndClip("tt_race" + tag);
+        }
+
+        // ---- 4. straight into a legend
+        if (Want("legend"))
+        {
+            StartClip("tt_legend" + tag);
+            var l = Session.Legends[5];
+            if (!S.P.Rods.Contains("leviathan")) S.P.Rods.Add("leviathan");
+            S.P.Rod = "leviathan"; S.AddToHotbar("rod:leviathan", true, true);
+            if (!S.P.Boats.Contains("dragonboat")) S.P.Boats.Add("dragonboat");
+            S.P.Boat = "dragonboat"; S.Boat.Id = "dragonboat";
+            PlaceAt(S, new Vector2(l.X - 50, l.Y + 10), 20);
+            Put(S, l.X - 50, l.Y + 10, true); S.Boat.Heading = 0; S.Pl.Face = Dir.Right;
+            var mute = Snd.Heard; Snd.Heard = null; Frames(20); Snd.Heard = mute;
+            Hook("it took 47 casts to find this thing");
+            int boss0 = recN;
+            S.Fish.Boss = l; S.Fish.Aim = new(1, 0); S.Fish.DebugBoss(l, new Vector2(l.X + 20, l.Y));
+            Rec("rise", 2);
+            recSteps = 3;
+            while (S.Fish.Rising && recN - boss0 < 140) Rec("rise", 1);
+            recSteps = 2;
+            Hook("DON'T LET GO");
+            ReelLikeAPlayer(S, 110, 300, i => { if (i % 24 == 0) S.Shake = Math.Max(S.Shake, 0.35f); });
+            Flash(8);
+            Rec("haul", 55);
+            music.Add((0, recN, Composer.Build("boss"), 0, 0.85f, 0, 24));
+            S.Result = null;
+            EndClip("tt_legend" + tag);
+        }
+
+        // ---- 5. the mountain at triple speed, then the sled
+        if (Want("sled"))
+        {
+            StartClip("tt_sled" + tag);
+            var m = S.W.Peak;
+            PlaceAt(S, m.Ledge(0, 0.1f), 13, "snow", Dir.Right); S.Climbing = 0;
+            Hook("speedrunning the mountain");
+            recSteps = 12;
+            int c0 = recN;
+            // along the front to the right, W round the back at the bend, along the back to the left, S out in front
+            everyStep = () =>
+            {
+                bool front = S.Climbing < 0 || S.Climbing % 2 == 0, top = S.Climbing == m.Legs - 1;
+                var keys = new List<KeyboardKey> { front ? KeyboardKey.D : KeyboardKey.A };
+                if (front && S.TurnWay == 1 && !top && S.Pl.X > m.Bx) keys.Add(KeyboardKey.W);
+                if (!front && S.TurnWay == 2 && S.Pl.X < m.Bx) keys.Add(KeyboardKey.S);
+                Hold(keys.ToArray());
+            };
+            while (recN - c0 < 170 && !m.AtSummit(S.Pl.X, S.Pl.Y)) Rec("climb", 1);
+            Console.WriteLine($"climbed in {recN - c0} frames, summit {m.AtSummit(S.Pl.X, S.Pl.Y)}, leg {S.Climbing}");
+            everyStep = null; recSteps = 2; Hold();
+            var sled = S.W.Props.First(q => q.Kind == "sled");
+            PlaceAt(S, new Vector2(sled.X - 2, sled.Y + 10), 13, "snow", Dir.Up); S.Climbing = m.Legs - 1;
+            Flash(5); Hook("the fast way down");
+            Rec("summit", 12);
+            Input.SimPressed.Add(KeyboardKey.E);
+            Rec("sled", 80);
+            S.Toasts.Clear();
+            S.Feel("laugh"); Rec("bottom", 30);
+            music.Add((0, recN, CoralWithDrums(48), 0, 0.85f, 0, 20));
+            EndClip("tt_sled" + tag);
+        }
+
+        Game.Overlay = null; Game.ExactView = null; captionTop = false; recSteps = 2;
         Console.WriteLine("CLIPS OK");
     }
 }

@@ -12,6 +12,10 @@ public static partial class Tester
     static string recDir; static int recN;
     static readonly List<string> sceneLog = new();
     static string caption; static int captionAt; static bool captionTop;
+    /// <summary>Game steps per recorded frame: 2 is real time at 30 fps, more is fast-forward.</summary>
+    static int recSteps = 2;
+    /// <summary>Called before every game step while recording (for steering at fast-forward).</summary>
+    static Action everyStep;
 
     static void RecTo(string folder) { recDir = Path.Combine(dir, folder); Directory.CreateDirectory(recDir); recN = 0; sceneLog.Clear(); }
 
@@ -22,7 +26,7 @@ public static partial class Tester
         for (int i = 0; i < n; i++)
         {
             each?.Invoke(i);
-            Game.Step(1 / 60f); Game.Step(1 / 60f);
+            for (int s = 0; s < recSteps; s++) { everyStep?.Invoke(); Game.Step(1 / 60f); }
             var img = Raylib.LoadImageFromTexture(Render.Final.Texture);
             Raylib.ImageFlipVertical(ref img);
             Raylib.ExportImage(img, Path.Combine(recDir, $"f{recN++:00000}.png"));

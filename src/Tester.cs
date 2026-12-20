@@ -371,6 +371,16 @@ public static partial class Tester
             S.Fish.DebugStart(new FishItem { Fid = "sailfin_tuna", W = 4, Value = 150 }, new Vector2(S.Pl.X + v.X, S.Pl.Y + v.Y), "ocean"); Frames(30); Crop($"r_{d}_4reel", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
         }
         S.Fish.Cancel(); S.Menu = null; S.Result = null;
+        // put away: on the back, or floating along for the magic ones
+        int rodSlot = S.P.HotbarSel, empty = S.P.Hotbar.FindIndex(e => e == null || !e.StartsWith("rod:"));
+        if (empty < 0) { empty = S.P.Hotbar.Count - 1; S.P.Hotbar[empty] = null; }
+        foreach (var rid in new[] { "willow", "phantom" })
+        {
+            S.P.Rod = rid; S.P.HotbarSel = empty;
+            foreach (var d in new[] { Dir.Down, Dir.Up, Dir.Left, Dir.Right })
+            { S.Pl.Face = d; Frames(30); Crop($"r_{d}_5away_{rid}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4); }
+        }
+        S.P.Rod = "willow"; S.P.HotbarSel = rodSlot;
         foreach (var b in Items.Boats)
         {
             S.P.Boats.Add(b.Id); S.P.Boat = b.Id; S.Boat.Id = b.Id; S.P.InBoat = true; S.Boat.Occupied = true;
