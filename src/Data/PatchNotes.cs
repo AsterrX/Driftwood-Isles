@@ -13,6 +13,13 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.4.1", "20 Dec 2026", "Smoother Steps", new[]
+        {
+            L("boot", "Diagonals that stick", "Stop walking diagonally and you keep facing that way, instead of snapping straight."),
+            L("shirt", "Tidier faces", "Walking at an angle, the whole face turns together, glasses and all, and long hair stays hair from behind."),
+            L("rod", "Rod at your side", "Walking diagonally, you carry the rod on the side you're heading."),
+            L("sparkle", "Floating rods follow", "Magic rods trail just behind you as you walk, and slip behind you when they're on the far side."),
+        }),
         new("3.4.0", "20 Dec 2026", "Updates Itself", new[]
         {
             L("up", "Updates itself", "When a new version is out, the title screen asks. Say yes and the game downloads it, installs it and opens again."),

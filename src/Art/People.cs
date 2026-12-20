@@ -362,24 +362,23 @@ public static class People
         Rows(c, s.M, dy, HeadRows);
         Rows(c, s.D, dy, (14, 13, 15), (15, 11, 13), (13, 16, 16), (12, 17, 17), (11, 17, 17), (10, 17, 17));
         Rows(c, s.L, dy, (12, 7, 8), (9, 7, 9));
-        // eyes with a glint, cheeks and a small smile
+        // eyes with a glint, cheeks and a small smile. Turned three-quarters (to our right), the whole face slides
+        // one pixel that way, glasses and beard with it, and stays on the head
         var eye = Pal.Hex("2a2036");
         var blush = Pal.Mix(s.M, Pal.Hex("f07070"), 0.42f);
-        if (turned)
+        var face = new Canvas(CW, CH);
+        foreach (int x in new[] { 8, 14 }) { Rows(face, eye, dy, (10, x, x + 1), (11, x, x + 1), (12, x, x + 1)); face.Set(x, 10 + dy, Pal.White); face.Set(x + 1, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f)); }
+        if (turned) Rows(face, blush, dy, (13, 7, 8), (13, 15, 15)); else Rows(face, blush, dy, (13, 7, 8), (13, 15, 16));
+        Rows(face, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 11, 12));
+        Extras(face, k, dy, 0);
+        int fx = turned ? 1 : 0;
+        for (int y = 0; y < CH; y++) for (int x = 0; x < CW; x++)
         {
-            // turned to their left (our right): everything slides over, and the far eye is seen edge-on
-            Rows(c, eye, dy, (10, 10, 11), (11, 10, 11), (12, 10, 11), (10, 16, 16), (11, 16, 16), (12, 16, 16));
-            c.Set(10, 10 + dy, Pal.White); c.Set(11, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f));
-            Rows(c, blush, dy, (13, 8, 9));
-            Rows(c, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 13, 14));
+            var col = face.Get(x, y);
+            if (col.A > 0 && (c.Solid(x + fx, y) || fx == 0)) c.Set(x + fx, y, col);
         }
-        else
-        {
-            foreach (int x in new[] { 8, 14 }) { Rows(c, eye, dy, (10, x, x + 1), (11, x, x + 1), (12, x, x + 1)); c.Set(x, 10 + dy, Pal.White); c.Set(x + 1, 12 + dy, Pal.Mix(eye, Pal.Hex("8a6ab0"), 0.6f)); }
-            Rows(c, blush, dy, (13, 7, 8), (13, 15, 16));
-            Rows(c, Pal.Mix(s.X, Pal.Hex("a04048"), 0.4f), dy, (14, 11, 12));
-        }
-        Extras(c, k, dy, 0);
+        // turned, the far side of the face is in shade
+        if (turned) Rows(c, s.D, dy, (11, 7, 7), (12, 7, 7), (13, 8, 8));
         FrontHair(c, k, dy);
         Hat(c, k, dy, 0);
         return c;
@@ -404,7 +403,7 @@ public static class People
         Crown(c, k, dy, true);
         if (k.L.Hair is "long" or "braids" or "curly" or "ponytail") BackHair(c, k, dy, false);
         TopHair(c, k, dy);
-        if (turned) Cheek(c, k, dy);
+        if (turned && k.L.Hair is not ("long" or "braids" or "curly" or "ponytail")) Cheek(c, k, dy);
         Hat(c, k, dy, 1);
         return c;
     }
@@ -413,9 +412,9 @@ public static class People
     static void Cheek(Canvas c, Kit k, int dy)
     {
         var s = k.Skin;
-        Rows(c, s.M, dy, (11, 16, 17), (12, 16, 17), (13, 15, 16));
-        Rows(c, s.D, dy, (14, 14, 15));
-        c.Set(17, 13 + dy, s.D);
+        Rows(c, s.M, dy, (12, 17, 17), (13, 16, 17));
+        Rows(c, s.D, dy, (14, 15, 15));
+        c.Set(17, 11 + dy, k.Hair.D);
     }
 
     /// <summary>The hair that hangs down behind the shoulders.</summary>

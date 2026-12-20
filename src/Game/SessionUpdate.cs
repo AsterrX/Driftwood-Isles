@@ -331,6 +331,7 @@ public sealed partial class Session
     Vector2 turnedAt = new(-999, -999);
     float dropT;
 
+    float diagT = 1;
     float SpeedMult => (P.CoffeeHours > 0 ? 1.3f : 1f) * (AdminMenu.Fast ? 3 : 1);
 
     void MovePlayer(float dt, int mx, int my)
@@ -343,8 +344,12 @@ public sealed partial class Session
             float vx = mx / l * sp * dt, vy = my / l * sp * dt;
             // diagonals face up or down and lean to the side (a three-quarter view), except on a mountain path, which runs sideways
             bool diag = mx != 0 && my != 0 && W.Peak.Side(Pl.X, Pl.Y) <= 0 && !InBoat;
-            Pl.Face = diag ? (my > 0 ? Dir.Down : Dir.Up) : mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
-            if (diag) Pl.Lean = Math.Sign(mx);
+            // letting go of a diagonal, one key always comes up a moment before the other: keep the diagonal facing
+            // for that moment instead of snapping to straight left, right, up or down
+            bool letGo = !diag && Pl.Lean != 0 && diagT < 0.12f && (mx == 0 ? my == (Pl.Face == Dir.Down ? 1 : -1) : mx == Pl.Lean);
+            if (diag) { diagT = 0; Pl.Face = my > 0 ? Dir.Down : Dir.Up; Pl.Lean = Math.Sign(mx); }
+            else if (letGo) diagT += dt;
+            else Pl.Face = mx != 0 ? (mx > 0 ? Dir.Right : Dir.Left) : (my > 0 ? Dir.Down : Dir.Up);
             // a mountain path climbs as you walk along it
             if (W.Peak.Side(Pl.X, Pl.Y) > 0)
             {
