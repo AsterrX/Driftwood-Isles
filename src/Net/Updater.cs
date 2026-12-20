@@ -65,8 +65,8 @@ public static class Updater
                 using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
                 var root = doc.RootElement;
                 string tag = root.GetProperty("tag_name").GetString()?.TrimStart('v');
-                if (tag == null || !Version.TryParse(tag, out var latest) || !Version.TryParse(Current, out var now) || latest <= now) return;
-                if (Game.Settings.SkipUpdate == tag) return;
+                if (tag == null || !Version.TryParse(tag, out var latest) || !Version.TryParse(Current, out var now) || latest <= now) { Console.WriteLine($"update check: {tag} is not newer than {Current}"); return; }
+                if (Game.Settings.SkipUpdate == tag) { Console.WriteLine($"update check: {tag} was skipped"); return; }
                 foreach (var a in root.GetProperty("assets").EnumerateArray())
                 {
                     string name = a.GetProperty("name").GetString(), url = a.GetProperty("browser_download_url").GetString();
@@ -77,7 +77,7 @@ public static class Updater
                 Latest = tag;
                 State = "found";
             }
-            catch { }
+            catch (Exception e) { Console.WriteLine("update check: " + e.Message); }
         });
     }
 
