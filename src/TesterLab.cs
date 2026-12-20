@@ -107,6 +107,7 @@ public static partial class Tester
         var S = ((PlayScreen)Game.Screen).S;
         S.Menu = null;
         Hud.Clean = Environment.GetEnvironmentVariable("DI_CLEAN") == "1";
+        if (Environment.GetEnvironmentVariable("DI_TALL") == "1") { Game.ForcedSize = (1080, 1920); Frames(2); }
         if (Environment.GetEnvironmentVariable("DI_SEALED") != "1") { foreach (var r in World.RegionIds) if (r != "") S.P.Visited.Add(r); S.P.SetFlag("open_trench"); }
         foreach (var one in list.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {

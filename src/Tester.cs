@@ -66,6 +66,7 @@ public static partial class Tester
         }
         if (quick == "promo") { Promo(); return; }
         if (quick == "trailer") { Trailer(); return; }
+        if (quick == "clips") { Clips(); return; }
         if (quick == "bodies") { Bodies(); return; }
         if (quick == "mountmap")
         {
