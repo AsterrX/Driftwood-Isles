@@ -23,6 +23,7 @@ public struct Moment
     public double T;             // their clock, in seconds
     public float X, Y, Lift, BoatX, BoatY, Heading, Power, AimX, AimY, BobX, BobY;
     public Dir Face;
+    public int Lean;             // walking diagonally: -1 left, 1 right
     public bool Moving, Swimming, InBoat, Boosting;
     public string Boat, Fishing, Hand;
     public int Gate;             // next race gate, 0 = not racing
@@ -95,7 +96,7 @@ public sealed class Friend
         float turn = MathF.IEEERemainder(b.Heading - a.Heading, MathF.PI * 2);
         p.Boat.Heading = MathF.IEEERemainder(a.Heading + turn * k, MathF.PI * 2);
         var c = k < 0.5f ? a : b;
-        p.Pl.Face = c.Face; p.Pl.Swimming = c.Swimming;
+        p.Pl.Face = c.Face; p.Pl.Lean = c.Lean; p.Pl.Swimming = c.Swimming;
         p.Pl.Moving = c.Moving && b.T > t - 0.5;
         p.Pl.Anim = p.Pl.Moving ? p.Pl.Anim + dt * 9.5f : 0;
         P.InBoat = p.Boat.Occupied = c.InBoat;
@@ -275,7 +276,7 @@ public sealed partial class Session
     {
         var held = HeldFish;
         string inHand = RodSelected ? "rod:" + Rod.Id : held != null ? $"fish:{held.Fid}:{held.W:0.##}:{held.Mut}" : "";
-        int flags = (Pl.Moving ? 1 : 0) | (Pl.Swimming ? 2 : 0) | (InBoat ? 4 : 0) | (Boat.Boosting ? 8 : 0);
+        int flags = (Pl.Moving ? 1 : 0) | (Pl.Swimming ? 2 : 0) | (InBoat ? 4 : 0) | (Boat.Boosting ? 8 : 0) | (Pl.Lean > 0 ? 16 : Pl.Lean < 0 ? 32 : 0);   // older copies ignore the lean bits
         var bob = Fish.State == "cast" ? Fish.CastTo : Fish.Bob;
         string now = string.Join('|', F(Pl.X), F(Pl.Y), F(Pl.Lift), (int)Pl.Face, flags, F(Boat.X), F(Boat.Y), MathF.Round(Boat.Heading, 2), Boat.Id,
             Fish.State, MathF.Round(Fish.Power, 2), MathF.Round(Fish.Aim.X, 2), MathF.Round(Fish.Aim.Y, 2), F(bob.X), F(bob.Y), inHand, Race?.Next ?? 0);
@@ -391,7 +392,7 @@ public sealed partial class Session
                 who.Add(new Moment
                 {
                     T = double.Parse(q[1]), X = Num(q[2], 0, FarX), Y = Num(q[3], 0, FarY), Lift = Num(q[4], 0, 30), Face = (Dir)Math.Clamp(int.Parse(q[5]), 0, 3),
-                    Moving = (flags & 1) != 0, Swimming = (flags & 2) != 0, InBoat = (flags & 4) != 0, Boosting = (flags & 8) != 0,
+                    Moving = (flags & 1) != 0, Swimming = (flags & 2) != 0, InBoat = (flags & 4) != 0, Boosting = (flags & 8) != 0, Lean = (flags & 16) != 0 ? 1 : (flags & 32) != 0 ? -1 : 0,
                     BoatX = Num(q[7], 0, FarX), BoatY = Num(q[8], 0, FarY), Heading = Num(q[9], -7, 7), Boat = Items.BoatById.ContainsKey(q[10]) ? q[10] : "rowboat",
                     Fishing = q[11] is "charge" or "cast" or "wait" or "bite" or "reel" ? q[11] : "idle", Power = Num(q[12], 0, 1), AimX = Num(q[13], -1, 1), AimY = Num(q[14], -1, 1),
                     BobX = Num(q[15], 0, FarX), BobY = Num(q[16], 0, FarY), Hand = q[17], Gate = (int)Num(q[18], 0, 50),

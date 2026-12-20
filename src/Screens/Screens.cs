@@ -41,9 +41,43 @@ public sealed class TitleScreen : IScreen
             return;
         }
         Logo.Draw(Game.VW * 0.05f, 18, t, 31);
+        if (UpdateCard()) return;
         Signpost(dt);
         if (Cloud.News != null) { Text.DrawOutlined(Cloud.News, Game.VW / 2, Game.VH - 26, Pal.Hex("ffe0a0"), Pal.Outline, 1, Align.Center); if (Input.Click) Cloud.News = null; }
         Text.DrawOutlined("v" + PatchNotes.Short(PatchNotes.Current), 5, Game.VH - 12, Pal.A(Pal.White, 170), Pal.A(Pal.Outline, 120));
+    }
+
+    /// <summary>
+    /// A new version is out: a card at the bottom left to update in place. Returns true while it's busy (the signpost waits).
+    /// </summary>
+    bool UpdateCard()
+    {
+        string st = Updater.State;
+        if (st is not ("found" or "downloading" or "installing" or "failed")) return false;
+        var r = new Rectangle(10, Game.VH - 66, 200, 50);
+        Ui.Panel(r, Style.Inset, false);
+        Pics.Icon("up", r.X + 14, r.Y + 14);
+        bool busy = st is "downloading" or "installing";
+        if (st == "found")
+        {
+            Text.Draw($"Version {PatchNotes.Short(Updater.Latest)} is out!", r.X + 26, r.Y + 8, Pal.Ink);
+            if (Ui.Button(new Rectangle(r.X + 8, r.Bottom() - 20, 84, 14), Updater.CanInstall ? "Update now" : "Get it")) { if (Updater.CanInstall) Updater.Start(); else Updater.OpenPage(); Snd.Play("click"); }
+            if (Ui.Button(new Rectangle(r.X + 96, r.Bottom() - 20, 46, 14), "Later")) Updater.Later(false);
+            if (Ui.Button(new Rectangle(r.X + 146, r.Bottom() - 20, 46, 14), "Skip")) Updater.Later(true);
+        }
+        else if (st == "downloading")
+        {
+            Text.Draw($"Downloading {PatchNotes.Short(Updater.Latest)}...  {Updater.Progress * 100:0}%", r.X + 26, r.Y + 8, Pal.Ink);
+            Ui.Bar(new Rectangle(r.X + 8, r.Bottom() - 18, r.Width - 16, 8), Updater.Progress, Pal.Green);
+        }
+        else if (st == "installing") Text.Draw("Installing. See you in a moment!", r.X + 26, r.Y + 8, Pal.Ink);
+        else
+        {
+            Text.DrawWrapped(Updater.Error ?? "Couldn't update.", r.X + 26, r.Y + 5, (int)r.Width - 32, Pal.Red, Text.LineH, 2);
+            if (Ui.Button(new Rectangle(r.X + 8, r.Bottom() - 20, 84, 14), "Try again")) Updater.Start();
+            if (Ui.Button(new Rectangle(r.X + 96, r.Bottom() - 20, 96, 14), "Website")) Updater.OpenPage();
+        }
+        return busy;
     }
 
     /// <summary>Boards nailed to an old mast. The first one is freshly painted.</summary>

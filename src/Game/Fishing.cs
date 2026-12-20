@@ -113,7 +113,7 @@ public sealed partial class Fishing
         RodArt.DrawHeld(Rod, h, Vector2.Lerp(h, t, 0.6f), t, S.Time, false);
     }
 
-    Vector2 RodAim => State == "idle" ? Player.Vec(S.Pl.Face) : Aim;
+    Vector2 RodAim => State == "idle" ? Player.Vec(S.Pl.Face) : Aim;   // carrying it ignores the lean: it stays at their side
 
     /// <summary>The hand, the middle of the rod and its tip, in world pixels, and whether it's on the far side of the body.</summary>
     (Vector2 hand, Vector2 mid, Vector2 tip, bool behind) Pose()
@@ -128,7 +128,7 @@ public sealed partial class Fishing
         float a = pitch * MathF.PI / 180, ahead = MathF.Cos(a), up = MathF.Sin(a);
         // facing us or away, the rod stays out to the side so the head and legs never hide it
         float lean = f is Dir.Down or Dir.Up ? 0.45f : 0;
-        if (f == Dir.Down) lean += 0.5f * Math.Max(0, -ahead);      // wound back over the shoulder, clear of the hat
+        if (f == Dir.Down) lean += 1.1f * Math.Max(0, -ahead);      // wound back over the shoulder, well clear of the hat
         // held out towards us it points down the screen; swung back behind someone facing away, it mostly rises
         bool backAway = f == Dir.Up && ahead < 0;
         float toUs = backAway ? 0 : Math.Max(0, ahead * aim.Y);
@@ -151,7 +151,7 @@ public sealed partial class Fishing
             var pull = Bob - tip;
             if (pull.LengthSquared() > 1) tip += Vector2.Normalize(pull) * bend;
         }
-        return (hand, mid, tip, carry > 0.5f ? f == Dir.Up : ahead * aim.Y < -0.12f);
+        return (hand, mid, tip, carry > 0.5f ? f == Dir.Up : ahead * aim.Y < -0.12f || (f is Dir.Left or Dir.Right && ahead < -0.1f));
     }
 
     Vector2 Tip() => Pose().tip;
@@ -222,6 +222,7 @@ public sealed partial class Fishing
         var (hand, mid, tip, _) = Pose();
         hand -= o; mid -= o; tip -= o;
         RodArt.DrawHeld(Rod, hand, mid, tip, S.Time, State == "reel");
+        Grip(hand);
         if (State == "idle" && carry > 0.6f)
         {
             // the line runs back from the tip to the bobber, clipped to the rod just above the hand, sagging a little
@@ -233,6 +234,17 @@ public sealed partial class Fishing
             Raylib.DrawRectangle((int)clip.X - 2, (int)clip.Y - 1, 4, 4, Pal.Outline);
             Raylib.DrawRectangle((int)clip.X - 1, (int)clip.Y, 2, 1, Pal.Red); Raylib.DrawRectangle((int)clip.X - 1, (int)clip.Y + 1, 2, 1, Color.White);
         }
+    }
+
+    /// <summary>A small fist round the handle, so the rod is held, not stuck on. Facing away, the body hides it.</summary>
+    void Grip(Vector2 at)
+    {
+        if (S.Pl.Face == Dir.Up || S.Pl.Look == null) return;
+        int x = (int)MathF.Round(at.X), y = (int)MathF.Round(at.Y);
+        var skin = Pal.Hex(S.Pl.Look.Skin);
+        Raylib.DrawRectangle(x - 2, y - 2, 4, 4, Pal.Outline);
+        Raylib.DrawRectangle(x - 1, y - 1, 2, 2, skin);
+        Raylib.DrawRectangle(x - 1, y - 1, 1, 1, Pal.Mix(skin, Color.White, 0.3f));
     }
 
     public void Cancel(string msg = null)
@@ -250,11 +262,11 @@ public sealed partial class Fishing
                 if (aimWorld.HasValue)
                 {
                     var d = aimWorld.Value - new Vector2(S.Pl.X, S.Pl.Y - 6);
-                    if (d.Length() < 1) d = Player.Vec(S.Pl.Face);
+                    if (d.Length() < 1) d = S.Pl.FaceVec;
                     Aim = Vector2.Normalize(d);
                     S.Pl.Turn(d.X, d.Y);
                 }
-                else Aim = Player.Vec(S.Pl.Face);
+                else Aim = S.Pl.FaceVec;
                 State = "charge"; T = 0; Power = 0;
                 break;
             case "wait":
