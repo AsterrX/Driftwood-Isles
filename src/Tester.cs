@@ -61,7 +61,7 @@ public static partial class Tester
         if (quick == "guide")
         {
             Game.StartSession(new Profile { Name = "Robin" }, 2); var gs = ((PlayScreen)Game.Screen).S; Frames(5);
-            var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Roam");
+            var g = new GuideMenu(gs); gs.Menu = g; int roam = Array.IndexOf(Guide.Tabs, "Fun");
             g.SetTab(roam); Frames(5); Shot("guide_roam"); Ui.ScrollTo("guide", 186); Frames(30); Shot("guide_roam_2"); return;
         }
         if (quick == "promo") { Promo(); return; }
@@ -242,7 +242,7 @@ public static partial class Tester
         Try("secret", () => { S.OnCatch(new CatchResult { Item = new FishItem { Fid = "megalodon", W = 15000, Value = 120000, Mut = "Celestial" }, Zone = "deep" }); S.ResultT = 1.6f; Frames(2); Shot("41_secret_result"); S.Result = null; });
         Try("enchant", () => { S.P.AddItem("relic", 3); S.P.Enchants["willow"] = "abyssal"; var m = new EnchantMenu(S); S.Menu = m; Frames(5); Shot("42_enchant"); S.Menu = null; });
         Try("bestiary_ocean", () => { var b = new BestiaryMenu(S); S.Menu = b; b.SetPage(5); Frames(5); Shot("43_bestiary_ocean"); S.Menu = null; });
-        Try("guide_ench", () => { var g = new GuideMenu(S); S.Menu = g; g.SetTab(4); Frames(5); Shot("44_guide_enchants"); S.Menu = null; });
+        Try("guide_ench", () => { var g = new GuideMenu(S); S.Menu = g; g.SetTab(Array.IndexOf(Guide.Tabs, "Gear")); Frames(5); Shot("44_guide_gear"); S.Menu = null; });
         Try("hotbar", () =>
         {
             S.Toasts.Clear();

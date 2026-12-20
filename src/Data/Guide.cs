@@ -3,7 +3,7 @@ namespace Driftwood;
 /// <summary>Guide tabs and island captions. The pictures are drawn in Game/GuideContent.cs.</summary>
 public static class Guide
 {
-    public static readonly string[] Tabs = { "Basics", "Fishing", "Rods", "Bait", "Enchants", "Isles", "Voyage", "Sky", "Mutations", "Boats", "Roam", "Fun" };
+    public static readonly string[] Tabs = { "Basics", "Fishing", "Gear", "Isles", "Legends", "Fun" };
 
     // tx, ty = where the picture is taken, in tiles from the middle of the island
     public static readonly (string name, string desc, string fish, int tx, int ty)[] Islands =

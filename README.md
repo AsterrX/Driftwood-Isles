@@ -8,9 +8,9 @@ Click the file for your computer to download the installer (all versions are on 
 
 | Computer | File | Needs |
 |---|---|---|
-| Windows | [**DriftwoodIsles-3.3.0-Windows-Setup.exe**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.0/DriftwoodIsles-3.3.0-Windows-Setup.exe) | 64-bit Windows 10 or newer |
-| Mac with an M chip | [**DriftwoodIsles-3.3.0-Mac-AppleSilicon.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.0/DriftwoodIsles-3.3.0-Mac-AppleSilicon.dmg) | macOS 14 or newer |
-| Mac with an Intel chip | [**DriftwoodIsles-3.3.0-Mac-Intel.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.0/DriftwoodIsles-3.3.0-Mac-Intel.dmg) | macOS 14 or newer |
+| Windows | [**DriftwoodIsles-3.3.1-Windows-Setup.exe**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.1/DriftwoodIsles-3.3.1-Windows-Setup.exe) | 64-bit Windows 10 or newer |
+| Mac with an M chip | [**DriftwoodIsles-3.3.1-Mac-AppleSilicon.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.1/DriftwoodIsles-3.3.1-Mac-AppleSilicon.dmg) | macOS 14 or newer |
+| Mac with an Intel chip | [**DriftwoodIsles-3.3.1-Mac-Intel.dmg**](https://github.com/AsterrX/Driftwood-Isles/releases/download/v3.3.1/DriftwoodIsles-3.3.1-Mac-Intel.dmg) | macOS 14 or newer |
 
 - **Windows:** run the setup file. If a blue "Windows protected your PC" box appears, click **More info**, then **Run anyway**.
 - **Mac:** open the `.dmg` and drag the game onto **Applications**. The first time you open it, macOS will say it can't check the app. Click **Done**, go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
