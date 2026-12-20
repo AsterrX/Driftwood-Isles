@@ -69,6 +69,25 @@ public static partial class Tester
         if (quick == "trailer") { Trailer(); return; }
         if (quick == "clips") { Clips(); return; }
         if (quick == "bodies") { Bodies(); return; }
+        if (quick == "faces")
+        {
+            // the eight views, standing and mid-step, for a few heads: zoomed so every pixel shows
+            var looks = new[] { new Look(), new Look { Hat = "none" }, new Look { Hat = "none", Hair = "long", HairColor = "e0a040" }, new Look { Hat = "none", Hair = "curly", HairColor = "3a2a2a", Skin = "8a5a3a" }, new Look { Hat = "none", Hair = "spiky", Extra = "glasses" } };
+            const int Z = 6; int[] poses = { 0, 1 }; int cw = People.CW, fh = People.FH;
+            var o = new Canvas(cw * 8 * poses.Length * Z, fh * looks.Length * Z);
+            for (int li = 0; li < looks.Length; li++)
+            {
+                var sh = People.BuildSheet(looks[li]);
+                for (int d = 0; d < 8; d++) for (int pi = 0; pi < poses.Length; pi++)
+                    for (int y = 0; y < fh; y++) for (int x = 0; x < cw; x++)
+                    {
+                        var col = sh.Get(poses[pi] * cw + x, d * fh + y); if (col.A == 0) col = new Color(200, 190, 170, 255);
+                        int ox = ((d * poses.Length + pi) * cw + x) * Z, oy = (li * fh + y) * Z;
+                        for (int j = 0; j < Z; j++) for (int i = 0; i < Z; i++) o.Set(ox + i, oy + j, col);
+                    }
+            }
+            o.SavePng(Path.Combine(dir, "faces.png")); return;
+        }
         if (quick == "mountmap")
         {
             Game.StartSession(new Profile { Name = "Robin" }, 2); var ms = ((PlayScreen)Game.Screen).S; Frames(5);
@@ -404,6 +423,11 @@ public static partial class Tester
             Check(S.Pl.Lean == (kx == KeyboardKey.D ? 1 : -1) && S.Pl.Face == (ky == KeyboardKey.W ? Dir.Up : Dir.Down), $"walking {name} leans that way");
         }
         Input.SimDown.Add(KeyboardKey.D); Frames(4); Input.SimDown.Clear(); Check(S.Pl.Lean == 0 && S.Pl.Face == Dir.Right, "walking straight again stops leaning");
+        // letting go of the keys a frame apart keeps the diagonal
+        Input.SimDown.Add(KeyboardKey.D); Input.SimDown.Add(KeyboardKey.S); Frames(10); Input.SimDown.Remove(KeyboardKey.S); Frames(3); Input.SimDown.Clear(); Frames(4);
+        Check(S.Pl.Lean == 1 && S.Pl.Face == Dir.Down, "letting go of S then D still faces down-right");
+        Input.SimDown.Add(KeyboardKey.D); Input.SimDown.Add(KeyboardKey.S); Frames(10); Input.SimDown.Remove(KeyboardKey.S); Frames(30); Input.SimDown.Clear();
+        Check(S.Pl.Lean == 0 && S.Pl.Face == Dir.Right, "keeping D held after a diagonal turns you right");
         S.Pl.X = Deck.X; S.Pl.Y = Deck.Y;
         // put away: on the back, or floating along for the magic ones
         int rodSlot = S.P.HotbarSel, empty = S.P.Hotbar.FindIndex(e => e == null || !e.StartsWith("rod:"));
@@ -416,6 +440,18 @@ public static partial class Tester
             foreach (var (d, l) in new[] { (Dir.Down, 1), (Dir.Up, -1) })
             { S.Pl.Face = d; S.Pl.Lean = l; Frames(30); Crop($"r_diag_{d}{l}_5away_{rid}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4); }
         }
+        // walking with a floating rod: it trails behind, and you're drawn over it when it's on the far side
+        S.P.Rod = "phantom"; S.P.HotbarSel = empty; S.Pl.X = sq.X; S.Pl.Y = sq.Y;
+        foreach (var (keys, name) in new[] { (new[] { KeyboardKey.S }, "down"), (new[] { KeyboardKey.W }, "up"), (new[] { KeyboardKey.D }, "right"), (new[] { KeyboardKey.A }, "left"), (new[] { KeyboardKey.D, KeyboardKey.S }, "downright"), (new[] { KeyboardKey.A, KeyboardKey.W }, "upleft") })
+        {
+            foreach (var k in keys) Input.SimDown.Add(k);
+            Frames(40); Crop($"r_float_walk_{name}", S, S.Pl.X, S.Pl.Y - 8, 64, 56, 4);
+            var v = S.Pl.FaceVec; var fa = S.Fish.FloatSpot;
+            Check(Vector2.Dot(fa - new Vector2(S.Pl.X, S.Pl.Y - 16), v) < 0, $"walking {name}, the floating rod trails behind");
+            Input.SimDown.Clear(); Frames(2);
+            S.Pl.X = sq.X; S.Pl.Y = sq.Y;
+        }
+        S.Pl.X = Deck.X; S.Pl.Y = Deck.Y;
         S.P.Rod = "willow"; S.P.HotbarSel = rodSlot;
         foreach (var b in Items.Boats)
         {

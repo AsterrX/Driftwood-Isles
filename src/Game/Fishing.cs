@@ -66,7 +66,7 @@ public sealed partial class Fishing
         {
             var fg = FloatGoal();
             if (Vector2.Distance(floatAt, fg) > 90) floatAt = fg;
-            floatAt += (fg - floatAt) * Math.Min(1, dt * 5);
+            floatAt += (fg - floatAt) * Math.Min(1, dt * (S.Pl.Moving ? 10 : 5));     // close behind while walking, drifting when you stop
             if (!S.RodSelected && Util.Chance(dt * 2.5f))
                 S.Parts.Add(new Particle { X = floatAt.X + Util.Rand(-5, 5), Y = floatAt.Y + Util.Rand(-14, 8), Life = 0.6f, Max = 0.6f, C = Color.White, Kind = "glint" });
         }
@@ -77,10 +77,23 @@ public sealed partial class Fishing
     static readonly HashSet<string> Floaty = new() { "phantom", "moon", "abyss", "tidecaller", "starlight", "prism", "storm", "leviathan", "skyline" };
     public bool Floats => Rod != null && Floaty.Contains(Rod.Id);
     Vector2 floatAt;
+    public Vector2 FloatSpot => floatAt;
+
+    /// <summary>The floating rod is on the far side of you, so you're drawn over it.</summary>
+    bool floatBehind;
 
     Vector2 FloatGoal()
     {
         var side = S.Pl.Face switch { Dir.Down => new Vector2(14, -20), Dir.Up => new Vector2(-14, -20), Dir.Right => new Vector2(-15, -18), _ => new Vector2(15, -18) };
+        floatBehind = false;
+        if (S.Pl.Moving)
+        {
+            // walking, it trails along behind you: over your shoulder going down, below and in front going up, at your back going sideways
+            var v = S.Pl.FaceVec;
+            float off = MathF.Abs(v.X) < 0.3f ? (v.Y > 0 ? 10 : -10) : 0;
+            side = new Vector2(-v.X * 7 + off, -20 - v.Y * 4);
+            floatBehind = v.Y > -0.3f;
+        }
         return new Vector2(S.Pl.X, S.Pl.Y - S.Pl.Lift - (S.Pl.Look?.Lift ?? 0)) + side + new Vector2(0, MathF.Sin(S.Time * 2.2f) * 2);
     }
 
@@ -121,25 +134,29 @@ public sealed partial class Fishing
         var body = S.Body;
         var f = S.Pl.Face;
         bool idle = State == "idle" || S.Pl.Moving;
+        int lean = f is Dir.Down or Dir.Up ? S.Pl.Lean : 0;
         var hand = body + (f switch { Dir.Down => new Vector2(idle ? 6 : 1, idle ? -7 : -8), Dir.Up => new Vector2(6, -9), Dir.Right => new Vector2(idle ? 1 : 5, idle ? -7 : -10), _ => new Vector2(idle ? -1 : -5, idle ? -7 : -10) });
+        // carried on a diagonal, it's in the hand on the side you're heading
+        if (lean != 0 && idle) hand = body + new Vector2(lean * (f == Dir.Up ? 6 : 5), f == Dir.Up ? -9 : -7);
         hand.Y += S.InBoat ? 5 : -3;        // sitting down or standing up
         hand.Y -= S.Pl.Look?.Lift ?? 0;     // taller anglers hold it higher
         var aim = RodAim;
         float a = pitch * MathF.PI / 180, ahead = MathF.Cos(a), up = MathF.Sin(a);
         // facing us or away, the rod stays out to the side so the head and legs never hide it
-        float lean = f is Dir.Down or Dir.Up ? 0.45f : 0;
-        if (f == Dir.Down) lean += 1.1f * Math.Max(0, -ahead);      // wound back over the shoulder, well clear of the hat
+        float side = f is Dir.Down or Dir.Up ? 0.45f : 0;
+        if (f == Dir.Down) side += 1.1f * Math.Max(0, -ahead);      // wound back over the shoulder, well clear of the hat
         // held out towards us it points down the screen; swung back behind someone facing away, it mostly rises
         bool backAway = f == Dir.Up && ahead < 0;
         float toUs = backAway ? 0 : Math.Max(0, ahead * aim.Y);
-        var dir = new Vector2(ahead * aim.X + lean, ahead * aim.Y * (backAway ? 0.3f : 0.8f) - up * (1 - 0.75f * toUs));
+        var dir = new Vector2(ahead * aim.X + side, ahead * aim.Y * (backAway ? 0.3f : 0.8f) - up * (1 - 0.75f * toUs));
         if (dir.LengthSquared() > 1) dir = Vector2.Normalize(dir);
         var rod = dir * RodLen;
         // carrying it: at your side, tip forward and up, swaying a little as you walk
         if (carry > 0.01f)
         {
             float sway = S.Pl.Moving ? MathF.Sin(S.Time * 11) * 0.07f : MathF.Sin(S.Time * 1.7f) * 0.025f;
-            var c = f switch { Dir.Right => new Vector2(0.74f, -0.67f), Dir.Left => new Vector2(-0.74f, -0.67f), _ => new Vector2(0.36f, -0.93f) };
+            var c = lean != 0 ? new Vector2(lean * (f == Dir.Up ? 0.55f : 0.7f), f == Dir.Up ? -0.83f : -0.71f)
+                : f switch { Dir.Right => new Vector2(0.74f, -0.67f), Dir.Left => new Vector2(-0.74f, -0.67f), _ => new Vector2(0.36f, -0.93f) };
             float cs = MathF.Cos(sway), sn = MathF.Sin(sway);
             c = new Vector2(c.X * cs - c.Y * sn, c.X * sn + c.Y * cs);
             rod = Vector2.Lerp(rod, c * 21, carry);
@@ -211,7 +228,7 @@ public sealed partial class Fishing
         Text.DrawOutlined(mark, r.CX(), r.Y + 2, Color.White, Pal.A(Pal.Outline, 0.8f), 1, Align.Center);
     }
 
-    public bool RodBehind => Rod != null && !S.RodSelected ? !Floats && S.Pl.Face != Dir.Up : Pose().behind;
+    public bool RodBehind => Rod != null && !S.RodSelected ? (Floats ? floatBehind : S.Pl.Face != Dir.Up) : Pose().behind;
 
     /// <summary>Draws the rod in the hands. Called before or after the player, depending on RodBehind.</summary>
     public void DrawRod(float cx, float cy)
