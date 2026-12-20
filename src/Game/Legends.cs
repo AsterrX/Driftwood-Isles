@@ -81,6 +81,10 @@ public sealed partial class Session
     /// <summary>The closest one in sight, for its name plate.</summary>
     public Legend LegendNear;
     public float LegendNearT;
+    /// <summary>The first time each legend shows itself, time stops for a moment while it introduces itself.</summary>
+    public Legend Omen;
+    public float OmenT;
+    public const float OmenLen = 2.7f;
 
     void UpdateLegends(float dt)
     {
@@ -98,7 +102,11 @@ public sealed partial class Session
             if (near != null)
             {
                 Snd.Play("bell", 0.5f, 0.7f); LegendNearT = 0; Shake = Math.Max(Shake, 0.2f);
-                if (!P.Flag("seen_" + near.Id)) { P.SetFlag("seen_" + near.Id); Toast("A Sea Legend! Cast right beside its shadow.", Pal.Gold, "trophy"); }
+                if (!P.Flag("seen_" + near.Id))
+                {
+                    P.SetFlag("seen_" + near.Id); Toast("A Sea Legend! Cast right beside its shadow.", Pal.Gold, "trophy");
+                    if (ShowReveals) { Omen = near; OmenT = 0; Snd.Hush(OmenLen + 1); Snd.Play("legend_omen"); }
+                }
             }
         }
         LegendNearT += dt;

@@ -178,6 +178,39 @@ public sealed partial class Fishing
         UpdatePose(dt);
     }
 
+    /// <summary>
+    /// The "!" over your head when something bites, in the colour of what's on the line: a plain one for the everyday
+    /// fish, coloured from uncommon up, a double one from epic, and a glow for the rarest.
+    /// </summary>
+    public static void BiteMark(float x, float y, string rarity, float t)
+    {
+        int tier = rarity == null ? 0 : Math.Max(0, Array.IndexOf(FishData.Rarities, rarity));
+        if (tier == 0) { Ui.Bubble(x, y, "!", Pal.Red); return; }      // common fish and junk: the old red one
+        var c = Pal.Rarity(rarity);
+        string mark = tier >= 3 ? "!!" : "!";
+        int w = Math.Max(9, Text.Width(mark) + 6);
+        var r = new Rectangle((int)(x - w / 2), (int)(y - 15), w, 11);
+        // the rare ones shine: a soft pulse round the bubble, and a few sparks from legendary up
+        if (tier >= 2)
+        {
+            float pulse = 0.5f + 0.5f * MathF.Sin(t * 10);
+            for (int i = 3; i >= 1; i--) Ui.RRect(r.Inflate(i + (int)(pulse * 2)), Pal.A(c, 0.13f * (4 - i) * (0.5f + 0.5f * pulse)));
+        }
+        if (tier >= 4)
+            for (int i = 0; i < 4; i++)
+            {
+                float a = t * 3 + i * MathF.PI / 2, d = 11 + MathF.Sin(t * 7 + i) * 2;
+                int sx = (int)(r.CX() + MathF.Cos(a) * d * 1.2f), sy = (int)(r.CY() + MathF.Sin(a) * d * 0.8f);
+                Raylib.DrawRectangle(sx, sy - 1, 1, 3, Pal.Mix(c, Color.White, 0.6f)); Raylib.DrawRectangle(sx - 1, sy, 3, 1, Pal.Mix(c, Color.White, 0.6f));
+            }
+        Ui.RRect(r.Inflate(1), Pal.Outline);
+        Ui.RRect(r, c);
+        Raylib.DrawRectangle((int)r.X + 2, (int)r.Y + 1, (int)r.Width - 4, 1, Pal.A(Color.White, 0.45f));   // a glint along the top
+        Raylib.DrawTriangle(new Vector2(x - 3, r.Bottom()), new Vector2(x, r.Bottom() + 4), new Vector2(x + 4, r.Bottom()), Pal.Outline);
+        Raylib.DrawTriangle(new Vector2(x - 2, r.Bottom() - 1), new Vector2(x, r.Bottom() + 2), new Vector2(x + 2, r.Bottom() - 1), c);
+        Text.DrawOutlined(mark, r.CX(), r.Y + 2, Color.White, Pal.A(Pal.Outline, 0.8f), 1, Align.Center);
+    }
+
     public bool RodBehind => Rod != null && !S.RodSelected ? !Floats && S.Pl.Face != Dir.Up : Pose().behind;
 
     /// <summary>Draws the rod in the hands. Called before or after the player, depending on RodBehind.</summary>
@@ -251,7 +284,7 @@ public sealed partial class Fishing
         State = "cast"; T = 0;
         Snd.PlayVar("cast", 0.06f);
         if (Rod.Id == "duck") Snd.PlayVar("quack", 0.1f, 0.5f);
-        if (Perfect) S.FloatAt("Perfect!", S.Pl.X, S.Pl.Y - 44, Pal.Gold);
+        if (Perfect) { S.FloatAt("Perfect!", S.Pl.X, S.Pl.Y - 44, Pal.Gold); S.P.AddStat("perfects"); }
     }
 
     void Land()
@@ -503,7 +536,9 @@ public sealed partial class Fishing
                 {
                     Catch = Roll();
                     State = "bite"; T = 1.15f;
-                    Snd.Play("bite");
+                    int tier = Math.Max(0, Array.IndexOf(FishData.Rarities, FishData.ById[Catch.Fid].Rarity));
+                    Snd.Play("bite", 1 + Math.Min(tier, 5) * 0.05f);
+                    if (tier >= 4) Snd.Play("sparkle", 1.1f, 0.6f);
                     Splash(Bob, new Color(235, 250, 255, 255));
                     if (Rod.Ability == "Auto-Hook") StartReel();
                 }
@@ -772,7 +807,7 @@ public sealed partial class Fishing
         else if (State == "bite")
         {
             int bounce = (int)(MathF.Abs(MathF.Sin(t * 14)) * 3);
-            Ui.Bubble(px, py - 24 - bounce, "!", Pal.Red);
+            BiteMark(px, py - 24 - bounce, Catch == null ? null : FishData.ById[Catch.Fid].Rarity, t);
         }
         if (zoneLabel > 0 && !Hud.Clean && Zone != null && State is not ("idle" or "charge" or "haul") && !Rising)
         {

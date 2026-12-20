@@ -209,6 +209,12 @@ public static class Hud
     {
         var P = s.P;
         if (s.Fish.Cinematic) { s.Fish.DrawCinema(s.Time); return; }
+        if (s.Omen is Legend om)
+        {
+            var (_, colour) = Fishing.Legendary(om.Id);
+            Fishing.Showcase(om.Fish, s.OmenT, Session.OmenLen, s.Time, Pal.Hex(colour), "SEA LEGEND", $"Circles {om.Near}", true);
+            return;
+        }
         if (Clean) { if (s.Result != null) DrawResult(s); return; }
         bool play = s.Menu == null && s.Result == null;
         // ---------------- level & coins
@@ -217,6 +223,7 @@ public static class Hud
         Ui.Panel(cr, Style.Paper);
         Pics.Icon("coin", cr.X + 18, cr.CY());
         Text.Draw(coins, cr.X + 27, cr.Y + 5, Pal.Ink);
+        DrawNextRod(s, cr);
         LevelBadge(17, 17, s);
         if (s.PerkPoints > 0) Pics.Icon("up", 28, 27 + (int)(MathF.Abs(MathF.Sin(s.Time * 4)) * -3));
         if (Input.Hover(LevelRect))
@@ -259,6 +266,31 @@ public static class Hud
         DrawLegendPlate(s);
         DrawToasts(s);
         if (s.Result != null) DrawResult(s);
+    }
+
+    static string readyRod;
+    /// <summary>Beside your coins: the next rod worth saving for, and how close you are. Its name and shop are on hover.</summary>
+    static void DrawNextRod(Session s, Rectangle coins)
+    {
+        var rod = Items.NextRod(s.P);
+        if (rod == null || !s.P.Flag("intro")) return;
+        float k = Math.Min(1, s.P.Coins / (float)rod.Price); bool ready = k >= 1;
+        var r = new Rectangle(coins.Right() + 3, coins.Y, 50, coins.Height);
+        Ui.Panel(r, Style.Dark, false);
+        Pics.Rod(rod.Id, r.X + 9, r.CY());
+        var bar = new Rectangle(r.X + 19, r.CY() - 1, r.Width - 25, 3);
+        var c = ready ? Pal.Mix(Pal.Gold, Color.White, 0.5f + 0.5f * MathF.Sin(s.Time * 6)) : Pal.Gold;
+        Ui.Bar(bar, k, c);
+        if (ready)
+        {
+            Pics.Icon("excl", r.Right() - 3, r.Y + 2 + (int)(MathF.Sin(s.Time * 5) * 1.5f));
+            if (readyRod != rod.Id) { if (s.Time > 3) { s.Toast($"You can afford the {rod.Name}!", Pal.Gold, "rod"); Snd.Play("sparkle", 1.2f, 0.5f); } readyRod = rod.Id; }
+        }
+        else if (readyRod == rod.Id) readyRod = null;
+        if (Input.Hover(r))
+            Ui.Tooltip(rod.Shop == "hidden"
+                ? $"Next rod: {rod.Name}  {(ready ? "ready to buy!" : Util.Coins(rod.Price - s.P.Coins) + " to go")}\nSold somewhere secret: {rod.SecretHint}"
+                : $"Next rod: {rod.Name}  {(ready ? "ready to buy!" : Util.Coins(rod.Price - s.P.Coins) + " to go")}\nFrom {Items.ShopName(rod.Shop)}");
     }
 
     static float promptT;
@@ -563,9 +595,12 @@ public static class Hud
         var f = FishData.ById[c.Item.Fid];
         int W = 236, H = 134;
         float t = s.ResultT;
-        float pop = Math.Min(1, t / 0.18f);
-        var r = new Rectangle((Game.VW - W) / 2, (Game.VH - H) / 2 - 22 + (int)((1 - pop) * 20), W, H);
+        int tier = c.Snapped || f.Junk ? 0 : Math.Max(0, Array.IndexOf(FishData.Rarities, f.Rarity));
+        // the card springs up, overshooting a little for the good ones
+        float pop = Math.Min(1, t / (tier >= 2 ? 0.26f : 0.18f)), back = tier >= 2 ? 1 + 2.4f * MathF.Pow(pop - 1, 3) + 1.4f * MathF.Pow(pop - 1, 2) : pop;
+        var r = new Rectangle((Game.VW - W) / 2, (Game.VH - H) / 2 - 22 + (int)((1 - back) * 20), W, H);
         bool top = f.Rarity is "Mythic" or "Exotic" or "Secret";
+        if (tier >= 2) Reveal(s, r, tier, Pal.Rarity(f.Rarity), t);
         if (top && !c.Snapped) Aura(r.CX(), r.Y + 50, 120, f.Rarity, t);
         Ui.Panel(r);
         var rc = c.Snapped ? Pal.Red : Pal.Rarity(f.Rarity);
@@ -601,9 +636,9 @@ public static class Hud
             string name = (c.Item.Mut != null ? c.Item.Mut + " " : "") + f.Name;
             Text.Draw(Text.Fit(name, W - 16), r.CX(), r.Y + 82, Pal.OnPaper(rc), 1, Align.Center);
             // how rare, how heavy, how much
-            int tier = Array.IndexOf(FishData.Rarities, f.Rarity);
-            if (tier >= 0)
-                for (int i = 0; i <= tier; i++) Raylib.DrawPoly(new Vector2((int)r.CX() - tier * 4 + i * 8, r.Y + 96), 4, t * 3 > i ? 3.5f : 1, 0, Pal.OnPaper(rc));
+            int stars = Array.IndexOf(FishData.Rarities, f.Rarity);
+            if (stars >= 0)
+                for (int i = 0; i <= stars; i++) Raylib.DrawPoly(new Vector2((int)r.CX() - stars * 4 + i * 8, r.Y + 96), 4, t * 3 > i ? 3.5f : 1, 0, Pal.OnPaper(rc));
             float by = r.Y + 109;
             string kg = Util.Kg(c.Item.W), val = c.Item.Value.ToString(), xp = "+" + c.Xp;
             float x = r.CX() - (Text.Width(kg) + Text.Width(val) + Text.Width(xp) + 3 * 13 + 24) / 2f;
@@ -624,7 +659,66 @@ public static class Hud
             }
             if (c.Record) Pics.Icon("trophy", r.X + 16, r.Y + 18 + (int)(MathF.Sin(t * 5) * 1.5f), 2);
         }
+        if (tier >= 3) Shine(r, t - 0.2f);
         if (!Clean && t > 0.5f && ((int)(t * 2)) % 2 == 0) Text.Draw("SPACE", r.CX(), r.Bottom() + 4, Pal.White, 1, Align.Center);
+    }
+
+    /// <summary>
+    /// What goes on behind the card for a good catch, more of it the rarer the fish: rings going out, from epic
+    /// up slow rays of light, and from legendary up a flash of white as it lands.
+    /// </summary>
+    static void Reveal(Session s, Rectangle r, int tier, Color c, float t)
+    {
+        float cx = r.CX(), cy = r.Y + 50;
+        if (tier >= 4 && t < 0.14f) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, Pal.A(Color.White, 0.5f * (1 - t / 0.14f)));
+        if (tier >= 3 && tier < 5)
+        {
+            float a = Math.Clamp(t / 0.35f, 0, 1) * (tier >= 4 ? 0.2f : 0.14f);
+            int n = tier >= 4 ? 10 : 8;
+            for (int i = 0; i < n; i++)
+            {
+                float ang = t * 0.4f + i * MathF.Tau / n, l = 150 + (i % 2) * 40;
+                var p0 = new Vector2(cx, cy);
+                Raylib.DrawTriangle(p0, p0 + new Vector2(MathF.Cos(ang + 0.13f), MathF.Sin(ang + 0.13f)) * l, p0 + new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * l, Pal.A(c, a));
+            }
+        }
+        int rings = tier >= 4 ? 3 : tier >= 3 ? 2 : 1;
+        for (int i = 0; i < rings; i++)
+        {
+            float k = (t - i * 0.12f) / 0.7f; if (k is < 0 or > 1) continue;
+            float e = 1 - MathF.Pow(1 - k, 2.2f), rad = 30 + e * (tier >= 4 ? 230 : 170);
+            for (int w = 0; w < 3; w++) Raylib.DrawCircleLines((int)cx, (int)cy, rad + w, Pal.A(w == 1 ? Pal.Mix(c, Color.White, 0.5f) : c, (1 - k) * 0.8f));
+        }
+        // a few sparks thrown out from it
+        if (tier >= 3)
+            for (int i = 0; i < 14; i++)
+            {
+                float k = (t - Util.Hash01(i, 1, 9) * 0.25f) / 0.9f; if (k is < 0 or > 1) continue;
+                float ang = Util.Hash01(i, 2, 9) * MathF.Tau, d = (40 + Util.Hash01(i, 3, 9) * 110) * (1 - MathF.Pow(1 - k, 2));
+                int sx = (int)(cx + MathF.Cos(ang) * d * 1.3f), sy = (int)(cy + MathF.Sin(ang) * d * 0.8f + k * k * 20);
+                var sc = Pal.A(i % 3 == 0 ? Color.White : Pal.Mix(c, Color.White, 0.3f), 1 - k);
+                Raylib.DrawRectangle(sx, sy - 1, 1, 3, sc); Raylib.DrawRectangle(sx - 1, sy, 3, 1, sc);
+            }
+    }
+
+    /// <summary>A gleam running across the card, once.</summary>
+    static void Shine(Rectangle r, float t)
+    {
+        float k = t / 0.45f; if (k is < 0 or > 1) return;
+        Raylib.BeginScissorMode((int)r.X + 3, (int)r.Y + 3, (int)r.Width - 6, (int)r.Height - 6);
+        float x = r.X - 40 + (r.Width + 80) * k;
+        for (int i = 0; i < 3; i++)
+        {
+            float w = i == 1 ? 10 : 4, off = i == 0 ? -9 : i == 2 ? 13 : 0;
+            Quad(new(x + off, r.Y), new(x + off + w, r.Y), new(x + off + w - 30, r.Bottom()), new(x + off - 30, r.Bottom()), Pal.A(Color.White, i == 1 ? 0.32f : 0.18f));
+        }
+        Raylib.EndScissorMode();
+    }
+
+    static void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col)
+    {
+        Raylib.DrawTriangle(a, c, b, col); Raylib.DrawTriangle(a, d, c, col);
+        Raylib.DrawTriangle(a, b, c, col); Raylib.DrawTriangle(a, c, d, col);
     }
 
     /// <summary>Labels drawn over the lit scene (names, interaction bubbles).</summary>

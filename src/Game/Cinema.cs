@@ -15,8 +15,10 @@ public sealed partial class Fishing
     public float HaulT;
     CatchResult haul;
     bool haulBoss;
-    const float BossPull = 0.75f, BossFly = 1.75f;
-    float HaulLen => haulBoss ? BossPull + BossFly : Grand ? 0.85f : 0.55f;
+    const float BossPull = 0.75f, BossFly = 1.75f, BossShow = 3.4f;
+    float HaulLen => haulBoss ? BossPull + BossFly + BossShow : Grand ? 0.85f : 0.55f;
+    /// <summary>Seconds into the beaten legend's big moment, its name and all (negative before it).</summary>
+    float ShowT => HaulT - BossPull - BossFly;
     bool Grand => haul != null && FishData.ById[haul.Item.Fid].Rarity is "Legendary" or "Mythic" or "Exotic" or "Secret";
     /// <summary>The player only watches for a moment.</summary>
     public bool Playing => Rising || State == "haul";
@@ -85,7 +87,11 @@ public sealed partial class Fishing
     public void Skip()
     {
         if (Rising && RiseT > 0.35f && RiseT < Burst1 - 0.05f && S.P.Flag("rise_" + Boss?.Id)) RiseT = Burst1 - 0.05f;
-        else if (State == "haul" && HaulT > 0.3f) HaulT = Math.Max(HaulT, HaulLen - 0.05f);
+        else if (State == "haul" && HaulT > 0.3f)
+        {
+            if (haulBoss && ShowT < 0) HaulT = BossPull + BossFly - 0.02f;     // to the good part
+            else if (!haulBoss || ShowT > 1.4f) HaulT = Math.Max(HaulT, HaulLen - 0.05f);
+        }
     }
 
     // ------------------------------------------------------------------ the catch
@@ -105,8 +111,16 @@ public sealed partial class Fishing
             var glow = Pal.Hex(Legendary(Boss.Id).colour);
             if (HaulT < BossPull) { S.Shake = Math.Max(S.Shake, 0.06f + HaulT * 0.25f); if (Util.Chance(dt * 40)) Splash(Bob + new Vector2(Util.Rand(-30, 30), Util.Rand(-8, 8)), new Color(235, 250, 255, 255)); }
             if (before < BossPull && HaulT >= BossPull) { Snd.Play("roar", 1.15f); Snd.Play("splash", 0.45f); S.Shake = 1; Spray(110, glow); }
+            float show0 = BossPull + BossFly;
+            if (before < show0 && HaulT >= show0) { Snd.Hush(BossShow + 1.5f); Snd.Play("legend_sting"); }
         }
-        else if (Util.Chance(dt * 50)) { var p = HaulAt(out _); S.Parts.Add(new Particle { X = p.X + Util.Rand(-5, 5), Y = p.Y + 4, Vy = 10, G = 140, Life = 0.45f, Max = 0.45f, C = Grand && Util.Chance(0.5) ? Pal.Rarity(FishData.ById[haul.Item.Fid].Rarity) : new Color(225, 246, 255, 255), Kind = "drop" }); }
+        else
+        {
+            var p = HaulAt(out _); var fd = FishData.ById[haul.Item.Fid]; int tier = fd.Junk ? 0 : Array.IndexOf(FishData.Rarities, fd.Rarity);
+            if (Util.Chance(dt * 50)) S.Parts.Add(new Particle { X = p.X + Util.Rand(-5, 5), Y = p.Y + 4, Vy = 10, G = 140, Life = 0.45f, Max = 0.45f, C = tier >= 2 && Util.Chance(0.5) ? Pal.Rarity(fd.Rarity) : new Color(225, 246, 255, 255), Kind = "drop" });
+            // the good ones leave a trail of glints in their colour
+            if (tier >= 2 && Util.Chance(dt * (10 + tier * 8))) S.Parts.Add(new Particle { X = p.X + Util.Rand(-8, 8), Y = p.Y + Util.Rand(-6, 6), Life = 0.5f, Max = 0.5f, C = Pal.Mix(Pal.Rarity(fd.Rarity), Color.White, 0.35f), Kind = "glint" });
+        }
         if (HaulT < HaulLen) return;
         var c = haul; haul = null; State = "idle"; Catch = null; Boss = null; HaulT = 0;
         S.OnCatch(c);
@@ -202,6 +216,7 @@ public sealed partial class Fishing
         if (Rising) { bars = Math.Clamp(Math.Min(RiseT / 0.4f, (RiseLen - RiseT) / 0.4f), 0, 1); dark = bars * (RiseT < Burst0 ? 0.34f * RiseT / Burst0 : 0.18f); }
         else { bars = Math.Clamp(HaulT / 0.3f, 0, 1); dark = 0.3f * bars; }
         Raylib.DrawRectangle(0, 0, (int)W, (int)H, Pal.A(Pal.Hex("0a0820"), dark));
+        if (!Rising && ShowT >= 0) { DrawShowcase(t, glow, line); return; }
         if (!Rising) DrawFinale(t, glow);
         int bh = (int)(26 * bars * bars * (3 - 2 * bars));
         Raylib.DrawRectangle(0, 0, (int)W, bh, Pal.Hex("0c0a16")); Raylib.DrawRectangle(0, (int)H - bh, (int)W, bh + 1, Pal.Hex("0c0a16"));
@@ -220,6 +235,140 @@ public sealed partial class Fishing
         int ln = (int)((tw / 2 + 12) * ease);
         Raylib.DrawRectangle((int)W / 2 - ln, (int)y + scale * 8 - 1, ln * 2, 1, Pal.A(glow, a));
         Text.DrawOutlined(line, W / 2 - (1 - ease) * 40, y + scale * 8 + 4, Pal.A(Pal.Hex("f4e6c8"), a), Pal.A(Pal.Outline, a), 1, Align.Center);
+    }
+
+    // ------------------------------------------------------------------ its name in lights
+    static void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col)
+    {
+        Raylib.DrawTriangle(a, c, b, col); Raylib.DrawTriangle(a, d, c, col);
+        Raylib.DrawTriangle(a, b, c, col); Raylib.DrawTriangle(a, c, d, col);   // either way round
+    }
+
+    static float Back(float k) { k = Math.Clamp(k, 0, 1); float c = 1.9f; return 1 + (c + 1) * MathF.Pow(k - 1, 3) + c * MathF.Pow(k - 1, 2); }
+
+    /// <summary>One menacing "go", in purple, leaning into the wind.</summary>
+    static void Go(float x, float y, float s, float a, float lean)
+    {
+        var ink = Pal.A(Pal.Hex("1c0c2c"), a); var fill = Pal.A(Pal.Hex("b060f0"), a); var hi = Pal.A(Pal.Hex("e8b8ff"), a);
+        Vector2 P(float u, float v) => new(x + (u + (1 - v) * lean) * s, y + v * s);
+        // a square hook, open on the left, and the two little strokes at its shoulder
+        (Vector2, Vector2)[] strokes = { (P(0.05f, 0.18f), P(0.86f, 0.18f)), (P(0.86f, 0.18f), P(0.86f, 0.95f)), (P(0.05f, 0.95f), P(0.86f, 0.95f)), (P(0.84f, -0.12f), P(0.96f, 0.06f)), (P(1.04f, -0.16f), P(1.16f, 0.02f)) };
+        foreach (var (u, v) in strokes) Raylib.DrawLineEx(u, v, s * 0.3f, ink);
+        foreach (var (u, v) in strokes) Raylib.DrawLineEx(u, v, s * 0.17f, fill);
+        Raylib.DrawLineEx(strokes[0].Item1 + new Vector2(0, -s * 0.04f), strokes[0].Item2 + new Vector2(0, -s * 0.04f), Math.Max(1, s * 0.05f), hi);
+    }
+
+    /// <summary>
+    /// The legend, beaten: it slams in from the left, its name from the right, and the air fills with menace,
+    /// all on the beats of its own fanfare. Then its card.
+    /// </summary>
+    void DrawShowcase(float t, Color glow, string line) => Showcase(Boss.Fish, ShowT, BossShow, t, glow, Boss.Fish.Rarity.ToUpper() + " CATCH", line, false);
+
+    /// <summary>
+    /// The JoJo moment, for a catch or, shorter and in shadow, for the first time a legend shows itself (an omen):
+    /// the fish from the left, a tag and its name from the right, and on the hit, menace.
+    /// </summary>
+    public static void Showcase(FishDef fish, float s, float length, float t, Color glow, string tagText, string line, bool omen)
+    {
+        float W = Game.VW, H = Game.VH;
+        float fade = Math.Clamp((length - s) / 0.35f, 0, 1);
+        float Stab = omen ? 0.36f : 0.52f, Hit = omen ? 0.92f : 1.28f;
+        float boom = Math.Clamp(1 - (s - Hit) / 0.45f, 0, 1) * (s >= Hit ? 1 : 0);
+        var shake = new Vector2(MathF.Sin(s * 91) * 3, MathF.Cos(s * 77) * 2) * boom;
+        // a dark room, lit from behind the fish
+        Raylib.DrawRectangle(0, 0, (int)W, (int)H, Pal.A(Pal.Hex("120a24"), 0.86f * fade));
+        var deep = Pal.Mix(glow, Pal.Hex("120a24"), 0.5f);
+        // comic-book dots, growing towards the top and bottom edges
+        for (int gy = 3; gy < H; gy += 6)
+            for (int gx = 3 + (gy / 6 % 2) * 3; gx < W; gx += 6)
+            {
+                float e = MathF.Abs(gy - H / 2) / (H / 2), r = (e - 0.35f) * 3.2f;
+                if (r <= 0.3f) continue;
+                Raylib.DrawCircle(gx, gy, Math.Min(2.2f, r), Pal.A(Pal.Mix(glow, Pal.Hex("120a24"), 0.7f), 0.55f * fade));
+            }
+        // the band it all happens on, at a slant
+        float tilt = Math.Min(H * 0.16f, W * 0.09f), mid = H * 0.5f, half = Math.Min(H * 0.25f, W * 0.3f);
+        float open = Math.Clamp(s / 0.18f, 0, 1);
+        Quad(new(0, mid - half * open + tilt), new(W, mid - half * open - tilt), new(W, mid + half * open - tilt), new(0, mid + half * open + tilt), Pal.A(deep, 0.92f * fade));
+        Raylib.DrawLineEx(new Vector2(0, mid - half * open + tilt) + shake, new Vector2(W, mid - half * open - tilt) + shake, 2, Pal.A(glow, fade));
+        Raylib.DrawLineEx(new Vector2(0, mid + half * open + tilt) + shake, new Vector2(W, mid + half * open - tilt) + shake, 2, Pal.A(glow, fade));
+        // speed lines racing past
+        for (int i = 0; i < 46; i++)
+        {
+            float v = Util.Hash01(i, 5, 77), len = 16 + Util.Hash01(i, 6, 77) * 60, sp = 500 + Util.Hash01(i, 7, 77) * 700;
+            float lx = W + 60 - ((s * sp + v * (W + 200)) % (W + 200)), ly = mid + (Util.Hash01(i, 8, 77) * 2 - 1) * half * open;
+            ly -= (lx / W - 0.5f) * tilt * 2;
+            Raylib.DrawRectangle((int)lx, (int)ly, (int)len, 1, Pal.A(Pal.Mix(glow, Color.White, 0.6f), (0.15f + 0.3f * v) * fade));
+        }
+        // rays behind it
+        float scale = Math.Min(W * (W > H ? 0.46f : 0.62f) / 48, H * 0.4f / 32);
+        float slide = Back(s / 0.3f), bx = -W * 0.45f + (W * 0.33f + W * 0.45f) * slide + s * 6, by = mid + H * 0.02f;
+        var at = new Vector2(bx, by) + shake;
+        float rays = Math.Clamp((s - 0.15f) / 0.3f, 0, 1) * fade;
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i / 16f * MathF.Tau + t * 0.5f, l = (W * 0.55f) * (0.7f + 0.3f * (i % 2));
+            Raylib.DrawTriangle(at, at + new Vector2(MathF.Cos(a + 0.1f), MathF.Sin(a + 0.1f)) * l, at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * l, Pal.A(glow, 0.16f * rays));
+        }
+        // the beast: smeared on its way in, then still, then a jolt on the big chord
+        float pop = 1 + 0.1f * boom * boom;
+        float sz = scale * pop;
+        if (s < 0.3f)
+            for (int g = 3; g >= 1; g--)
+                FishArt.Draw(fish.Id, null, new Rectangle(at.X - g * 26 * (1 - s / 0.3f), at.Y, 48 * sz, 32 * sz), true, false, Pal.A(glow, 0.25f * fade / g), new Vector2(24 * sz, 16 * sz), -8);
+        // an omen is only a shadow with a rim of light; a catch is the real thing, inked in
+        int rim = omen ? (int)(sz * 0.8f) + 1 : 3;
+        foreach (var (dx, dy) in new[] { (-rim, 0), (rim, 0), (0, -rim), (0, rim) })
+            FishArt.Draw(fish.Id, null, new Rectangle(at.X + dx, at.Y + dy, 48 * sz, 32 * sz), !omen, false, Pal.A(omen ? Pal.Mix(glow, Color.White, 0.45f + 0.4f * boom) : Pal.Hex("0c0614"), fade), new Vector2(24 * sz, 16 * sz), -8);
+        FishArt.Draw(fish.Id, null, new Rectangle(at.X, at.Y, 48 * sz, 32 * sz), omen, false, omen ? Pal.A(Pal.Hex("0c0614"), fade) : Pal.A(Color.White, fade), new Vector2(24 * sz, 16 * sz), -8);
+        // its name, from the right, on the stabs
+        string name = fish.Name.ToUpper();
+        int ts = 4; while (ts > 1 && Text.Width(name, ts) > W * 0.62f) ts--;
+        int tw = Text.Width(name, ts);
+        float nx = W - 14 - tw, ny = mid + half * 0.5f - ts * 4;
+        float inN = Back((s - Stab) / 0.22f), inL = Back((s - Stab - 0.18f) / 0.22f), inR = Back((s - 0.1f) / 0.25f);
+        if (s >= 0.1f)
+        {
+            string tag = tagText;
+            float rx = W + 10 - (W + 10 - (W - 14 - Text.Width(tag))) * inR;
+            float ty = mid - half * open - tilt * 0.55f + 4;
+            Raylib.DrawRectangle((int)rx - 5, (int)ty - 3, Text.Width(tag) + 10, 13, Pal.A(Pal.Hex("0c0614"), fade));
+            Text.Draw(tag, rx, ty, Pal.A(Pal.Rarity(fish.Rarity), fade));
+        }
+        if (s >= Stab)
+        {
+            float x = W + 20 + (nx - W - 20) * inN;
+            Quad(new(x - 14, ny - 6), new(W + 4, ny - 10), new(W + 4, ny + ts * 8 + 6), new(x - 22, ny + ts * 8 + 10), Pal.A(Pal.Hex("0c0614"), 0.85f * fade));
+            var nc = Pal.Mix(glow, Color.White, 0.55f + 0.45f * boom);
+            Text.DrawOutlined(name, x + shake.X, ny + shake.Y, Pal.A(nc, fade), Pal.A(Pal.Outline, fade), ts);
+            Raylib.DrawRectangle((int)x, (int)(ny + ts * 8 + 2), (int)(tw * Math.Clamp(inN, 0, 1)), 2, Pal.A(glow, fade));
+        }
+        if (s >= Stab + 0.18f)
+        {
+            float lx = W + 20 + (W - 14 - Text.Width(line) - W - 20) * inL;
+            Text.DrawOutlined(line, lx, ny + ts * 8 + 8, Pal.A(Pal.Hex("f4e6c8"), fade), Pal.A(Pal.Outline, fade));
+        }
+        // menace: from the big chord, the purple "go"s rise up both sides
+        if (s >= Hit)
+        {
+            float k = s - Hit;
+            for (int i = 0; i < 7; i++)
+            {
+                // the top left, over the fish's tail, and the bottom right, under its name: never over the words
+                bool right = i % 2 == 1; float d = i * 0.07f; if (k < d) continue;
+                float unit = Math.Min(W, H) * 0.085f, gs = unit * (1 + (i % 3) * 0.22f);
+                int row = i / 2;
+                float gx = right ? W - unit * 1.9f - (row % 2) * unit * 1.2f : unit * 0.5f + (row % 2) * unit * 1.3f;
+                float gy = right ? H - unit * 1.9f - row * unit * 1.3f - (k - d) * 8 : mid - half - unit * 0.4f - row * unit * 1.35f + H * 0.06f - (k - d) * 8;
+                if (right && gy < ny + ts * 8 + 22 || !right && gy < 2) continue;
+                float a = Math.Clamp((k - d) / 0.12f, 0, 1) * fade, jx = MathF.Sin(t * 40 + i) * 1.2f;
+                float sc = gs * (1 + 0.3f * Math.Clamp(1 - (k - d) / 0.15f, 0, 1));
+                Go(gx + jx, gy, sc, a, 0.25f);
+            }
+        }
+        // white on the first hit (out of the flight) and on the big chord
+        float flash = Math.Clamp(1 - s / 0.2f, 0, 1) + boom * boom * 0.55f;
+        if (flash > 0) Raylib.DrawRectangle(0, 0, (int)W, (int)H, Pal.A(Color.White, Math.Min(1, flash) * fade));
     }
 
     void DrawFinale(float t, Color glow)

@@ -106,16 +106,16 @@ public static class Items
         new() { Id = "magma", Name = "Magma Rod", Price = 38000, Shop = "cinder", Control = 0.31f, Luck = 0.4f, Lure = 1.3f, Resil = 0.35f, MaxKg = 450, Heatproof = true,
             Color = "ff6a2a", LineA = "ffb040", LineB = "ff4a1a", Line = LineStyle.Embers, Bobber = "ff6a2a",
             Ability = "Heatproof", AbilityDesc = "Can fish in lava!", Desc = "Forged in the caldera. Glows when it's happy." },
-        new() { Id = "clockwork", Name = "Clockwork Rod", Price = 95000, Shop = "cinder", Control = 0.32f, Luck = 0.45f, Lure = 1.4f, Resil = 0.35f, MaxKg = 700, Heatproof = true,
+        new() { Id = "clockwork", Name = "Clockwork Rod", Price = 80000, Shop = "cinder", Control = 0.32f, Luck = 0.45f, Lure = 1.4f, Resil = 0.35f, MaxKg = 700, Heatproof = true,
             Color = "d0a050", LineA = "ffe0a0", LineB = "a07030", Line = LineStyle.Gear, Bobber = "e0b060",
             Ability = "Wind-Up", AbilityDesc = "The catch bar helps itself along. Works in lava.", Desc = "Tick. Tick. Tick. Fish." },
         new() { Id = "moon", Name = "Moon Rod", Price = 70000, Shop = "moon", Control = 0.33f, Luck = 0.6f, Lure = 1.3f, Resil = 0.3f, MaxKg = 600,
             Color = "c8c8e8", LineA = "e8e8ff", LineB = "a0a0d0", Line = LineStyle.Moon, Bobber = "c8c8e8",
             Ability = "Night Lure", AbilityDesc = "At night: bites 50% faster and +50% luck.", Desc = "Sold only by moonlight." },
-        new() { Id = "abyss", Name = "Abyss Rod", Price = 160000, Shop = "orla", Control = 0.33f, Luck = 0.5f, Lure = 1.35f, Resil = 0.45f, MaxKg = 4000,
+        new() { Id = "abyss", Name = "Abyss Rod", Price = 120000, Shop = "orla", Control = 0.33f, Luck = 0.5f, Lure = 1.35f, Resil = 0.45f, MaxKg = 4000,
             Color = "5a3aa0", LineA = "a080ff", LineB = "40208a", Line = LineStyle.Glow, Bobber = "8060e0",
             Ability = "Pressure Proof", AbilityDesc = "Deep & abyss fish bite 50% faster. Holds 4000 kg.", Desc = "Tested at the bottom of the trench." },
-        new() { Id = "tidecaller", Name = "Tidecaller", Price = 380000, Shop = "thalia", Control = 0.36f, Luck = 0.8f, Lure = 1.5f, Resil = 0.5f, MaxKg = 9000,
+        new() { Id = "tidecaller", Name = "Tidecaller", Price = 285000, Shop = "thalia", Control = 0.36f, Luck = 0.8f, Lure = 1.5f, Resil = 0.5f, MaxKg = 9000,
             Color = "3ab0c0", LineA = "c0fff8", LineB = "2a80b0", Line = LineStyle.Wave, Bobber = "ffe080",
             Ability = "High Tide", AbilityDesc = "Once half reeled in, a fish can't slip back below a third.", Desc = "The sea does half the work." },
         new() { Id = "starlight", Name = "Starlight Rod", Price = 0, Shop = "story", Control = 0.40f, Luck = 1.1f, Lure = 1.7f, Resil = 0.55f, MaxKg = 99999, Heatproof = true,
@@ -138,7 +138,7 @@ public static class Items
             Color = "a8d0f0", LineA = "ffffff", LineB = "90c0f0", Line = LineStyle.Ice, Bobber = "ffffff",
             Ability = "Thin Air", AbilityDesc = "Casts 40% further, and perfect casts give +80% luck.", Desc = "Light as a cloud. Edda carved it above them.",
             SecretHint = "Somebody lives at the very top of Frostpine." },
-        new() { Id = "obsidian", Name = "Obsidian Rod", Price = 120000, Shop = "hidden", Control = 0.35f, Luck = 0.6f, Lure = 1.4f, Resil = 0.45f, MaxKg = 2600, Heatproof = true,
+        new() { Id = "obsidian", Name = "Obsidian Rod", Price = 90000, Shop = "hidden", Control = 0.35f, Luck = 0.6f, Lure = 1.4f, Resil = 0.45f, MaxKg = 2600, Heatproof = true,
             Color = "4a3a50", LineA = "ff9050", LineB = "ff4a2a", Line = LineStyle.Embers, Bobber = "ff5a2a",
             Ability = "Volcanic Glass", AbilityDesc = "Works in lava, and lava fish are worth 50% more.", Desc = "So sharp that the light cuts itself on it.",
             SecretHint = "Fire falls on Ember Rock too. Look beside it." },
@@ -352,6 +352,17 @@ public static class Items
         ["Rainbow"] = (5.0f, 3, "ff78c8"),
         ["Celestial"] = (8.0f, 0.4, "fff4b0"),
     };
+
+    /// <summary>
+    /// What to save up for: the cheapest rod in a shop that holds more than anything you own.
+    /// (Side-grades like the Clover Rod and secret rods never count.)
+    /// </summary>
+    public static RodDef NextRod(Profile p)
+    {
+        float top = p.Rods.Where(RodById.ContainsKey).Select(r => RodById[r].MaxKg).DefaultIfEmpty(0).Max();
+        return Rods.Where(r => r.Price > 0 && !r.Secret && r.Shop is not ("quest" or "story" or "arcade" or "secret" or "level") && !p.Rods.Contains(r.Id) && r.MaxKg > top)
+            .OrderBy(r => r.Price).FirstOrDefault();
+    }
 
     public static bool InShop(string shops, string shop) => shops != null && shops.Split(',').Contains(shop);
 

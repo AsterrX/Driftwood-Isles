@@ -72,7 +72,7 @@ public static class FishData
     /// <summary>What the market makes of each water, so every new island pays better than the last (see DI_QUICK=balance).</summary>
     static readonly Dictionary<string, double> Worth = new()
     {
-        ["pond"] = 1.2, ["ocean"] = 1.15, ["cavern"] = 1, ["reef"] = 0.75, ["lotus"] = 1.1, ["frost"] = 1.4, ["crystal"] = 1.4, ["ghost"] = 1.45, ["deep"] = 1.6, ["lava"] = 1.35, ["starfall"] = 1.05, ["abyss"] = 2, ["ruins"] = 0.85,
+        ["pond"] = 1.2, ["ocean"] = 2.5, ["cavern"] = 1, ["reef"] = 0.75, ["lotus"] = 1.1, ["frost"] = 1.4, ["crystal"] = 1.4, ["ghost"] = 1.45, ["deep"] = 2.8, ["lava"] = 1.35, ["starfall"] = 1.05, ["abyss"] = 2, ["ruins"] = 0.85,
     };
 
     static int Priced(int v, string zone)

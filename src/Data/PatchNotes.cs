@@ -13,6 +13,18 @@ public static class PatchNotes
 
     public static readonly Patch[] All =
     {
+        new("3.3.0", "20 Dec 2026", "Menacing", new[]
+        {
+            L("trophy", "Legends make an entrance", "Land a legend and it slams onto the screen, its name in lights, to a fanfare of its own."),
+            L("moon", "A shadow appears", "The first time you meet each Sea Legend, time stops while it introduces itself."),
+            L("quest", "Daily challenges", "Three new challenges every day on your Quests page. Each one pays, and all three earn Golden Flies."),
+            L("rod", "Your next rod", "Beside your coins: the next rod to save for and how close you are. Hover for where it's sold."),
+            L("wave", "Richer seas", "Open Sea fish sell for twice as much, and Deep Blue fish for 75% more."),
+            L("coin", "Cheaper big rods", "The Clockwork, Obsidian, Abyss and Tidecaller rods cost about a quarter less."),
+            L("fish", "A '!' for every rarity", "The '!' when something bites takes the colour of what's on the line. Two of them means it's epic or better."),
+            L("sparkle", "Rare catches shine", "The rarer the fish, the bigger the moment: rings, light and a gleam across its card."),
+            L("snow", "Smoother mountain paths", "The paths on Frostpine's mountain now wrap round its sides in one piece."),
+        }),
         new("3.2.1", "20 Dec 2026", "Rod on Your Back", new[]
         {
             L("rod", "Slung on your back", "Pick something else on your hotbar and your rod goes across your back like a sword, instead of vanishing."),

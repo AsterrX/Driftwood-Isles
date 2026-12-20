@@ -4,7 +4,7 @@
     <!-- no console window behind the game on Windows -->
     <OutputType Condition="$(RuntimeIdentifier.StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT')">WinExe</OutputType>
     <ApplicationIcon>tools/icon.ico</ApplicationIcon>
-    <Version>3.2.1</Version>
+    <Version>3.3.0</Version>
     <Product>Driftwood Isles</Product>
     <AssemblyTitle>Driftwood Isles</AssemblyTitle>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

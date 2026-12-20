@@ -504,6 +504,7 @@ public sealed partial class Session
         DerbyCatch(c.Item.W);
         if (f.Id == "treasure_chest" && AltarAwake && Util.Chance(0.35)) { GiveReward("item:relic:1"); c.Note2 = "There's an Enchantment Stone inside!"; }
         P.AddStat("caught");
+        if (!f.Junk && Array.IndexOf(FishData.Rarities, f.Rarity) >= 2) P.AddStat("rares");
         if (!f.Junk) PractiseRod();
         // the Stormcaller: 20 good catches out in thunderstorms (they only come on some rainy days)
         if (Stormy && !f.Junk && f.Rarity != "Common" && !P.Rods.Contains("storm"))
@@ -525,7 +526,8 @@ public sealed partial class Session
         Result = c;
         ResultT = 0;
         bool epicTier = f.Rarity is "Legendary" or "Mythic" or "Exotic" or "Secret";
-        Snd.Play(epicTier ? "catch_legend" : f.Rarity is "Rare" or "Epic" || c.Item.Mut != null ? "catch_rare" : "catch");
+        if (f.Zone == "legend") { }     // it has had its own fanfare
+        else Snd.Play(epicTier ? "catch_legend" : f.Rarity is "Rare" or "Epic" || c.Item.Mut != null ? "catch_rare" : "catch");
         if (epicTier) { Shake = 0.4f; Burst(Pl.X, Pl.Y - 14, Pal.Rarity(f.Rarity), 30, 80); }
         if (f.Rarity is "Mythic" or "Exotic" or "Secret")
         {

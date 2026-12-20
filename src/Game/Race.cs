@@ -145,6 +145,7 @@ public sealed partial class Session
         for (int i = 0; i < 30 && got > 0; i++)
             Parts.Add(new Particle { X = Boat.X, Y = Boat.Y - 12, Vx = Util.Rand(-70, 70), Vy = Util.Rand(-90, -20), G = 110, Life = Util.Rand(0.7f, 1.4f), Max = 1.4f, C = Pal.HSV(Util.Rand(0, 1), 0.55f, 1), Size = 2, Kind = "confetti" });
         if (coins > 0) { Earn(coins); AddXp(30 * got * (1 + r.Course.Tier)); }
+        if (got > 0) P.AddStat("race_medals");
         if (got > 0) Toast($"{new[] { "", "Bronze", "Silver", "Gold" }[got]}  {r.T:0.0}s" + (record && best > 0 ? $"  (-{best - r.T:0.0}s)" : ""), Pal.Gold, "trophy");
         else Toast($"{r.T:0.0}s  (bronze: {r.Course.Par(1):0}s)", Pal.Paper, "clock");
     }

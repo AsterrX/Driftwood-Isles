@@ -29,6 +29,45 @@ public static partial class Tester
         }
     }
 
+    /// <summary>
+    /// A new player's whole road, simulated with the real catch rolls (DI_QUICK=journey): fish the best water you can,
+    /// sell everything, buy the next rod as soon as you can afford it. Prints when each one comes, and your level then.
+    /// </summary>
+    static void Journey()
+    {
+        Session.ShowReveals = false; var p = new Profile { Name = "Robin" }; p.Flags.Add("intro"); Game.StartSession(p, 2);
+        var S = ((PlayScreen)Game.Screen).S; S.P.Weather = "clear";
+        var road = new (string rod, string zone, string bait)[]
+        {
+            ("willow", "coast", null), ("bamboo", "coast", "worm"), ("mosswood", "marsh", "worm"), ("cascade", "marsh", "shrimp"), ("spore", "cavern", "shrimp"),
+            ("swift", "reef", "shrimp"), ("coral", "reef", "reef"), ("sakura", "lotus", "mochi"), ("frostbite", "crystal", "frostgrub"), ("phantom", "ghost", "gravemoss"),
+            ("skyline", "ghost", "gravemoss"), ("magma", "lava", "magmagrub"), ("obsidian", "lava", "magmagrub"), ("abyss", "abyss", "pearl"), ("tidecaller", "ruins", "pearl"), ("starlight", "abyss", "pearl"),
+        };
+        double coins = S.P.Coins, secs = 0; int level = 1, xp = 0, catches = 0; var seen = new HashSet<string>(); var r = new Random(1);
+        Console.WriteLine("JOURNEY\n  minute  level  catches  rod (bought)      fishing at");
+        for (int k = 0; k < road.Length; k++)
+        {
+            var (rod, zone, bait) = road[k];
+            Console.WriteLine($"  {secs / 60,6:0}  {level,5}  {catches,7}  {Items.RodById[rod].Name,-16}  {zone}");
+            if (k == road.Length - 1) break;
+            var next = Items.RodById[road[k + 1].rod];
+            S.P.Rod = rod; if (!S.P.Rods.Contains(rod)) S.P.Rods.Add(rod); S.P.Bait = bait; if (bait != null) S.P.Baits[bait] = 99999;
+            var b = bait == null ? null : Items.BaitById[bait]; double bc = b == null ? 0 : b.Price / (double)b.Qty;
+            while (coins < next.Price && secs < 60 * 60 * 40)
+            {
+                S.P.Level = level; S.P.Clock = (float)(secs / 60 % 24);
+                var (f, t) = S.Fish.DebugRoll(zone); secs += t; catches++; coins -= bc;
+                if (f.W > S.MaxKg) continue;
+                var fd = FishData.ById[f.Fid];
+                coins += f.Value * 0.88;
+                xp += (int)(FishData.RarityXp[fd.Rarity] * (f.Mut != null ? 1.5f : 1) * (seen.Add(f.Fid) ? 2 : 1));
+                while (xp >= FishData.XpToNext(level)) { xp -= FishData.XpToNext(level); level++; }
+            }
+            coins -= next.Price;
+        }
+        Console.WriteLine($"  that's {secs / 3600:0.0} hours of fishing to the Starlight Rod, at level {level}, with {seen.Count} species");
+    }
+
     static void Home()
     {
         fails = 0; Console.WriteLine("HOMEPORT"); Session.ShowReveals = false;
