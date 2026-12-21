@@ -96,7 +96,7 @@ public static partial class Tester
         string only = Environment.GetEnvironmentVariable("DI_CLIP") ?? "";
         bool Want(string n) => only == "" || only.Split(',').Contains(n);
         Game.ExactView = Environment.GetEnvironmentVariable("DI_WIDE") == "1" ? (480, 270) : (270, 480);   // four times that is 1080x1920, close enough to see faces
-        Game.Overlay = DrawFx;
+        Game.Overlay = DrawFx2;
         Session.ShowReveals = false;
         captionTop = true;
         var S = ClipSession();
@@ -339,6 +339,9 @@ public static partial class Tester
             music.Add((0, hits[^1] + 4, SongWithDrums("hollow", 0.625f, recN, 4, hits.Take(hits.Count - 1)), 0, 0.9f, 0, 6));
             EndClip("tt_omens" + tag);
         }
+
+        MoreClips(S, Want, tag);
+        CoolClips(S, Want, tag);
 
         Game.Overlay = null; Game.ExactView = null; captionTop = false; recSteps = 2; CamReset();
         Console.WriteLine("CLIPS OK");

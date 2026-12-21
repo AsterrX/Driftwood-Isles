@@ -11,6 +11,8 @@ namespace Driftwood;
 public class CasinoMenu : Menu
 {
     public const long MinBet = 10, MaxBet = 5000;
+    /// <summary>Moves the tables sideways, for the tall TikTok clips (where the wheel would sit off the left edge).</summary>
+    public static float ShiftX;
     static readonly long[] Chips = { 10, 50, 100, 500, 1000 };
     static readonly string[] ChipColors = { "f4f0e6", "e0504a", "3a8ad0", "3aa060", "2a2a3a" };
 
@@ -139,7 +141,8 @@ public class CasinoMenu : Menu
     protected override void Draw(float dt)
     {
         sayT += dt;
-        var r = Ui.Panel(Ui.Center(452, 252));
+        var box = Ui.Center(452, 252); box.X += ShiftX;
+        var r = Ui.Panel(box);
         // marquee bulbs along the top
         for (int i = 0; i < 44; i++) { bool on = (i + (int)(T * 4)) % 4 == 0; Raylib.DrawRectangle((int)(r.X + 6 + i * 10), (int)r.Y - 2, 4, 4, Pal.Outline); Raylib.DrawRectangle((int)(r.X + 7 + i * 10), (int)r.Y - 1, 2, 2, on ? Pal.Hex("fff0a0") : Pal.Hex("c8902a")); }
         Ui.Title(r, at switch { Table.Roulette => "ROULETTE", Table.Blackjack => "BLACKJACK", Table.Holdem => "CASINO HOLD'EM", _ => "THE SHELL CASINO" });

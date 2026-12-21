@@ -87,8 +87,8 @@ public static partial class Tester
         if (blackout) Raylib.DrawRectangle(0, 0, Game.VW, Game.VH, Color.Black);
         if (bigText != null)
         {
-            float k = Math.Clamp((recN - bigAt) / 14f, 0, 1);
-            Text.DrawOutlined(bigText, Game.VW / 2, Game.VH / 2 - 8, Pal.A(Pal.Rope, k), Pal.A(Pal.Outline, k), 2, Align.Center);
+            float k = Math.Clamp((recN - bigAt) / (bigScale > 2 ? 2f : 14f), 0, 1);
+            Text.DrawOutlined(bigText, Game.VW / 2, Game.VH * (bigScale > 2 ? 0.4f : 0.5f) - 4 * bigScale, Pal.A(bigScale > 2 ? Pal.White : Pal.Rope, k), Pal.A(Pal.Outline, k), bigScale, Align.Center);
         }
         if (caption != null)
         {
